@@ -1,0 +1,36 @@
+{
+  "required": false,
+  "package": "org.agmas.pathsrole.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "CupidPlayerComponentMixin",
+    "FlowerDollForceKillImmunityMixin",
+    "PelicanPlayerComponentMixin",
+    "PigEntityMixin",
+    "PigPlayerEyeHeightMixin",
+    "RoleMethodDispatcherMixin",
+    "ShionGoldRestrictionMixin",
+    "TargetRevolverGunShootMixin"
+  ],
+  "client": [
+    "AhaBlessingHeadScaleMixin",
+    "KeyboardInputMixin",
+    "LivingEntityRendererAccessor",
+    "HudMoodRendererMixin",
+    "ShionBowlSitArmPoseMixin",
+    "ShionBowlSitLegPoseMixin",
+    "PlayerRendererHatLayerMixin",
+    "MoneyRendererHudMixin",
+    "MoneyRendererStoreMixin",
+    "KiraScreenMixin",
+    "ShopContentMixin",
+    "client.PlayerBodyEntityClientMixin",
+    "client.PlayerBodyEntityRendererMixin",
+    "client.PigPlayerRendererMixin",
+    "client.CameraPigHeightMixin",
+    "client.QuadrupedModelAccessor"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
