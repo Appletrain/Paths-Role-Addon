@@ -67,11 +67,9 @@ import org.agmas.pathsrole.init.ModItems;
 import org.agmas.pathsrole.init.ModRoles;
 import org.agmas.pathsrole.network.ReimuShieldBreakPacket;
 import org.agmas.pathsrole.network.ShrinePurchaseCountSyncPayload;
-import org.agmas.pathsrole.network.MimiResponsePacket;
 import org.agmas.pathsrole.network.BanListResponsePayload;
 import org.agmas.pathsrole.network.PlayerVisibilityStatePayload;
 import org.agmas.pathsrole.network.BeggingRequestPayload;
-import org.agmas.pathsrole.client.screen.MimiScreen;
 import org.agmas.pathsrole.client.screen.ShrineShopScreen;
 import org.agmas.pathsrole.client.screen.BeggingScreen;
 import org.agmas.pathsrole.ShrineShopType;
@@ -172,20 +170,6 @@ implements ClientModInitializer {
 
         ClientPlayNetworking.registerGlobalReceiver(ReimuShieldBreakPacket.ID, (payload, context) -> {
             context.client().execute(() -> ReimuShieldBreakNotifier.markShouldSkip());
-        });
-        ClientPlayNetworking.registerGlobalReceiver(MimiResponsePacket.ID, (payload, context) -> {
-            context.client().execute(() -> {
-                if (payload.allowed()) {
-                    context.client().setScreen(new MimiScreen());
-                } else {
-                    if (context.client().player != null) {
-                        context.client().player.displayClientMessage(
-                            net.minecraft.network.chat.Component.translatable("message.pathsrole.mimi.denied").withStyle(net.minecraft.ChatFormatting.RED),
-                            true
-                        );
-                    }
-                }
-            });
         });
 
         ClientPlayNetworking.registerGlobalReceiver(BanListResponsePayload.ID, (payload, context) -> {

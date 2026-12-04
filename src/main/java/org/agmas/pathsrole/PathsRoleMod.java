@@ -31,7 +31,6 @@ import org.agmas.pathsrole.command.FlowerDollCommand;
 import org.agmas.pathsrole.command.ForceReadyAreaCommand;
 import org.agmas.pathsrole.command.ForceSpawnPosCommand;
 import org.agmas.pathsrole.command.HiddenRoleCommand;
-import org.agmas.pathsrole.command.MimiCommand;
 import org.agmas.pathsrole.command.PigFormCommand;
 import org.agmas.pathsrole.command.ShionBowlCommand;
 import org.agmas.pathsrole.command.ShionDebtCommand;
@@ -309,7 +308,6 @@ implements ModInitializer {
         ForceReadyAreaCommand.register();
         ForceSpawnPosCommand.register();
         HiddenRoleCommand.register();
-        MimiCommand.register();
         PigFormCommand.register();
         ShionBowlCommand.register();
         ShionDebtCommand.register();

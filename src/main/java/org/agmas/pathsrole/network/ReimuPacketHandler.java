@@ -15,19 +15,14 @@ import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.ReimuPlayerComponent;
 import org.agmas.pathsrole.init.ModRoles;
 import org.agmas.pathsrole.network.ReimuBarrierPacket;
-import org.agmas.pathsrole.network.MimiRequestPacket;
-import org.agmas.pathsrole.network.MimiResponsePacket;
 import org.agmas.pathsrole.network.BanListRequestPayload;
 import org.agmas.pathsrole.network.BanListResponsePayload;
 import org.agmas.pathsrole.network.BanTogglePayload;
-import org.agmas.pathsrole.messaging.MimiAccessManager;
 
 public class ReimuPacketHandler {
 
     public static void register() {
         PayloadTypeRegistry.playC2S().register(ReimuBarrierPacket.ID, ReimuBarrierPacket.CODEC);
-        PayloadTypeRegistry.playC2S().register(MimiRequestPacket.ID, MimiRequestPacket.CODEC);
-        PayloadTypeRegistry.playS2C().register(MimiResponsePacket.ID, MimiResponsePacket.CODEC);
         PayloadTypeRegistry.playC2S().register(BanListRequestPayload.ID, BanListRequestPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(BanListResponsePayload.ID, BanListResponsePayload.CODEC);
         PayloadTypeRegistry.playC2S().register(BanTogglePayload.ID, BanTogglePayload.CODEC);
@@ -55,26 +50,6 @@ public class ReimuPacketHandler {
                 return;
             }
             comp.activateBarrier(player, true);
-        });
-        });
-
-        ServerPlayNetworking.registerGlobalReceiver(MimiRequestPacket.ID, (payload, context) -> {
-            if (context.server() == null || !context.server().isRunning()) return;
-            context.server().execute(() -> {
-            if (!context.server().isRunning()) return;
-            ServerPlayer player = context.player();
-            if (player == null || player.level().isClientSide()) {
-                return;
-            }
-            // 先鉴权、再读盘：原来每个非 OP 玩家发一次包就会触发主线程同步读一次配置文件
-            boolean isOp = player.hasPermissions(2);
-            if (!isOp) {
-                ServerPlayNetworking.send(player, new MimiResponsePacket(false, false));
-                return;
-            }
-            MimiAccessManager.load();
-            boolean canOpen = MimiAccessManager.canPlayerOpen(player.getUUID());
-            ServerPlayNetworking.send(player, new MimiResponsePacket(canOpen, MimiAccessManager.isLocked()));
         });
         });
 
