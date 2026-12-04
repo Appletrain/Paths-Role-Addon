@@ -76,6 +76,10 @@ import org.agmas.pathsrole.client.screen.ShrineShopScreen;
 import org.agmas.pathsrole.client.screen.BeggingScreen;
 import org.agmas.pathsrole.ShrineShopType;
 import org.agmas.pathsrole.content.item.ShrineDonationBoxItem;
+import org.agmas.pathsrole.content.item.DetonateButtonItem;
+import org.agmas.pathsrole.content.item.TargetRevolverItem;
+import org.agmas.pathsrole.client.KiraClientActions;
+import org.agmas.pathsrole.client.TargetRevolverClient;
 
 
 import java.util.Collections;
@@ -105,6 +109,9 @@ implements ClientModInitializer {
 
     public void onInitializeClient() {
         PigFormOffsets.loadFromJson();
+
+        DetonateButtonItem.setClientDetonate(KiraClientActions::requestDetonateAll);
+        TargetRevolverItem.setClientUseHandler(TargetRevolverClient::use);
 
         ShrineDonationBoxItem.setScreenOpener(level -> {
             Minecraft.getInstance().execute(() -> {
