@@ -22,7 +22,6 @@
     "MoneyRendererHudMixin",
     "MoneyRendererStoreMixin",
     "KiraScreenMixin",
-    "ShopContentMixin",
     "client.PlayerBodyEntityClientMixin",
     "client.PlayerBodyEntityRendererMixin",
     "client.PigPlayerRendererMixin",
