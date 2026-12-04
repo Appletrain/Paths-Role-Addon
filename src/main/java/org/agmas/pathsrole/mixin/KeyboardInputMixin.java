@@ -20,6 +20,10 @@ public class KeyboardInputMixin {
         if (client == null || client.player == null) return;
         var shionComp = PathsroleComponents.getShionComponent(client.player);
         if (shionComp != null && shionComp.isSitting()) {
+            // 死后/旁观时不能继续锁键盘：否则坐碗被强杀后，整局旁观都无法移动
+            if (client.player.isSpectator() || !client.player.isAlive()) {
+                return;
+            }
             Input self = (Input)(Object)this;
             self.forwardImpulse = 0;
             self.leftImpulse = 0;

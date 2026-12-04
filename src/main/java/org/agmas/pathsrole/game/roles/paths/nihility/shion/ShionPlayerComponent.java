@@ -71,6 +71,7 @@ ClientTickingComponent {
 
     // ── 当前乞讨目标（等待对方回应） ──
     private UUID begTarget = null;
+    private int begTargetTicks = 0;
 
     // ── 碗 ──
     private BlockPos placedBowlPos = null;
@@ -345,6 +346,7 @@ ClientTickingComponent {
             this.begRequestTimes.put(target, BEG_REQUEST_TIMEOUT_TICKS);
         } else {
             this.begTarget = target;
+            this.begTargetTicks = BEG_REQUEST_TIMEOUT_TICKS;
         }
         this.sync();
     }
@@ -396,6 +398,23 @@ ClientTickingComponent {
         this.sync();
     }
 
+    /**
+     * 统一退出坐碗：清方块（可选）、退出姿态、移除发光。
+     * 死亡 / 换职业 / 到期都要走这里，否则旁观后键盘会被锁死。
+     */
+    public void exitBowlSitting(boolean removeBlock) {
+        if (removeBlock) {
+            BlockPos bowlPos = this.placedBowlPos;
+            if (bowlPos != null && this.player.level().getBlockState(bowlPos).is(ModBlocks.BOWL_BLOCK)) {
+                this.player.level().removeBlock(bowlPos, false);
+            }
+        }
+        this.stopBowlSitting();
+        this.player.setPose(net.minecraft.world.entity.Pose.STANDING);
+        this.player.removeEffect(MobEffects.GLOWING);
+        this.sync();
+    }
+
     // ============================================================
     //  不幸吸金转负债
     // ============================================================
@@ -432,8 +451,20 @@ ClientTickingComponent {
     public void serverTick() {
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(this.player.level());
         if (gameWorld == null || !gameWorld.isRunning()) return;
-        if (!gameWorld.isRole(this.player, ModRoles.SHION)) return;
-        if (!GameUtils.isPlayerAliveAndSurvival(this.player)) return;
+        if (!gameWorld.isRole(this.player, ModRoles.SHION)) {
+            // 换职业后必须退出坐碗，否则 isSitting 永远为 true，客户端移动会被锁死
+            if (this.isSitting) {
+                this.exitBowlSitting(true);
+            }
+            return;
+        }
+        if (!GameUtils.isPlayerAliveAndSurvival(this.player)) {
+            // 死亡/旁观：退出坐碗并复原姿态，否则强杀后旁观整局不能动
+            if (this.isSitting) {
+                this.exitBowlSitting(true);
+            }
+            return;
+        }
 
         tickBegging();
         tickBowlSitting();
@@ -482,6 +513,21 @@ ClientTickingComponent {
         }
 
         if (this.begTarget != null) {
+            // 站立乞讨也要有超时：目标打开界面不点，不能把紫苑永久锁死在等待状态
+            if (this.begTargetTicks > 0) {
+                this.begTargetTicks--;
+                if (this.begTargetTicks <= 0) {
+                    this.begTarget = null;
+                    this.sync();
+                    if (this.player instanceof ServerPlayer timedOut) {
+                        timedOut.displayClientMessage(
+                                Component.translatable("message.pathsrole.shion.beg_timeout")
+                                        .withStyle(ChatFormatting.RED),
+                                true);
+                    }
+                    return;
+                }
+            }
             Player target = ((ServerLevel) this.player.level()).getPlayerByUUID(this.begTarget);
             if (target == null || !GameUtils.isPlayerAliveAndSurvival(target)) {
                 this.begTarget = null;
@@ -498,6 +544,11 @@ ClientTickingComponent {
         if (this.isSitting && this.sittingTicks > 0) {
             this.sittingTicks--;
             if (this.sittingTicks <= 0) {
+                // 到期必须把碗方块删掉，否则场上会永久留下一个 BOWL_BLOCK
+                BlockPos bowlPos = this.placedBowlPos;
+                if (bowlPos != null && this.player.level().getBlockState(bowlPos).is(ModBlocks.BOWL_BLOCK)) {
+                    this.player.level().removeBlock(bowlPos, false);
+                }
                 this.stopBowlSitting();
                 if (this.player instanceof ServerPlayer sp) {
                     sp.setPose(net.minecraft.world.entity.Pose.STANDING);

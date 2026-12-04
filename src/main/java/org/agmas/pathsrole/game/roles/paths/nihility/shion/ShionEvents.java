@@ -146,6 +146,15 @@ public class ShionEvents {
                     wmc.addModifier(p.getUUID(), SEModifiers.CURSED, false);
                     wmc.addModifier(p.getUUID(), SEModifiers.FEATHER, false);
                     wmc.addModifier(p.getUUID(), NRModifiers.TAXED, false);
+                    // 上游的诅咒是 CursedComponent 驱动的，只写 WorldModifierComponent 是个空壳
+                    try {
+                        var cursed = pro.fazeclan.river.stupid_express.modifier.cursed.cca.CursedComponent.KEY.getNullable(p);
+                        if (cursed != null && !cursed.isCursed()) {
+                            cursed.setCursed(p.getUUID());
+                            cursed.sync();
+                        }
+                    } catch (Throwable ignored) {
+                    }
                 }
             }
             wmc.sync();
@@ -214,6 +223,15 @@ public class ShionEvents {
             if (killer instanceof ServerPlayer sk) {
                 wmc.addModifier(sk.getUUID(), SEModifiers.CURSED);
                 wmc.sync();
+                // 真正让诅咒生效的是 CursedComponent，光加修饰符没有任何效果
+                try {
+                    var cursed = pro.fazeclan.river.stupid_express.modifier.cursed.cca.CursedComponent.KEY.getNullable(sk);
+                    if (cursed != null && !cursed.isCursed()) {
+                        cursed.setCursed(sk.getUUID());
+                        cursed.sync();
+                    }
+                } catch (Throwable ignored) {
+                }
                 sk.displayClientMessage(
                         Component.translatable("message.pathsrole.shion.curse_transfer")
                                 .withStyle(ChatFormatting.DARK_PURPLE),
@@ -583,6 +601,22 @@ public class ShionEvents {
             return true;
         }
 
+        // 前置校验：对局运行中 + 是紫苑 + 存活 + 不在安全时间 + 冷却已结束
+        SREGameWorldComponent bowlGame = SREGameWorldComponent.KEY.getNullable(player.level());
+        if (bowlGame == null || !bowlGame.isRunning()
+                || !bowlGame.isRole(player, ModRoles.SHION)
+                || !GameUtils.isPlayerAliveAndSurvival(player)
+                || player.hasEffect(org.agmas.noellesroles.init.ModEffects.SAFE_TIME)) {
+            return true;
+        }
+        if (comp != null && comp.getBowlCooldown() > 0) {
+            player.displayClientMessage(
+                    Component.translatable("message.pathsrole.shion.bowl_cooldown", comp.getBowlCooldown() / 20)
+                            .withStyle(ChatFormatting.RED),
+                    true);
+            return true;
+        }
+
         var hitResult = player.pick(5.0, 0.0f, false);
         if (hitResult.getType() != HitResult.Type.BLOCK) {
             player.displayClientMessage(
@@ -627,6 +661,13 @@ public class ShionEvents {
             }
         }
         if (sitPos == null) {
+            // 找不到能坐的位置：把刚放的碗撤掉、物品退回，别留一个永久方块
+            player.level().removeBlock(placePos, false);
+            if (!player.isCreative()) {
+                if (!player.getInventory().add(ModItems.BOWL.getDefaultInstance())) {
+                    player.drop(ModItems.BOWL.getDefaultInstance(), false);
+                }
+            }
             player.displayClientMessage(
                     Component.translatable("message.pathsrole.shion.no_ground_nearby")
                             .withStyle(ChatFormatting.RED),
