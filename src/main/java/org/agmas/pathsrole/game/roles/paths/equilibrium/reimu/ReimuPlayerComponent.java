@@ -216,7 +216,7 @@ ClientTickingComponent {
         sp.getAbilities().flying = true;
         sp.getAbilities().setFlyingSpeed(0.018f);
         sp.onUpdateAbilities();
-        this.jumpAllowedTicks = this.flyingDuration + 100;
+        this.jumpAllowedTicks = this.flyingDuration;
         this.sync();
     }
 
@@ -281,8 +281,28 @@ ClientTickingComponent {
         return Math.sqrt(dx * dx + (dz = target.getZ() - this.barrierZ) * dz) <= BARRIER_RADIUS;
     }
 
-    public static boolean isPlayerInBarrier(Player target) {
-        if (target == null || target.level().isClientSide()) {
+    /**
+     * 关闭结界。换职业、死亡、对局结束、断线时必须调用，
+     * 否则 barrierActive 会一直 > 0，isPlayerInBarrier 会让整张图留一个永久无敌区。
+     */
+    public void deactivateBarrier() {
+        if (this.barrierActive <= 0) {
+            return;
+        }
+        this.barrierActive = 0;
+        if (this.player.level() instanceof ServerLevel serverLevel && !this.revealedPlayers.isEmpty()) {
+            for (ServerPlayer sp : serverLevel.players()) {
+                if (!this.revealedPlayers.contains(sp.getUUID())) continue;
+                if (sp.hasEffect(MobEffects.INVISIBILITY)) {
+                    sp.setInvisible(true);
+                }
+            }
+        }
+        this.revealedPlayers.clear();
+        this.sync();
+    }
+
+    public static boolean isPlayerInBarrier(Player target) {        if (target == null || target.level().isClientSide()) {
             return false;
         }
         for (ServerPlayer sp : ((ServerLevel)target.level()).players()) {
@@ -429,6 +449,8 @@ ClientTickingComponent {
             return;
         }
         if (!gameWorldComponent.isRole(this.player, ModRoles.REIMU)) {
+            // 换职业后结界必须立刻关掉，否则会留下一个整局永久无敌的区域
+            this.deactivateBarrier();
             // If Reimu started flying and was then changed to another role, the component
             // stops ticking here; revoke the flight it granted so it cannot persist forever.
             if ((this.flyingDuration > 0 || this.jumpAllowedTicks > 0)
@@ -439,6 +461,8 @@ ClientTickingComponent {
             return;
         }
         if (!GameUtils.isPlayerAliveAndSurvival((Player)this.player)) {
+            // 死亡/旁观：结界必须关掉，否则「被 forceDeath / 掉车」之后整局留下永久无敌区
+            this.deactivateBarrier();
             if (this.player.isSpectator() && !this.player.getAbilities().mayfly) {
                 this.player.getAbilities().mayfly = true;
                 this.player.onUpdateAbilities();
@@ -503,14 +527,19 @@ ClientTickingComponent {
                     continue;
                 }
                 if (!this.revealedPlayers.contains(sp.getUUID())) continue;
-                sp.setInvisible(true);
+                // 只有仍处于隐身效果中的玩家才恢复隐身，否则会把人「反向永久隐身」
+                if (sp.hasEffect(MobEffects.INVISIBILITY)) {
+                    sp.setInvisible(true);
+                }
                 this.revealedPlayers.remove(sp.getUUID());
             }
             --this.barrierActive;
             if (this.barrierActive == 0 && !this.revealedPlayers.isEmpty()) {
                 for (ServerPlayer sp : serverLevel.players()) {
                     if (!this.revealedPlayers.contains(sp.getUUID())) continue;
-                    sp.setInvisible(true);
+                    if (sp.hasEffect(MobEffects.INVISIBILITY)) {
+                        sp.setInvisible(true);
+                    }
                 }
                 this.revealedPlayers.clear();
             }
@@ -631,7 +660,10 @@ ClientTickingComponent {
             this.shieldBreakerUUID = null;
         }
         this.shieldRebuyCooldown = tag.getInt("ShieldRebuyCooldown");
-        DonationBoxDataManager.readClientSync(tag);
+        // 只有真正带数据包时才覆盖客户端缓存，避免被其它玩家的同步清空
+        if (tag.contains("DonationBoxes")) {
+            DonationBoxDataManager.readClientSync(tag);
+        }
     }
 
     public void writeToSyncNbt(@NotNull CompoundTag tag, @NotNull HolderLookup.Provider registryLookup) {
@@ -650,8 +682,19 @@ ClientTickingComponent {
             tag.putUUID("ShieldBreakerUUID", this.shieldBreakerUUID);
         }
         tag.putInt("ShieldRebuyCooldown", this.shieldRebuyCooldown);
-        if (this.player instanceof ServerPlayer) {
-            DonationBoxDataManager.writeServerSync(tag, this.player.getUUID());
+        // 只有灵梦本人的组件才携带赛钱箱数据。
+        // 原来每个玩家的组件都会写一份（全部 Owned=false），灵梦客户端收到别人的同步时
+        // 会把 DonationBoxDataManager.readClientSync 里的高亮列表直接清空。
+        if (this.player instanceof ServerPlayer sp && isReimuPlayer()) {
+            DonationBoxDataManager.writeServerSync(tag, sp.getUUID());
         }
+    }
+
+    private boolean isReimuPlayer() {
+        if (this.player == null || this.player.level() == null) {
+            return false;
+        }
+        SREGameWorldComponent gw = SREGameWorldComponent.KEY.getNullable(this.player.level());
+        return gw != null && gw.isRole(this.player, ModRoles.REIMU);
     }
 }

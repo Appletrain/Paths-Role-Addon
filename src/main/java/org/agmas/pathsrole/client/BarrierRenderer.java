@@ -16,7 +16,7 @@ import org.joml.Matrix4f;
 
 public final class BarrierRenderer {
     private static final int SEGMENTS = 64;
-    private static final double BARRIER_RADIUS = 24.0;
+    private static final double BARRIER_RADIUS = 35.0; // 与服务端 ReimuPlayerComponent.BARRIER_RADIUS 保持一致
     private static final RenderType TRANSLUCENT_WALL = RenderType.create(
         "barrier_wall",
         DefaultVertexFormat.POSITION_COLOR,

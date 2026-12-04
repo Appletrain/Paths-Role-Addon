@@ -93,11 +93,8 @@ public class ReimuEvents {
                 if (armor != null) {
                     armor.addArmor();
                 }
-                WorldModifierComponent wmc = WorldModifierComponent.KEY.get(player.level());
-                wmc.addModifier(player.getUUID(), SEModifiers.FEATHER);
-                if (player.getRandom().nextInt(100) < 40) {
-                    wmc.addModifier(player.getUUID(), SEModifiers.MAGNATE);
-                }
+                // 修饰符不在这里加：上游会在 assignModifiers() 里先 clear() 一次，
+                // 这里加的东西 100% 会被抹掉。统一挪到 OnGameTrueStarted 里发（见下）。
             }
         });
         GameInitializeEvent.EVENT.register((level, gameWorldComponent, readyPlayerList) -> {
@@ -127,6 +124,20 @@ public class ReimuEvents {
                     BroadcastCommand.BroadcastMessage(p, Component
                             .translatable("message.pathsrole.reimu.entry").withStyle(ChatFormatting.YELLOW));
                 });
+            }
+            // 开局修饰符：必须在对局真正开始后才发，否则会被上游 assignModifiers() 的 clear() 抹掉
+            for (ServerPlayer p : allPlayers) {
+                if (!gameWorld.isRole((Player) p, ModRoles.REIMU)) {
+                    continue;
+                }
+                WorldModifierComponent wmc = WorldModifierComponent.KEY.get(p.level());
+                if (wmc == null) {
+                    continue;
+                }
+                wmc.addModifier(p.getUUID(), SEModifiers.FEATHER);
+                if (p.getRandom().nextInt(100) < 40) {
+                    wmc.addModifier(p.getUUID(), SEModifiers.MAGNATE);
+                }
             }
         });
         ResetPlayerEvent.EVENT.register(player -> {
@@ -453,7 +464,7 @@ public class ReimuEvents {
             comp.setFlyingDuration(600);
             comp.startFlying();
             return true;
-        }).announceToSelf(true).showOnHud(true).cooldownTicks(2400).build()});
+        }).announceToSelf(true).showOnHud(true).cooldownTicks(2400).toggleable(true).build()});
     }
 
     public static InteractionResult handleDonationOffer(ServerPlayer player, SREGameWorldComponent gameWorld, DonationBoxBlockEntity be) {
@@ -617,51 +628,30 @@ public class ReimuEvents {
                 PathsRoleMod.LOGGER.error("[灵梦护盾] 获取玩家组件时出错", e);
             }
 
-            if (killer instanceof ServerPlayer) {
-                ServerPlayer killerPlayer = (ServerPlayer)killer;
-
+            if (killer instanceof ServerPlayer killerPlayer) {
                 final UUID killerUuid = killerPlayer.getUUID();
-
-                final int[] delayCounter = {0};
-                final int targetDelay = 100;
-
-                Runnable delayedWarning = new Runnable() {
-                    @Override
-                    public void run() {
-                        try {
-                            ServerPlayer currentKiller = killerPlayer.getServer() != null ?
-                                killerPlayer.getServer().getPlayerList().getPlayer(killerUuid) : null;
-
-                            if (currentKiller == null || !currentKiller.isAlive()) {
-                                return;
-                            }
-
-                            delayCounter[0]++;
-                            if (delayCounter[0] < targetDelay) {
-                                if (currentKiller.getServer() != null) {
-                                    currentKiller.getServer().execute(this);
-                                }
-                                return;
-                            }
-
-                            try {
-                                currentKiller.displayClientMessage(
-                                    Component.literal("⚠ ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
-                                        .append(Component.translatable("message.pathsrole.reimu.shield_breaker_warning")
-                                            .withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD)), true);
-                            } catch (Exception e) {
-                                PathsRoleMod.LOGGER.error("[灵梦护盾] 发送警告提示失败", e);
-                            }
-                        } catch (Exception e) {
-                            PathsRoleMod.LOGGER.error("[灵梦护盾] 延迟任务执行出错", e);
-                        }
-                    }
-                };
-
+                // 延迟 100 tick（5 秒）发警告。
+                // 原来用 server.execute(this) 自己递归 100 次 —— 在主线程上 execute 是同步执行的，
+                // 等于 0 tick 延迟压栈 100 层，警告立刻弹出（还可能 StackOverflow）。
                 if (killerPlayer.getServer() != null) {
-                    killerPlayer.getServer().execute(delayedWarning);
-                } else {
-                    PathsRoleMod.LOGGER.warn("[灵梦护盾] killerPlayer.getServer()为null，无法执行延迟任务");
+                    GameUtils.serverAsynTaskLists.add(
+                            new io.wifi.starrailexpress.game.ServerTaskInfoClasses.SchedulerTask(100, () -> {
+                                try {
+                                    ServerPlayer currentKiller = killerPlayer.getServer() != null
+                                            ? killerPlayer.getServer().getPlayerList().getPlayer(killerUuid)
+                                            : null;
+                                    if (currentKiller == null || !currentKiller.isAlive()) {
+                                        return;
+                                    }
+                                    currentKiller.displayClientMessage(
+                                            Component.literal("⚠ ").withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD)
+                                                    .append(Component.translatable("message.pathsrole.reimu.shield_breaker_warning")
+                                                            .withStyle(ChatFormatting.YELLOW, ChatFormatting.BOLD)),
+                                            true);
+                                } catch (Exception e) {
+                                    PathsRoleMod.LOGGER.error("[灵梦护盾] 发送警告提示失败", e);
+                                }
+                            }));
                 }
             }
         } catch (Exception e) {
