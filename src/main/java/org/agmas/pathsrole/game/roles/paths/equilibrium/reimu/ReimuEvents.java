@@ -264,6 +264,10 @@ public class ReimuEvents {
             return !(patt0$temp instanceof Player) || !ReimuPlayerComponent.isPlayerInBarrier(directPlayer = (Player)patt0$temp);
         });
         AllowPlayerDeath.EVENT.register((player, deathReason) -> {
+            // 掉出列车 / 亡命徒结局这类死因必须放行：结界里挡死会让玩家卡在虚空里既不死也动不了
+            if (isBarrierBypassDeathReason(deathReason)) {
+                return true;
+            }
             if (ReimuPlayerComponent.isPlayerInBarrier(player)) {
                 return false;
             }
@@ -277,6 +281,9 @@ public class ReimuEvents {
             return true;
         });
         AllowPlayerDeathWithKiller.EVENT.register((player, killer, deathReason) -> {
+            if (isBarrierBypassDeathReason(deathReason)) {
+                return true;
+            }
             if (ReimuPlayerComponent.isPlayerInBarrier(player)) {
                 return false;
             }
@@ -577,6 +584,15 @@ public class ReimuEvents {
                 break;
             }
         }
+    }
+
+    private static boolean isBarrierBypassDeathReason(net.minecraft.resources.ResourceLocation reason) {
+        if (reason == null) {
+            return false;
+        }
+        String path = reason.getPath();
+        return path.equals(io.wifi.starrailexpress.game.GameConstants.DeathReasons.FELL_OUT_OF_TRAIN.getPath())
+                || path.equals(io.wifi.starrailexpress.game.GameConstants.DeathReasons.LOOSE_END.getPath());
     }
 
     private static void handleReimuShieldBreak(Player victim, Player killer) {
