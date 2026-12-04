@@ -481,6 +481,8 @@ public class ShionEvents {
     // ============================================================
 
     public static void handleBegResponse(ServerPlayer beggar, ServerPlayer donor, boolean accepted, int amount) {
+        if (beggar.getUUID().equals(donor.getUUID())) return;
+
         ShionPlayerComponent comp = PathsroleComponents.getShionComponent(beggar);
         if (comp == null) return;
 
@@ -491,6 +493,13 @@ public class ShionEvents {
         if (gameWorld == null || !gameWorld.isRunning()) return;
         if (!gameWorld.isRole(beggar, ModRoles.SHION)) return;
 
+        // Only accept a response for a request that is actually pending. Without this,
+        // any modified client can forge "accept/reject" without the Shion ever asking.
+        if (comp.isSitting()) {
+            if (!comp.isBegPendingForTarget(donor.getUUID())) return;
+        } else if (!donor.getUUID().equals(comp.getBegTarget())) {
+            return;
+        }
         comp.clearBegPendingTarget(donor.getUUID());
 
         if (accepted) {
