@@ -417,11 +417,30 @@ implements ModInitializer {
             if (player.getCooldowns().isOnCooldown(ModItems.BROOM)) {
                 return InteractionResult.PASS;
             }
+            // 对局外 / 死亡旁观 / 安全时间内不许用扫帚击飞别人
+            io.wifi.starrailexpress.cca.SREGameWorldComponent broomGame =
+                    io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.getNullable(level);
+            if (broomGame == null || !broomGame.isRunning()) {
+                return InteractionResult.PASS;
+            }
+            if (!io.wifi.starrailexpress.game.GameUtils.isPlayerAliveAndSurvival(player)) {
+                return InteractionResult.PASS;
+            }
+            if (player.hasEffect(org.agmas.noellesroles.init.ModEffects.SAFE_TIME)) {
+                return InteractionResult.PASS;
+            }
             Vec3 lookDir = player.getLookAngle().normalize();
             Vec3 eyePos = player.getEyePosition();
             boolean hitAny = false;
             for (Player other : level.players()) {
                 if (other == player || other.isSpectator() || !other.isAlive()) {
+                    continue;
+                }
+                // 安全时间内、结界里的玩家不能被扫帚推走
+                if (other.hasEffect(org.agmas.noellesroles.init.ModEffects.SAFE_TIME)) {
+                    continue;
+                }
+                if (org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.ReimuPlayerComponent.isPlayerInBarrier(other)) {
                     continue;
                 }
                 Vec3 toOther = other.getEyePosition().subtract(eyePos);

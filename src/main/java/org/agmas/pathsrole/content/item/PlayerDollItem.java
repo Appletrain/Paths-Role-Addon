@@ -191,19 +191,38 @@ public class PlayerDollItem extends BlockItem implements GeoItem {
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
-        ItemStack currentHelmet = player.getItemBySlot(EquipmentSlot.HEAD);
+        if (stack == null || stack.isEmpty() || player.isSpectator()) {
+            return InteractionResultHolder.pass(stack);
+        }
+
+        // 紫苑的头饰会被系统清掉，戴上去等于永久销毁
+        io.wifi.starrailexpress.cca.SREGameWorldComponent gameWorld =
+                io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.getNullable(level);
+        if (gameWorld != null && gameWorld.isRole(player, org.agmas.pathsrole.init.ModRoles.SHION)) {
+            player.displayClientMessage(
+                    Component.translatable("message.pathsrole.doll.cannot_wear_shion")
+                            .withStyle(net.minecraft.ChatFormatting.RED),
+                    true);
+            return InteractionResultHolder.fail(stack);
+        }
 
         if (!level.isClientSide() && NRSounds.BAKA_BAKA != null) {
             level.playSound(null, player.blockPosition(), NRSounds.BAKA_BAKA, SoundSource.PLAYERS, 1.0f, 1.0f);
         }
 
-        if (currentHelmet.isEmpty()) {
-            player.setItemSlot(EquipmentSlot.HEAD, stack.copy());
-            player.setItemInHand(hand, ItemStack.EMPTY);
-        } else {
-            player.setItemInHand(hand, currentHelmet);
-            player.setItemSlot(EquipmentSlot.HEAD, stack.copy());
+        // 只戴 1 个：原来是 stack.copy() 把整组（最多 16 个）塞进头盔槽，
+        // 手上一整组直接被清空，等于一次吞掉 15 个玩偶。
+        ItemStack one = stack.copyWithCount(1);
+        ItemStack currentHelmet = player.getItemBySlot(EquipmentSlot.HEAD);
+
+        stack.shrink(1);
+        player.setItemSlot(EquipmentSlot.HEAD, one);
+        if (!currentHelmet.isEmpty()) {
+            if (!player.getInventory().add(currentHelmet)) {
+                player.drop(currentHelmet, false);
+            }
         }
+
         return InteractionResultHolder.success(player.getItemInHand(hand));
     }
 

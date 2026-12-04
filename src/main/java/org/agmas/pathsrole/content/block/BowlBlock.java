@@ -58,6 +58,15 @@ public class BowlBlock extends Block {
             return InteractionResult.SUCCESS;
         }
 
+        // 只有这个碗的主人（placedBowlPos 指向它）才能主动收碗
+        if (comp.getPlacedBowlPos() == null || !comp.getPlacedBowlPos().equals(pos)) {
+            sp.displayClientMessage(
+                    Component.translatable("message.pathsrole.shion.bowl_not_yours")
+                            .withStyle(ChatFormatting.RED),
+                    true);
+            return InteractionResult.SUCCESS;
+        }
+
         // Abnormal state, remove bowl
         level.removeBlock(pos, false);
         comp.setPlacedBowlPos(null);
@@ -79,6 +88,8 @@ public class BowlBlock extends Block {
                         && comp.getPlacedBowlPos() != null
                         && comp.getPlacedBowlPos().equals(pos)) {
                     comp.stopBowlSitting();
+                    // 拆碗后必须把姿态复位，否则玩家会一直保持坐姿、相机卡在低处
+                    p.setPose(net.minecraft.world.entity.Pose.STANDING);
                     p.removeEffect(MobEffects.GLOWING);
                     if (p instanceof ServerPlayer sp) {
                         sp.displayClientMessage(

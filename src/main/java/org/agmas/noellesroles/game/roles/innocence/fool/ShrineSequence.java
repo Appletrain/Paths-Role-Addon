@@ -62,6 +62,9 @@ public final class ShrineSequence {
 
         OnGameEnd.EVENT.register((level, gameWorldComponent) -> reset());
 
+        // 神社道具（御币）的冷却原来是 static 墙钟，会跨局残留，这里在对局真正开始时清一次
+        io.wifi.starrailexpress.event.OnGameTrueStarted.EVENT.register(level -> ShrineItem.resetReimuTracking());
+
         // 玩家死亡后清除尸体背包中的神社相关物品
         OnDeathWithBody.EVENT.register((victim, killer, deathReason, body) -> {
             if (body == null) {

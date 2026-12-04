@@ -189,6 +189,10 @@ public class PlayerDollBlockEntity extends BlockEntity implements GeoBlockEntity
     protected void loadAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.loadAdditional(tag, registries);
         this.squash = tag.getDouble("squash");
+        // 畸形/被改过的 NBT 可能写入 NaN，会让渲染矩阵变成 NaN 直接崩客户端
+        if (Double.isNaN(this.squash) || Double.isInfinite(this.squash)) {
+            this.squash = 0.0;
+        }
         try {
             this.ownerProfile = GameProfileHelper.readGameProfile(tag);
         } catch (Exception e) {

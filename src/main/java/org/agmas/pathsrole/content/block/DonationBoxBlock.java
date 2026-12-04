@@ -140,6 +140,11 @@ implements EntityBlock {
 
     @Override
     public void onRemove(BlockState state, Level level, BlockPos pos, BlockState newState, boolean moved) {
+        // 客户端也会触发 onRemove，这里必须只处理服务端，否则客户端会乱动静态数据
+        if (level.isClientSide()) {
+            super.onRemove(state, level, pos, newState, moved);
+            return;
+        }
         DonationBoxDataManager.BoxInfo info;
         if (!state.is(newState.getBlock()) && (info = DonationBoxDataManager.getBoxInfo(pos)) != null) {
             ReimuPlayerComponent comp;
