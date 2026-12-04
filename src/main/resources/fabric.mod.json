@@ -22,9 +22,6 @@
     ],
     "cardinal-components": [
       "org.agmas.pathsrole.cca.PathsroleComponents"
-    ],
-    "voicechat": [
-      "org.agmas.pathsrole.voice.ShrineVoiceChatPlugin"
     ]
   },
   "mixins": [
