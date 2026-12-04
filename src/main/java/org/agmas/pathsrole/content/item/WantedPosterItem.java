@@ -44,7 +44,12 @@ public class WantedPosterItem extends Item {
     }
 
     public static PosterState getState(ItemStack stack) {
-        return PosterState.valueOf(getTag(stack).getString(POSTER_STATE));
+        // 畸形 NBT（被改过的物品 / 旧版本残留）不能让 valueOf 抛异常崩掉客户端或服务端
+        try {
+            return PosterState.valueOf(getTag(stack).getString(POSTER_STATE));
+        } catch (IllegalArgumentException e) {
+            return PosterState.UNASSIGNED;
+        }
     }
 
     public static void setState(ItemStack stack, PosterState state) {
@@ -165,7 +170,11 @@ public class WantedPosterItem extends Item {
                 return InteractionResultHolder.fail(stack);
             }
             Player target = world.getPlayerByUUID(targetUUID);
-            if (target == null || !GameUtils.isPlayerAliveAndSurvival(target)) {
+            if (target == user) {
+                return InteractionResultHolder.fail(stack);
+            }
+            if (target == null || !GameUtils.isPlayerAliveAndSurvival(target)
+                    || target.hasEffect(org.agmas.noellesroles.init.ModEffects.SAFE_TIME)) {
                 user.displayClientMessage(
                     Component.translatable("message.pathsrole.bounty_hunter.target_dead").withStyle(ChatFormatting.RED),
                     true);
@@ -181,7 +190,10 @@ public class WantedPosterItem extends Item {
                 true);
             ItemStack targetRevolver = ModItems.TARGET_REVOLVER.getDefaultInstance();
             TargetRevolverItem.setHunterUUID(targetRevolver, user.getUUID());
-            target.addItem(targetRevolver);
+            if (!target.addItem(targetRevolver)) {
+                // 背包满：掉在目标脚下，别静默吞掉
+                target.drop(targetRevolver, false);
+            }
             target.displayClientMessage(
                 Component.translatable("message.pathsrole.bounty_hunter.received_revolver").withStyle(ChatFormatting.GOLD),
                 true);

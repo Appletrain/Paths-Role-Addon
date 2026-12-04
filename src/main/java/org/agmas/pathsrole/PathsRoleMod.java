@@ -308,6 +308,7 @@ implements ModInitializer {
         });
         OnGameTrueStarted.EVENT.register(serverLevel -> lastKiraMaximum = -1);
         FlowerDollExplosionManager.registerEvents();
+        org.agmas.pathsrole.content.item.TargetRevolverItem.registerEvents();
         ReimuEvents.registerEvents();
         KiraShopHandler.init();
         BountyHunterShopHandler.init();

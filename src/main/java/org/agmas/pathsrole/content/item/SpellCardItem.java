@@ -4,6 +4,7 @@ import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.content.block.SmallDoorBlock;
 import io.wifi.starrailexpress.content.block_entity.SmallDoorBlockEntity;
 import io.wifi.starrailexpress.index.TMMSounds;
+import io.wifi.starrailexpress.content.item.api.SREItemProperties;
 import io.wifi.starrailexpress.util.AdventureUsable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.sounds.SoundSource;
@@ -16,7 +17,7 @@ import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 import org.agmas.pathsrole.init.ModRoles;
 
-public class SpellCardItem extends Item implements AdventureUsable {
+public class SpellCardItem extends Item implements AdventureUsable, SREItemProperties.DoorCustomOpenItem {
     public SpellCardItem(Properties settings) {
         super(settings);
     }

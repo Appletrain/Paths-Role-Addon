@@ -12,12 +12,17 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.server.level.ServerPlayer;
+import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.pathsrole.init.ModRoles;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
@@ -36,121 +41,103 @@ public class PeepingEyeItem extends Item {
 
     @Override
     public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
-        // 空值防护：防止服务器崩溃
-        if (level == null || player == null) {
-            return InteractionResultHolder.fail(ItemStack.EMPTY);
+        if (player == null || level == null) {
+            return InteractionResultHolder.pass(ItemStack.EMPTY);
         }
 
-        if (player.isSpectator()) {
-            return InteractionResultHolder.fail(ItemStack.EMPTY);
-        }
-        
         ItemStack stack = player.getItemInHand(hand);
         if (stack == null || stack.isEmpty()) {
-            return InteractionResultHolder.fail(stack);
-        }
-
-        if (level.isClientSide) {
             return InteractionResultHolder.pass(stack);
         }
 
-        // 确保服务端玩家有效
-        if (!(player instanceof ServerPlayer serverPlayer)) {
-            return InteractionResultHolder.fail(stack);
+        // 旁观/客户端：原来这里返回 fail(ItemStack.EMPTY)，会把玩家手里的物品直接销毁
+        if (player.isSpectator() || level.isClientSide) {
+            return InteractionResultHolder.pass(stack);
         }
 
-        // Server-side: raycast to find a shielded player the user is looking at
-        Vec3 eyePos = serverPlayer.getEyePosition();
-        Vec3 lookVec = serverPlayer.getLookAngle();
-        if (eyePos == null || lookVec == null) {
-            return InteractionResultHolder.fail(stack);
+        if (!(player instanceof ServerPlayer serverPlayer) || serverPlayer.getServer() == null) {
+            return InteractionResultHolder.pass(stack);
         }
-        Vec3 endPos = eyePos.add(lookVec.scale(256));
 
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level);
+        if (gameWorld == null || !gameWorld.isRunning()) {
+            return InteractionResultHolder.pass(stack);
+        }
+        if (serverPlayer.hasEffect(ModEffects.SAFE_TIME)) {
+            return InteractionResultHolder.pass(stack);
+        }
 
-        // 手动射线检测，绕过 ProjectileUtilMixin 对最后参数的误用
-        ServerPlayer closestTarget = null;
-        double closestDist = Double.MAX_VALUE;
+        Vec3 eyePos = serverPlayer.getEyePosition();
+        Vec3 lookVec = serverPlayer.getLookAngle();
+        Vec3 endPos = eyePos.add(lookVec.scale(256));
+
+        // 先把所有「射线能打到的持盾玩家」按距离排序，再逐个做遮挡检测。
+        // 原来是先选最近目标再做遮挡：墙后有个近目标时，会永远挡死墙前真正可见的目标。
+        record Candidate(ServerPlayer player, double distSqr) {
+        }
+        List<Candidate> candidates = new ArrayList<>();
 
         for (ServerPlayer candidate : serverPlayer.getServer().getPlayerList().getPlayers()) {
-            if (candidate == serverPlayer) continue;
-            if (!candidate.isAlive()) continue;
+            if (candidate == null || candidate == serverPlayer) continue;
+            if (!candidate.isAlive() || candidate.isSpectator()) continue;
             if (candidate.level() != level) continue;
-            if (gameWorld != null && gameWorld.isRole(candidate, ModRoles.REIMU)) continue;
+            if (gameWorld.isRole(candidate, ModRoles.REIMU)) continue;
+
             SREArmorPlayerComponent candidateArmor = SREArmorPlayerComponent.KEY.get(candidate);
             if (candidateArmor == null || candidateArmor.getArmor() <= 0) continue;
 
             AABB hitbox = candidate.getBoundingBox().inflate(0.3);
             Optional<Vec3> hit = hitbox.clip(eyePos, endPos);
             if (hit.isPresent()) {
-                double dist = eyePos.distanceToSqr(hit.get());
-                if (dist < closestDist) {
-                    closestDist = dist;
-                    closestTarget = candidate;
-                }
+                candidates.add(new Candidate(candidate, eyePos.distanceToSqr(hit.get())));
             }
         }
+        candidates.sort(Comparator.comparingDouble(Candidate::distSqr));
 
-        if (closestTarget != null) {
-            ServerPlayer target = closestTarget;
-            // 额外空值防护：确保目标存活
-            if (!target.isAlive()) {
-                return InteractionResultHolder.fail(stack);
+        ServerPlayer target = null;
+        for (Candidate candidate : candidates) {
+            var blockHit = level.clip(new ClipContext(
+                    eyePos,
+                    candidate.player().getEyePosition(),
+                    ClipContext.Block.COLLIDER,
+                    ClipContext.Fluid.NONE,
+                    serverPlayer
+            ));
+            if (blockHit.getType() == HitResult.Type.BLOCK) {
+                continue;
             }
-            
-            // Check line of sight — no obstructing blocks allowed
-            var blockHit = level.clip(
-                    new net.minecraft.world.level.ClipContext(
-                            eyePos,
-                            target.getEyePosition(),
-                            net.minecraft.world.level.ClipContext.Block.COLLIDER,
-                            net.minecraft.world.level.ClipContext.Fluid.NONE,
-                            serverPlayer
-                    )
-            );
+            target = candidate.player();
+            break;
+        }
 
-            if (blockHit.getType() == net.minecraft.world.phys.HitResult.Type.BLOCK) {
-                serverPlayer.displayClientMessage(
-                        Component.translatable("message.pathsrole.peeping_eye.obstructed")
-                                .withStyle(ChatFormatting.RED),
-                        true
-                );
-                return InteractionResultHolder.fail(stack);
-            }
-
-            // Remove the target's shield — 空值防护
-            SREArmorPlayerComponent armorComp = SREArmorPlayerComponent.KEY.get(target);
-            if (armorComp != null) {
-                armorComp.removeArmor(armorComp.getArmor());
-            }
-
-            // Consume one item — 空值防护
-            if (!stack.isEmpty()) {
-                stack.consume(1, serverPlayer);
-            }
-
-            // Glass break sound
-            level.playSound(null, target.getX(), target.getY(), target.getZ(),
-                    SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 1.0F, 1.0F);
-
-            // Feedback
+        if (target == null) {
             serverPlayer.displayClientMessage(
-                    Component.translatable("message.pathsrole.peeping_eye.success", target.getDisplayName())
-                            .withStyle(ChatFormatting.GREEN),
+                    Component.translatable("message.pathsrole.peeping_eye.no_target")
+                            .withStyle(ChatFormatting.RED),
                     true
             );
-
-            return InteractionResultHolder.success(stack);
+            return InteractionResultHolder.fail(stack);
         }
 
-        // No shielded target found
+        SREArmorPlayerComponent armorComp = SREArmorPlayerComponent.KEY.get(target);
+        if (armorComp == null) {
+            return InteractionResultHolder.fail(stack);
+        }
+        armorComp.removeArmor(armorComp.getArmor());
+        // 定时护盾的剩余 tick 也要清，否则它会自己恢复一层盾
+        armorComp.timedArmorTicks = 0;
+
+        stack.consume(1, serverPlayer);
+
+        level.playSound(null, target.getX(), target.getY(), target.getZ(),
+                SoundEvents.GLASS_BREAK, SoundSource.PLAYERS, 1.0F, 1.0F);
+
         serverPlayer.displayClientMessage(
-                Component.translatable("message.pathsrole.peeping_eye.no_target")
-                        .withStyle(ChatFormatting.RED),
+                Component.translatable("message.pathsrole.peeping_eye.success", target.getDisplayName())
+                        .withStyle(ChatFormatting.GREEN),
                 true
         );
 
-        return InteractionResultHolder.fail(stack);
+        return InteractionResultHolder.success(stack);
     }
 }

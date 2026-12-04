@@ -53,10 +53,24 @@ public class TargetRevolverItem extends Item {
     public static UUID getHunterUUID(ItemStack stack) {
         CustomData data = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
         CompoundTag tag = data.copyTag();
-        if (tag.contains(HUNTER_UUID_KEY)) {
+        if (tag.contains(HUNTER_UUID_KEY) && tag.hasUUID(HUNTER_UUID_KEY)) {
             return tag.getUUID(HUNTER_UUID_KEY);
         }
         return null;
+    }
+
+    /**
+     * 注册「开枪后是否掉落真左轮」的纵深防御：靶向左轮永远不该被当成真左轮掉在地上。
+     * 原来只靠 {@code TargetRevolverGunShootMixin}（require = 0）拦截，Mixin 一失效，
+     * 朝无辜队友开枪就会把靶向左轮原地置换为无限制真左轮。
+     */
+    public static void registerEvents() {
+        io.wifi.starrailexpress.event.AllowShootRevolverDrop.EVENT.register((shooter, target) -> {
+            if (shooter != null && shooter.getMainHandItem().is(org.agmas.pathsrole.init.ModItems.TARGET_REVOLVER)) {
+                return io.wifi.starrailexpress.util.TrueFalseResult.FALSE;
+            }
+            return io.wifi.starrailexpress.util.TrueFalseResult.PASS;
+        });
     }
 
     @Override

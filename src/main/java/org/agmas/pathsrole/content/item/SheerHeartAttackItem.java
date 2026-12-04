@@ -1,5 +1,7 @@
 package org.agmas.pathsrole.content.item;
 
+import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionResultHolder;
@@ -9,7 +11,9 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.content.entity.SheerHeartEntity;
+import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.pathsrole.init.ModEntities;
+import org.agmas.pathsrole.init.ModRoles;
 
 public class SheerHeartAttackItem extends Item {
     private static final int COOLDOWN_TICKS = 600;
@@ -30,10 +34,24 @@ public class SheerHeartAttackItem extends Item {
             return InteractionResultHolder.success(stack);
         }
 
+        // 对局外/非吉良/技能封锁/安全时间/死亡旁观一律不能放
+        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level);
+        if (gameWorld == null || !gameWorld.isRunning()) {
+            return InteractionResultHolder.pass(stack);
+        }
+        if (!gameWorld.isRole(player, ModRoles.KIRA) || !gameWorld.isSkillAvailable) {
+            return InteractionResultHolder.pass(stack);
+        }
+        if (!GameUtils.isPlayerAliveAndSurvival(player) || player.hasEffect(ModEffects.SAFE_TIME)) {
+            return InteractionResultHolder.pass(stack);
+        }
+
         if (player.getCooldowns().isOnCooldown(this)) {
-            float remaining = player.getCooldowns().getCooldownPercent(this, 0);
+            // getCooldownPercent 返回 0.0~1.0，剩余秒数 = 百分比 * 总冷却 / 20
+            int remainingSeconds = (int) Math.ceil(
+                    player.getCooldowns().getCooldownPercent(this, 0) * COOLDOWN_TICKS / 20.0);
             player.displayClientMessage(
-                Component.translatable("message.pathsrole.sheer_heart.cooldown", (int) (remaining / 20)), 
+                Component.translatable("message.pathsrole.sheer_heart.cooldown", remainingSeconds),
                 true
             );
             return InteractionResultHolder.fail(stack);
@@ -76,7 +94,6 @@ public class SheerHeartAttackItem extends Item {
             }
         } catch (Exception e) {
             PathsRoleMod.LOGGER.error("Error spawning SheerHeart entity: {}", e.getMessage());
-            e.printStackTrace();
             stack.grow(1);
             return InteractionResultHolder.fail(stack);
         }

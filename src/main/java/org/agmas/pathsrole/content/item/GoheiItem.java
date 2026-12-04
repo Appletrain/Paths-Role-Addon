@@ -30,12 +30,21 @@ extends Item {
         }
         ServerPlayer serverPlayer = (ServerPlayer)user;
         SREGameWorldComponent gameWorld = (SREGameWorldComponent)SREGameWorldComponent.KEY.get(level);
-        if (gameWorld != null && gameWorld.isRunning() && !gameWorld.isRole(user, ModRoles.REIMU)) {
+        // 对局外不允许使用（原来 !isRunning() 时直接跳过了角色检查，局外任何人都能乱射阴阳玉）
+        if (gameWorld == null || !gameWorld.isRunning()) {
+            return InteractionResultHolder.pass(stack);
+        }
+        if (!gameWorld.isRole(user, ModRoles.REIMU)) {
             user.displayClientMessage(Component.translatable("message.pathsrole.gohei.not_reimu"), true);
             return InteractionResultHolder.pass(stack);
         }
-        if (gameWorld != null && gameWorld.isRunning() && !gameWorld.isSkillAvailable)
+        if (!gameWorld.isSkillAvailable) {
             return InteractionResultHolder.pass(stack);
+        }
+        if (!io.wifi.starrailexpress.game.GameUtils.isPlayerAliveAndSurvival(user)
+                || user.hasEffect(org.agmas.noellesroles.init.ModEffects.SAFE_TIME)) {
+            return InteractionResultHolder.pass(stack);
+        }
         user.getCooldowns().addCooldown((Item)this, 600);
         launchOrb(level, serverPlayer);
         return InteractionResultHolder.success(stack);
