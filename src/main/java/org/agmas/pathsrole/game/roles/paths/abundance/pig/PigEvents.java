@@ -269,6 +269,10 @@ public final class PigEvents {
             if (!isFood && !isDrink)
                 return InteractionResult.PASS;
 
+            // 只认主手，避免主手/副手各触发一次
+            if (hand != InteractionHand.MAIN_HAND)
+                return InteractionResult.PASS;
+
             SREPlayerTaskComponent taskComp = SREPlayerTaskComponent.KEY.getNullable(pigPlayer);
             if (taskComp == null)
                 return InteractionResult.PASS;
@@ -284,8 +288,8 @@ public final class PigEvents {
                     eat.fulfilled = true;
                     taskCompleted = true;
                 }
-            }
-            if (isDrink) {
+            } else if (isDrink) {
+                // 用 else if：蜂蜜瓶既算食物又算饮料，原来一次喂食能同时完成 EAT + DRINK 两个任务
                 SREPlayerTaskComponent.TrainTask drinkTask = taskComp.tasks.get(SREPlayerTaskComponent.Task.DRINK);
                 if (drinkTask instanceof SREPlayerTaskComponent.DrinkTask drink && !drink.fulfilled) {
                     drink.fulfilled = true;
@@ -319,6 +323,11 @@ public final class PigEvents {
 
         // 每局开始时清空追踪，防止上局猪的 UUID 残留到新局
         GameInitializeEvent.EVENT.register((level, gameWorldComponent, readyPlayerList) -> {
+            PIG_PLAYERS.clear();
+            CURSED_PIGS.clear();
+            PIG_SHIELD_BREAK_COUNT.clear();
+        });
+        net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             PIG_PLAYERS.clear();
             CURSED_PIGS.clear();
             PIG_SHIELD_BREAK_COUNT.clear();

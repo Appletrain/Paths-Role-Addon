@@ -115,7 +115,15 @@ public class ReimuPacketHandler {
             if (gameWorld == null || !gameWorld.isRunning() || !gameWorld.isRole((Player) player, ModRoles.REIMU)) {
                 return;
             }
-            ShrineSequence.togglePlayerBan(payload.playerUuid());
+            // 只允许拉黑「在线玩家」：原来可以对任意 UUID 反复投喂，把静态 Set 撑爆
+            java.util.UUID targetUuid = payload.playerUuid();
+            if (targetUuid == null || player.getServer() == null) {
+                return;
+            }
+            if (player.getServer().getPlayerList().getPlayer(targetUuid) == null) {
+                return;
+            }
+            ShrineSequence.togglePlayerBan(targetUuid);
         });
         });
     }

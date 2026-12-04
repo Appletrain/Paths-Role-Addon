@@ -65,18 +65,10 @@ public record WantedPosterSignC2SPacket(UUID targetUuid) implements CustomPacket
             if (target == null || target == signer || !GameUtils.isPlayerAliveAndSurvival(target)) {
                 return;
             }
-            if (gameWorld.isRole(target, ModRoles.BOUNTY_HUNTER)) {
-                signer.displayClientMessage(
-                        Component.translatable("message.pathsrole.bounty_hunter.cannot_select_hunter")
-                                .withStyle(ChatFormatting.RED),
-                        true);
-                return;
-            }
-            if (gameWorld.isKillerTeam(target)) {
-                signer.displayClientMessage(
-                        Component.translatable("message.pathsrole.bounty_hunter.cannot_select_killer")
-                                .withStyle(ChatFormatting.RED),
-                        true);
+
+            // 先验「有没有资格签字」：通缉令、安全时间、余额。
+            // 原来这些校验放在最后，导致中立偏杀手可以零成本遍历 UUID、靠不同报错扫出所有杀手与猎人。
+            if (signer.hasEffect(org.agmas.noellesroles.init.ModEffects.SAFE_TIME)) {
                 return;
             }
 
@@ -89,7 +81,6 @@ public record WantedPosterSignC2SPacket(UUID targetUuid) implements CustomPacket
                     break;
                 }
             }
-
             if (posterStack.isEmpty()) {
                 return;
             }
@@ -98,6 +89,21 @@ public record WantedPosterSignC2SPacket(UUID targetUuid) implements CustomPacket
             if (shop == null || shop.balance < 50) {
                 signer.displayClientMessage(
                         Component.translatable("message.pathsrole.bounty_hunter.not_enough_coins", 50)
+                                .withStyle(ChatFormatting.RED),
+                        true);
+                return;
+            }
+
+            if (gameWorld.isRole(target, ModRoles.BOUNTY_HUNTER)) {
+                signer.displayClientMessage(
+                        Component.translatable("message.pathsrole.bounty_hunter.cannot_select_hunter")
+                                .withStyle(ChatFormatting.RED),
+                        true);
+                return;
+            }
+            if (gameWorld.isKillerTeam(target)) {
+                signer.displayClientMessage(
+                        Component.translatable("message.pathsrole.bounty_hunter.cannot_select_killer")
                                 .withStyle(ChatFormatting.RED),
                         true);
                 return;

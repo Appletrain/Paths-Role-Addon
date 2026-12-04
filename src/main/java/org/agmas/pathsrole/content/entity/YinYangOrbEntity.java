@@ -260,9 +260,11 @@ extends Entity {
             double xPos = this.getX();
             double yPos = this.getY();
             double zPos = this.getZ();
+            if ((this.tickCount & 1) != 0) { return; }
+            int particleCount = 8;
             DustParticleOptions yellowDust = new DustParticleOptions(new Vector3f(1.0f, 0.9f, 0.1f), 0.5f);
             DustParticleOptions blackDust = new DustParticleOptions(new Vector3f(0.05f, 0.05f, 0.05f), 0.4f);
-            int particleCount = 16;
+            // 粒子只在偶数 tick 发，且每环 8 个点：原来每 tick 32 个独立包，一秒 640 个包
             for (int i = 0; i < particleCount; ++i) {
                 double angle = (double)this.tickCount * 0.15 + (double)i * Math.PI * 2.0 / (double)particleCount;
                 double x = xPos + Math.cos(angle) * (double)r;
@@ -281,8 +283,19 @@ extends Entity {
     }
 
     protected void addAdditionalSaveData(CompoundTag compoundTag) {
+        // 原来这里是空实现：区块重载后 owner/阶段全丢，阴阳玉会变成无主之物
+        if (this.ownerUUID != null) {
+            compoundTag.putUUID("OwnerUUID", this.ownerUUID);
+        }
+        compoundTag.putInt("Phase", this.entityData.get(PHASE));
     }
 
     protected void readAdditionalSaveData(CompoundTag compoundTag) {
+        if (compoundTag.hasUUID("OwnerUUID")) {
+            this.ownerUUID = compoundTag.getUUID("OwnerUUID");
+        }
+        if (compoundTag.contains("Phase")) {
+            this.entityData.set(PHASE, compoundTag.getInt("Phase"));
+        }
     }
 }
