@@ -7,6 +7,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import org.agmas.pathsrole.cca.PathsroleComponents;
+import org.agmas.pathsrole.init.ModRoles;
 import org.ladysnake.cca.api.v3.component.tick.ClientTickingComponent;
 import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
@@ -307,6 +308,8 @@ public class KiraPlayerComponent implements ServerTickingComponent, ClientTickin
     @Override
     public void serverTick() {
         if (!checkIsGameRunning()) return;
+        // 不是吉良就没有任何需要 tick 的状态：原来每个玩家的组件每 tick 都在空跑
+        if (gameWorldComponent == null || !gameWorldComponent.isRole(this.player, ModRoles.KIRA)) return;
         // 吉良死后不再计时，也不再给活人贴 JEB_（原来死后仍在继续）
         if (!io.wifi.starrailexpress.game.GameUtils.isPlayerAliveAndSurvival(player)) {
             return;

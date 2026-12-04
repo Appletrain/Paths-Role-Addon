@@ -140,6 +140,7 @@ ClientTickingComponent {
             tag.putInt("FlyingDuration", this.flyingDuration);
             tag.putInt("JumpAllowedTicks", this.jumpAllowedTicks);
             tag.putInt("ShieldRebuyCooldown", this.shieldRebuyCooldown);
+            tag.putInt("SpellCardCooldown", this.spellCardCooldown);
             if (this.shieldBreakerUUID != null) {
                 tag.putUUID("ShieldBreakerUUID", this.shieldBreakerUUID);
             }
@@ -171,6 +172,7 @@ ClientTickingComponent {
         this.flyingDuration = tag.getInt("FlyingDuration");
         this.jumpAllowedTicks = tag.getInt("JumpAllowedTicks");
         this.shieldRebuyCooldown = tag.getInt("ShieldRebuyCooldown");
+        this.spellCardCooldown = tag.getInt("SpellCardCooldown");
         this.shieldBreakerUUID = tag.hasUUID("ShieldBreakerUUID") ? tag.getUUID("ShieldBreakerUUID") : null;
         if (tag.contains("DonationBoxes")) {
             DonationBoxDataManager.readClientSync(tag);
@@ -683,6 +685,7 @@ ClientTickingComponent {
             this.shieldBreakerUUID = null;
         }
         this.shieldRebuyCooldown = tag.getInt("ShieldRebuyCooldown");
+        this.spellCardCooldown = tag.getInt("SpellCardCooldown");
     }
 
     public void writeToNbt(@NotNull CompoundTag tag, @NotNull HolderLookup.Provider registryLookup) {
@@ -721,6 +724,7 @@ ClientTickingComponent {
             this.shieldBreakerUUID = null;
         }
         this.shieldRebuyCooldown = tag.getInt("ShieldRebuyCooldown");
+        this.spellCardCooldown = tag.getInt("SpellCardCooldown");
         // 只有真正带数据包时才覆盖客户端缓存，避免被其它玩家的同步清空
         if (tag.contains("DonationBoxes")) {
             DonationBoxDataManager.readClientSync(tag);
