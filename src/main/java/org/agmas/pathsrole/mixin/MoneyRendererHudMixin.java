@@ -29,16 +29,18 @@ public class MoneyRendererHudMixin {
     private void renderDebt(Font renderer, FakeGuiGraphics context, int x, int y, int colour, float delta, CallbackInfo ci) {
         if (this.pathsrole$isNegative) {
             ci.cancel();
-            String debtText = "负债 -" + (-pathsrole$balance);
+            String debtText = net.minecraft.network.chat.Component
+                    .translatable("hud.pathsrole.money_debt", -pathsrole$balance).getString();
             int textWidth = renderer.width(debtText);
-            context.drawString(renderer, debtText, x - textWidth, y, 0xFF5555);
+            context.drawString(renderer, debtText, x - textWidth, y, 0xFFFF5555);
         }
     }
 
     @Inject(method = "getWidth", at = @At("HEAD"), cancellable = true)
     private void getDebtWidth(Font renderer, CallbackInfoReturnable<Integer> cir) {
         if (this.pathsrole$isNegative) {
-            String debtText = "负债 -" + (-pathsrole$balance);
+            String debtText = net.minecraft.network.chat.Component
+                    .translatable("hud.pathsrole.money_debt", -pathsrole$balance).getString();
             cir.setReturnValue(renderer.width(debtText));
         }
     }

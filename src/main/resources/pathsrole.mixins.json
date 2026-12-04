@@ -24,7 +24,6 @@
     "client.PlayerBodyEntityClientMixin",
     "client.PlayerBodyEntityRendererMixin",
     "client.PigPlayerRendererMixin",
-    "client.CameraPigHeightMixin",
     "client.QuadrupedModelAccessor"
   ],
   "injectors": {

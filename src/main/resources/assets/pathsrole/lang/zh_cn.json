@@ -346,6 +346,7 @@
 
   "hud.pathsrole.kira.marked_player": "已标记: %s",
   "hud.pathsrole.kira.player_selection": "选择玩家进行标记或引爆",
+  "hud.pathsrole.money_debt": "负债 -%s",
   "hud.pathsrole.kira.kill_count": "击杀数: %d",
   "hud.pathsrole.kira.bites_the_dust": "败者食尘: %d/%d",
   "hud.pathsrole.kira.position_marked": "位置已标记",

@@ -43,7 +43,8 @@ public class KiraPlayerWidget extends Button {
                     isSelfOrTeammate = true;
                 } else if (SREClient.gameComponent != null && SREClient.gameComponent.isKillerTeam(displayTarget.getProfile().getId())) {
                     var targetRole = SREClient.gameComponent.getRole(displayTarget.getProfile().getId());
-                    if (!ModRoles.LOST_KILLER_ID.equals(targetRole.identifier())) {
+                    // 角色可能已被移除，null 时会 NPE，直接按「不是队友」处理
+                    if (targetRole != null && !ModRoles.LOST_KILLER_ID.equals(targetRole.identifier())) {
                         isSelfOrTeammate = true;
                     }
                 }

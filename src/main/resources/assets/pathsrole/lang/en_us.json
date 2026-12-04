@@ -395,6 +395,7 @@
 
   "hud.pathsrole.kira.marked_player": "Marked: %s",
   "hud.pathsrole.kira.player_selection": "Select player to mark or detonate",
+  "hud.pathsrole.money_debt": "Debt -%s",
   "hud.pathsrole.kira.kill_count": "Kills: %d",
   "hud.pathsrole.kira.bites_the_dust": "Bites the Dust: %d/%d",
   "hud.pathsrole.kira.position_marked": "Position marked",
