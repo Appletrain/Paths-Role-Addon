@@ -5,6 +5,7 @@ import io.wifi.starrailexpress.cca.AreasWorldComponent;
 import io.wifi.starrailexpress.event.AllowPlayerDeath;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.content.block.DoorPartBlock;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
@@ -23,6 +24,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.AmethystClusterBlock;
 import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.EndRodBlock;
 import net.minecraft.world.level.block.GrindstoneBlock;
@@ -42,6 +44,7 @@ import net.minecraft.world.level.block.state.properties.BellAttachType;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import org.agmas.noellesroles.init.ModEffects;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
@@ -126,7 +129,6 @@ public final class FlowerDollExplosionManager {
         }
 
         FlowerDollSavedData data = FlowerDollSavedData.get(world.getServer());
-        long baseDelay = isPlaced ? RESTORE_DELAY_TICKS_PLACED : RESTORE_DELAY_TICKS_THROWN;
         long now = world.getGameTime();
         ResourceLocation dim = world.dimension().location();
         int broken = 0;
@@ -137,7 +139,8 @@ public final class FlowerDollExplosionManager {
             if (!isBreakable(world, pos, state)) {
                 continue;
             }
-            long restoreAt = now + baseDelay;
+            // 放置的玩偶走 getRestoreTime（受 /flowerdoll defer 控制），抛出的按短延迟还原
+            long restoreAt = isPlaced ? getRestoreTime(world) : now + RESTORE_DELAY_TICKS_THROWN;
             data.add(new FlowerDollSavedData.Entry(dim, pos, state, restoreAt));
             world.removeBlock(pos, false);
             world.sendParticles(ParticleTypes.CLOUD,
@@ -146,19 +149,24 @@ public final class FlowerDollExplosionManager {
             broken++;
         }
 
+        AABB clearBox = new AABB(center).inflate(EXPLOSION_RADIUS);
+
         if (broken > 0) {
-            for (ServerPlayer sp : world.players()) {
-                if (sp != null && sp.connection != null) {
-                    world.playSound(sp, center, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 4.0F, 0.7F);
-                    double sx = (world.random.nextDouble() - 0.5) * 0.4;
-                    double sz = (world.random.nextDouble() - 0.5) * 0.4;
-                    sp.setDeltaMovement(sp.getDeltaMovement().add(sx, 0.2, sz));
-                    sp.hurtMarked = true;
+            // 一次爆炸只播一次音。原来在循环里写 world.playSound(sp, ...)，sp 是「排除的听众」，
+            // 20 人局每个人都会叠听 19 次 4.0F 的爆炸声。
+            world.playSound(null, center, SoundEvents.GENERIC_EXPLODE.value(), SoundSource.BLOCKS, 4.0F, 0.7F);
+            // 只击飞爆炸范围内的玩家，不再影响全维度（含大厅/旁观/神社）
+            for (ServerPlayer sp : world.getEntitiesOfClass(ServerPlayer.class, clearBox)) {
+                if (sp == null || sp.connection == null) {
+                    continue;
                 }
+                double sx = (world.random.nextDouble() - 0.5) * 0.4;
+                double sz = (world.random.nextDouble() - 0.5) * 0.4;
+                sp.setDeltaMovement(sp.getDeltaMovement().add(sx, 0.2, sz));
+                sp.hurtMarked = true;
             }
         }
 
-        AABB clearBox = new AABB(center).inflate(EXPLOSION_RADIUS);
         List<ItemEntity> items = world.getEntitiesOfClass(ItemEntity.class, clearBox);
         for (ItemEntity itemEntity : items) {
             if (itemEntity.getItem().getItem() instanceof BlockItem) {
@@ -179,6 +187,10 @@ public final class FlowerDollExplosionManager {
                 if (p == null || p.isSpectator() || p.isCreative() || p.connection == null) {
                     continue;
                 }
+                // 开局安全时间内不强制传送
+                if (p.hasEffect(ModEffects.SAFE_TIME)) {
+                    continue;
+                }
                 dollInvulnerableUntil.put(p.getUUID(), tickNow + INVULNERABLE_TICKS);
 
                 int room = GameUtils.roomToPlayer != null
@@ -197,6 +209,7 @@ public final class FlowerDollExplosionManager {
                 List<ServerPlayer> nearbyPlayers = world.getEntitiesOfClass(ServerPlayer.class, clearBox);
                 for (ServerPlayer p : nearbyPlayers) {
                     if (p != null && !p.isSpectator() && !p.isCreative() && p.connection != null
+                            && !p.hasEffect(ModEffects.SAFE_TIME)
                             && !gameWorld.isKillerTeam(p)) {
                         nonKillerPlayers.add(p);
                     }
@@ -226,6 +239,15 @@ public final class FlowerDollExplosionManager {
             return false;
         }
 
+        // 多格门（列车小门/平面门/原版门）与所有双格方块一律保护：
+        // 这些方块的上半格往往没有 BlockEntity，被炸掉后会连带触发 updateShape 删除下半格，
+        // 而下半格（带门锁/钥匙配置）根本进不了还原表，整扇门就永久消失了。
+        if (state.getBlock() instanceof DoorPartBlock
+                || state.getBlock() instanceof DoorBlock
+                || state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) {
+            return false;
+        }
+
         if (isSelfAttachmentBlock(state)) {
             return false;
         }
@@ -233,7 +255,9 @@ public final class FlowerDollExplosionManager {
         for (Direction dir : Direction.values()) {
             BlockPos neighborPos = pos.relative(dir);
             BlockState neighborState = world.getBlockState(neighborPos);
-            if (isNeighborAttachedToFace(world, neighborPos, neighborState, dir)) {
+            // 注意：这里要传「从邻居指回被炸方块」的方向，原来传的是 dir（反的），
+            // 导致灯笼/墙牌/墙火把/拉杆/按钮/梯子的保护全部失效，反而专炸支撑方块。
+            if (isNeighborAttachedToFace(world, neighborPos, neighborState, dir.getOpposite())) {
                 return false;
             }
         }
@@ -322,14 +346,17 @@ public final class FlowerDollExplosionManager {
         Iterator<PendingTeleport> it = pendingTeleports.iterator();
         while (it.hasNext()) {
             PendingTeleport pt = it.next();
+            ServerLevel targetWorld = server.getLevel(pt.dimension);
+            // 对局已经结束/换局：直接丢弃，绝不跨局传送
+            if (targetWorld == null || !isGameRunning(targetWorld)) {
+                it.remove();
+                continue;
+            }
             if (now >= pt.executeAt) {
-                ServerLevel targetWorld = server.getLevel(pt.dimension);
-                if (targetWorld != null) {
-                    if (targetWorld.getPlayerByUUID(pt.playerUUID) instanceof ServerPlayer player
-                            && player.connection != null) {
-                        player.teleportTo(targetWorld, pt.targetPos.x, pt.targetPos.y, pt.targetPos.z,
-                                pt.yRot, pt.xRot);
-                    }
+                if (targetWorld.getPlayerByUUID(pt.playerUUID) instanceof ServerPlayer player
+                        && player.connection != null) {
+                    player.teleportTo(targetWorld, pt.targetPos.x, pt.targetPos.y, pt.targetPos.z,
+                            pt.yRot, pt.xRot);
                 }
                 it.remove();
             }
@@ -338,13 +365,17 @@ public final class FlowerDollExplosionManager {
         Iterator<PendingKill> killIt = pendingKills.iterator();
         while (killIt.hasNext()) {
             PendingKill pk = killIt.next();
+            ServerLevel targetWorld = server.getLevel(pk.dimension);
+            // 对局已经结束/换局：直接丢弃，避免下一局开局安全时间内被旧玩偶强制处死
+            if (targetWorld == null || !isGameRunning(targetWorld)) {
+                killIt.remove();
+                continue;
+            }
             if (now >= pk.executeAt) {
-                ServerLevel targetWorld = server.getLevel(pk.dimension);
-                if (targetWorld != null) {
-                    if (targetWorld.getPlayerByUUID(pk.playerUUID) instanceof ServerPlayer player
-                            && player.connection != null && !player.isCreative() && !player.isSpectator()) {
-                        GameUtils.killPlayer(player, false, null, GameConstants.DeathReasons.GENERIC, true);
-                    }
+                if (targetWorld.getPlayerByUUID(pk.playerUUID) instanceof ServerPlayer player
+                        && player.connection != null && !player.isCreative() && !player.isSpectator()
+                        && player.isAlive() && !player.hasEffect(ModEffects.SAFE_TIME)) {
+                    GameUtils.killPlayer(player, false, null, GameConstants.DeathReasons.GENERIC, true);
                 }
                 killIt.remove();
             }
@@ -403,6 +434,25 @@ public final class FlowerDollExplosionManager {
             }
             data.remove(entry);
         }
+
+        // 对局结束：清空所有跨局残留队列，避免下一局被上一局的延迟击杀/传送影响
+        reset();
+    }
+
+    /** 清空全部跨局状态（延迟击杀、延迟传送、玩偶无敌、已触发过一次的坐标）。 */
+    public static void reset() {
+        pendingTeleports.clear();
+        pendingKills.clear();
+        dollInvulnerableUntil.clear();
+        explodedBefore.clear();
+    }
+
+    private static boolean isGameRunning(ServerLevel level) {
+        if (level == null) {
+            return false;
+        }
+        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level);
+        return gameWorld != null && gameWorld.isRunning();
     }
 
     private static void restore(ServerLevel world, FlowerDollSavedData.Entry entry) {
