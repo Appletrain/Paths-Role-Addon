@@ -10,7 +10,7 @@ import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.cca.SREPlayerTaskComponent;
 import io.wifi.starrailexpress.content.item.CocktailItem;
-import io.wifi.starrailexpress.event.AllowPlayerDeath;
+import io.wifi.starrailexpress.event.AfterShieldAllowPlayerDeath;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnPlayerDeath;
 import io.wifi.starrailexpress.event.OnShieldBroken;
@@ -63,6 +63,9 @@ public final class PigEvents {
         // 护甲可被穿透的死亡原因：猪猪掉出列车和AFK死亡不保护
         ArmorRules.canStickArmor.add((deathInfo -> {
             if (deathInfo == null || deathInfo.deathReason() == null)
+                return false;
+            // 只对丰饶猪生效：原来这条规则会篡改全服所有职业的护盾规则
+            if (!isPig(deathInfo.victim()))
                 return false;
             String path = deathInfo.deathReason().getPath();
             return path.equals(GameConstants.DeathReasons.FELL_OUT_OF_TRAIN.getPath())
@@ -120,10 +123,21 @@ public final class PigEvents {
                 if (p != null)
                     p.playNotifySound(SoundEvents.PIG_DEATH, SoundSource.PLAYERS, 3.0F, 1.0F);
             });
+
+            // 猪死后必须退出猪形态：否则变旁观后仍然套用猪的碰撞箱/眼高，并且被
+            // 「猪不能交互」的拦截锁死，无法换人观战。
+            PigPlayerComponent deadComp = PathsroleComponents.PIG_PLAYER_KEY.getNullable(victim);
+            if (deadComp != null && deadComp.isInPigForm()) {
+                deadComp.setPigForm(false, net.minecraft.Util.NIL_UUID);
+                if (victim instanceof ServerPlayer deadSp) {
+                    deadSp.refreshDimensions();
+                }
+            }
+            CURSED_PIGS.remove(victim.getUUID());
         });
 
         // 护盾拦截所有死因（包括无 killer 的巫毒/毒药等），排除掉落列车和AFK
-        AllowPlayerDeath.EVENT.register((player, deathReason) -> {
+        AfterShieldAllowPlayerDeath.EVENT.register((player, deathReason) -> {
             if (player == null || player.level() == null)
                 return true;
             if (!isPig(player) || isCursedPig(player) || player.level().isClientSide() || deathReason == null)
@@ -169,6 +183,8 @@ public final class PigEvents {
                 return InteractionResultHolder.pass(ItemStack.EMPTY);
             if (world.isClientSide() || !isPig(player))
                 return InteractionResultHolder.pass(ItemStack.EMPTY);
+            if (!GameUtils.isPlayerAliveAndSurvival(player) || !GameUtils.isGameRunning(player))
+                return InteractionResultHolder.pass(ItemStack.EMPTY);
             ItemStack held = player.getItemInHand(hand);
             return InteractionResultHolder.consume(held != null ? held : ItemStack.EMPTY);
         });
@@ -178,6 +194,8 @@ public final class PigEvents {
             if (world == null || player == null || hitResult == null)
                 return InteractionResult.PASS;
             if (world.isClientSide() || !isPig(player))
+                return InteractionResult.PASS;
+            if (!GameUtils.isPlayerAliveAndSurvival(player) || !GameUtils.isGameRunning(player))
                 return InteractionResult.PASS;
             if (world.getBlockState(hitResult.getBlockPos()).getBlock() instanceof net.minecraft.world.level.block.BedBlock)
                 return InteractionResult.PASS;
@@ -190,6 +208,8 @@ public final class PigEvents {
                 return InteractionResult.PASS;
             if (world.isClientSide() || !isPig(player))
                 return InteractionResult.PASS;
+            if (!GameUtils.isPlayerAliveAndSurvival(player) || !GameUtils.isGameRunning(player))
+                return InteractionResult.PASS;
             return InteractionResult.FAIL;
         });
 
@@ -199,6 +219,8 @@ public final class PigEvents {
                 return InteractionResult.PASS;
             if (world.isClientSide() || !isPig(player))
                 return InteractionResult.PASS;
+            if (!GameUtils.isPlayerAliveAndSurvival(player) || !GameUtils.isGameRunning(player))
+                return InteractionResult.PASS;
             return InteractionResult.FAIL;
         });
 
@@ -206,9 +228,12 @@ public final class PigEvents {
         UseEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
             if (world == null || player == null || hand == null || entity == null)
                 return InteractionResult.PASS;
-            // 猪猪自己右键任何实体都拦截
-            if (isPig(player) && !world.isClientSide())
+            // 猪猪自己右键任何实体都拦截（死后/局外不再拦截，否则旁观会被锁死）
+            if (isPig(player) && !world.isClientSide()) {
+                if (!GameUtils.isPlayerAliveAndSurvival(player) || !GameUtils.isGameRunning(player))
+                    return InteractionResult.PASS;
                 return InteractionResult.FAIL;
+            }
 
             if (!(player instanceof ServerPlayer feeder))
                 return InteractionResult.PASS;
@@ -336,7 +361,11 @@ public final class PigEvents {
             gameWorld.removeRole(sp);
             gameWorld.addRole(sp, ModRoles.PIG);
 
-            refundNecromancerRevive(sp, gameWorld);
+            // 只有「死亡后被亡灵法师复活」这种场景才该返还次数；
+            // 平时被 /changerole / 职业书换角色时不能凭空给亡灵法师加一次复活。
+            if (!GameUtils.isPlayerAliveAndSurvival(sp)) {
+                refundNecromancerRevive(sp, gameWorld);
+            }
 
             clearPigInventory(sp, gameWorld);
         });

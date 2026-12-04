@@ -78,6 +78,10 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
     public void setPigForm(boolean form, UUID skinUuid) {
         this.isInPigForm = form;
         this.skinOwnerUuid = skinUuid != null ? skinUuid : Util.NIL_UUID;
+        // 碰撞箱/眼高/相机高度都依赖 dimensions，形态一变必须刷新，否则服务端一直是人类体型。
+        if (player != null && player.level() != null) {
+            player.refreshDimensions();
+        }
         sync();
     }
 
@@ -98,6 +102,9 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         this.isInPigForm = true;
         this.skinOwnerUuid = player.getUUID();
         PigFormHelper.clearTransformExpiry(player.getUUID());
+        if (player != null && !player.level().isClientSide()) {
+            player.refreshDimensions();
+        }
 
         sync();
     }
@@ -118,6 +125,9 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         this.isInPigForm = false;
         this.skinOwnerUuid = Util.NIL_UUID;
         PigFormHelper.clearTransformExpiry(player.getUUID());
+        if (player != null && !player.level().isClientSide()) {
+            player.refreshDimensions();
+        }
 
         sync();
     }
@@ -330,6 +340,26 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         BlockState state = level.getBlockState(pos);
         if (!state.hasProperty(BlockStateProperties.OPEN) || state.getValue(BlockStateProperties.OPEN))
             return;
+
+        // 上锁/被卡死/爆破中的列车门不能被冲刺硬撞开（原来只要带 OPEN 属性就一律置 true，
+        // 会直接开驾驶舱门、上锁客房门，并把 SmallDoorBlockEntity 的状态撕裂）
+        BlockPos doorPos = pos;
+        net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(pos);
+        if (!(be instanceof io.wifi.starrailexpress.content.block_entity.SmallDoorBlockEntity)
+                && state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) {
+            doorPos = state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.LOWER
+                    ? pos.above()
+                    : pos.below();
+            be = level.getBlockEntity(doorPos);
+        }
+        if (be instanceof io.wifi.starrailexpress.content.block_entity.SmallDoorBlockEntity door) {
+            String keyName = door.getKeyName();
+            if (door.isBlasted() || door.isJammed() || door.isInCooldown()
+                    || (keyName != null && !keyName.isEmpty())) {
+                return;
+            }
+        }
+
         level.setBlockAndUpdate(pos, state.setValue(BlockStateProperties.OPEN, true));
         if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) {
             BlockPos otherHalf = state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.LOWER
@@ -349,17 +379,29 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
     }
 
     @Override
-    public void writeToSyncNbt(@NotNull CompoundTag tag, HolderLookup.Provider p) {
-        writeToNbt(tag, p);
-    }
-
-    @Override
     public void readFromSyncNbt(@NotNull CompoundTag tag, HolderLookup.Provider p) {
         readFromNbt(tag, p);
+        if (tag.contains("IsInPigForm")) {
+            isInPigForm = tag.getBoolean("IsInPigForm");
+        }
+        if (tag.contains("SkinOwnerUuid")) {
+            skinOwnerUuid = tag.getUUID("SkinOwnerUuid");
+        }
+        // 客户端收到同步后也要刷新尺寸，否则相机高度/判定一直是人类体型
+        if (player != null && player.level() != null) {
+            player.refreshDimensions();
+        }
     }
 
     @Override
     public void writeToNbt(CompoundTag tag, HolderLookup.Provider p) {
+        // 只落盘真正需要跨存档保留的喂食进度；
+        // IsInPigForm / SkinOwnerUuid 是局内瞬态，落盘会导致异常重启后大厅卡猪。
+        tag.putInt("FeedCompleteCount", feedCompleteCount);
+    }
+
+    @Override
+    public void writeToSyncNbt(CompoundTag tag, HolderLookup.Provider p) {
         tag.putInt("FeedCompleteCount", feedCompleteCount);
         tag.putBoolean("IsInPigForm", isInPigForm);
         tag.putUUID("SkinOwnerUuid", skinOwnerUuid);
