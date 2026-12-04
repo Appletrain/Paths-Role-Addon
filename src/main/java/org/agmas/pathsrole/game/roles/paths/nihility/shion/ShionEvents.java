@@ -434,6 +434,54 @@ public class ShionEvents {
         });
 
         // ============================================================
+        //  1% 庇护（施舍者）—— 对齐主模组「算命大师」的保命效果
+        // ============================================================
+        AllowPlayerDeath.EVENT.register((player, deathReason) -> {
+            if (player == null || player.level() == null || player.level().isClientSide() || deathReason == null) {
+                return true;
+            }
+            // 与算命大师一致：掉车 / AFK / 枪杀无辜 不吃庇护
+            if (deathReason.equals(io.wifi.starrailexpress.game.GameConstants.DeathReasons.FELL_OUT_OF_TRAIN)
+                    || deathReason.getPath().equals("death_afk")
+                    || deathReason.getPath().equals("shot_innocent")) {
+                return true;
+            }
+            SREGameWorldComponent shelterWorld = SREGameWorldComponent.KEY.get(player.level());
+            if (shelterWorld == null || !shelterWorld.isRunning()) {
+                return true;
+            }
+            for (ServerPlayer shion : ((ServerLevel) player.level()).players()) {
+                if (!shelterWorld.isRole(shion, ModRoles.SHION)
+                        || !GameUtils.isPlayerAliveAndSurvival(shion)) {
+                    continue;
+                }
+                ShionPlayerComponent comp = PathsroleComponents.getShionComponent(shion);
+                if (comp == null || comp.getShelterTicks() <= 0
+                        || !player.getUUID().equals(comp.getShelteredPlayer())) {
+                    continue;
+                }
+                // 消耗这次庇护：免死一次 + 传送到紫苑身边
+                comp.setShelteredPlayer(null);
+                comp.setShelterTicks(0);
+                comp.sync();
+                player.removeEffect(MobEffects.GLOWING);
+                if (player instanceof ServerPlayer savedPlayer) {
+                    savedPlayer.teleportTo(shion.getX(), shion.getY(), shion.getZ());
+                    savedPlayer.displayClientMessage(
+                            Component.translatable("message.pathsrole.shion.shelter_saved_self")
+                                    .withStyle(ChatFormatting.LIGHT_PURPLE),
+                            true);
+                }
+                shion.displayClientMessage(
+                        Component.translatable("message.pathsrole.shion.shelter_saved_shion", player.getName())
+                                .withStyle(ChatFormatting.LIGHT_PURPLE),
+                        true);
+                return false;
+            }
+            return true;
+        });
+
+        // ============================================================
         //  坐碗时无敌 —— 覆盖所有死亡路径
         // ============================================================
 

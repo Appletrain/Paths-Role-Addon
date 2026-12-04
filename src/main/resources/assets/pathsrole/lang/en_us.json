@@ -286,6 +286,8 @@
   "message.pathsrole.shion.donor_cane": "§aYou donated to the beggar and received a cane!",
   "message.pathsrole.shion.donor_confusion": "§aYou donated to the beggar and feel nauseous... but your speed increased!",
   "message.pathsrole.shion.donor_invisibility": "§aYou donated to the beggar and received an invisibility potion!",
+  "message.pathsrole.shion.shelter_saved_self": "§dYou were saved by Shion's protection and teleported to her side!",
+  "message.pathsrole.shion.shelter_saved_shion": "§dYour protection triggered: %s was teleported to your side.",
   "message.pathsrole.shion.donor_shelter": "§aYou donated to the beggar and received Shion's shelter! You will be teleported to Shion when near death!",
   "message.pathsrole.shion.bowl_placed": "§aBowl placed!",
   "message.pathsrole.shion.bowl_sitting": "§5You sit on the bowl... unable to move...",

@@ -239,6 +239,8 @@
   "message.pathsrole.shion.donor_cane": "§a你施舍了乞讨者，获得了一把拐杖！",
   "message.pathsrole.shion.donor_confusion": "§a你施舍了乞讨者，感到一阵反胃...但速度提升了！",
   "message.pathsrole.shion.donor_invisibility": "§a你施舍了乞讨者，获得了隐身药水！",
+  "message.pathsrole.shion.shelter_saved_self": "§d你被紫苑的庇护救下了，被传送到了她身边！",
+  "message.pathsrole.shion.shelter_saved_shion": "§d你的庇护生效了，%s 被传送到了你身边。",
   "message.pathsrole.shion.donor_shelter": "§a你施舍了乞讨者，获得了紫菀的庇护！濒死时将传送回紫菀身边！",
   "message.pathsrole.shion.bowl_placed": "§a碗已放置！",
   "message.pathsrole.shion.bowl_sitting": "§5你坐在碗上了...无法移动...",
