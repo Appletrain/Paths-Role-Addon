@@ -41,6 +41,7 @@ import org.agmas.pathsrole.content.block.DonationBoxTickHandler;
 import org.agmas.pathsrole.content.entity.FlowerDollExplosionManager;
 import org.agmas.harpymodloader.Harpymodloader;
 import org.agmas.pathsrole.content.item.BroomItem;
+import org.agmas.pathsrole.game.roles.paths.abundance.pig.PigFormHelper;
 import org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.PeepingEyeEvents;
 import org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.ReimuEvents;
 import org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.ReimuShopHandler;
@@ -289,6 +290,7 @@ implements ModInitializer {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (server == null || !server.isRunning()) return;
             FlowerDollExplosionManager.tick(server);
+            PigFormHelper.tickAll(server);
             if (server.getTickCount() % 1200 == 0) {
                 cleanupCraftCooldowns();
             }

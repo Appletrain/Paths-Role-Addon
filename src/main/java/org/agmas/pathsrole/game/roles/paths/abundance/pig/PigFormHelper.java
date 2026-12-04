@@ -28,8 +28,35 @@ public class PigFormHelper {
     }
 
     /**
+     * 在服务器 tick 里统一处理猪形态到期。
+     * <p>原实现挂在 {@code Entity.tick} 上（每个实体都要跑一遍），而且先 {@code cleanExpired}
+     * 再查表：一旦跳 tick 导致条目先被清掉，猪形态就永远结束不了。这里改成先判断到期再清理。
+     */
+    public static void tickAll(net.minecraft.server.MinecraftServer server) {
+        if (server == null || !server.isRunning()) {
+            return;
+        }
+        long currentTick = server.overworld().getGameTime();
+        for (var player : server.getPlayerList().getPlayers()) {
+            PigPlayerComponent comp = org.agmas.pathsrole.cca.PathsroleComponents.PIG_PLAYER_KEY.getNullable(player);
+            if (comp == null || !comp.isInPigForm()) {
+                continue;
+            }
+            Long expiryTick = TRANSFORM_EXPIRY.get(player.getUUID());
+            if (expiryTick == null) {
+                continue;
+            }
+            if (currentTick >= expiryTick) {
+                comp.setPigForm(false, net.minecraft.Util.NIL_UUID);
+                TRANSFORM_EXPIRY.remove(player.getUUID());
+                player.refreshDimensions();
+            }
+        }
+        cleanExpired(currentTick);
+    }
+
+    /**
      * 清除所有已过期的条目，防止内存泄漏。
-     * 在 PigEntityMixin.tickPigFormExpiry 中每次 tick 调用。
      */
     public static void cleanExpired(long currentTick) {
         TRANSFORM_EXPIRY.entrySet().removeIf(entry -> entry.getValue() == null || entry.getValue() < currentTick);
