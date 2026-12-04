@@ -3,6 +3,7 @@ package org.agmas.pathsrole.network;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
+import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
@@ -62,7 +63,7 @@ public record ShrinePurchasePayload(ItemStack item, int price, ShrineShopType sh
         if (context.server() == null || !context.server().isRunning()) return;
 
         context.server().execute(() -> {
-            if (buyer.isRemoved() || !buyer.isAlive()) return;
+            if (!GameUtils.isPlayerAliveAndSurvival(buyer)) return;
 
             // The shop is opened by holding the shrine donation box; the server must
             // enforce that prerequisite too, not only the client UI.
