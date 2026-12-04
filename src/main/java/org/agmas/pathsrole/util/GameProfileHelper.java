@@ -115,9 +115,6 @@ public class GameProfileHelper {
         }
 
         GameProfile profile = onlineProfile;
-        if (profile == null) {
-            profile = PlayerProfileFetcher.fetchGameProfile(playerName);
-        }
 
         if (profile != null) {
             setGameProfileToStack(stack, profile);

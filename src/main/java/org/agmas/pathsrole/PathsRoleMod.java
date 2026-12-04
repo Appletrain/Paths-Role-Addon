@@ -58,6 +58,7 @@ import org.agmas.pathsrole.init.ModModifiers;
 import org.agmas.pathsrole.init.ModRoles;
 import org.agmas.pathsrole.init.ModSounds;
 import org.agmas.pathsrole.util.GameProfileHelper;
+import org.agmas.pathsrole.util.PlayerProfileFetcher;
 import org.agmas.pathsrole.network.PlayerVisibilityStatePayload;
 import org.agmas.pathsrole.network.PacketHandler;
 import org.agmas.pathsrole.network.ReimuPacketHandler;
@@ -147,6 +148,11 @@ implements ModInitializer {
             String playerName = payload.playerName();
             if (playerName == null || playerName.isEmpty() || playerName.length() > 16) return;
 
+            var server = context.server();
+            if (server == null || !server.isRunning()) return;
+            ServerPlayer targetPlayer = server.getPlayerList().getPlayerByName(playerName);
+            var onlineProfile = targetPlayer != null ? targetPlayer.getGameProfile() : null;
+
             float[] boneData = payload.boneData();
             String hatItemId = payload.hatItemId();
             float[] hatTransform = payload.hatTransform();
@@ -155,6 +161,13 @@ implements ModInitializer {
 
             // 后台线程下载皮肤，不阻塞主线程；用固定线程池避免占满公共 ForkJoinPool
             java.util.concurrent.CompletableFuture.runAsync(() -> {
+                var resolvedProfile = onlineProfile;
+                if (resolvedProfile == null) {
+                    // The blocking Mojang lookup must stay on this worker thread, never on the server thread.
+                    resolvedProfile = PlayerProfileFetcher.fetchGameProfile(playerName);
+                }
+                final var finalProfile = resolvedProfile;
+
                 String skinUrl = null;
                 String skinData = null;
                 try {
@@ -174,8 +187,7 @@ implements ModInitializer {
                 final String finalSkinData = skinData;
 
                 // 服务器已停止则不排队任务，防止死锁
-                var server = context.server();
-                if (server == null || !server.isRunning()) {
+                if (!server.isRunning()) {
                     return;
                 }
 
@@ -183,13 +195,12 @@ implements ModInitializer {
                 server.execute(() -> {
                     try {
                         if (!server.isRunning()) return;
+                        if (player.hasDisconnected() || player.isRemoved()) return;
 
                         ItemStack doll = new ItemStack(ModItems.PLAYER_DOLL);
                         if (doll == null || doll.isEmpty()) return;
 
-                        ServerPlayer targetPlayer = server.getPlayerList().getPlayerByName(playerName);
-                        GameProfileHelper.savePlayerInfoToStack(doll, playerName,
-                                targetPlayer != null ? targetPlayer.getGameProfile() : null);
+                        GameProfileHelper.savePlayerInfoToStack(doll, playerName, finalProfile);
 
                         if (finalSkinData != null) {
                             CustomData existingCustomData = doll.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY);

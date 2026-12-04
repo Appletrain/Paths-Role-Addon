@@ -1,5 +1,7 @@
 package org.agmas.pathsrole.util;
 
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
 import com.mojang.authlib.properties.Property;
 
@@ -121,16 +123,16 @@ public class PlayerProfileFetcher {
     }
 
     private static String extractUuidFromJson(String json) {
-        int idIndex = json.indexOf("\"id\":\"");
-        if (idIndex == -1)
+        try {
+            JsonObject obj = JsonParser.parseString(json).getAsJsonObject();
+            if (!obj.has("id")) {
+                return null;
+            }
+            String id = obj.get("id").getAsString();
+            return id != null && id.length() == 32 ? id : null;
+        } catch (Exception e) {
             return null;
-
-        int start = idIndex + 5;
-        int end = json.indexOf("\"", start);
-        if (end == -1)
-            return null;
-
-        return json.substring(start, end);
+        }
     }
 
     private static UUID parseUuid(String uuidStr) {
