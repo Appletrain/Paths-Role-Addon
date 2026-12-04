@@ -88,15 +88,15 @@ public class FlowerDollBlock extends Block implements EntityBlock {
         level.playSound(null, pos, plushSound, SoundSource.BLOCKS, 1.0F, pitch);
 
         // 爆炸关闭时的彩蛋：第 42 次响一声、出彩蛋提示、把点击者击退约两格，
-        // 不破坏方块、不传送、不炸人。
+        // 不破坏方块、不传送、不炸人；并且只有主动触发者本人能看到提示、听到彩蛋音，
+        // 其他玩家既收不到消息也听不到这一声（普通点击的吱吱叫仍是世界音效）。
         if (!org.agmas.pathsrole.content.entity.FlowerDollConfig.isExplosionsEnabled()
-                && clicks == EASTER_CLICK_COUNT) {
-            level.playSound(null, pos, net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BELL.value(),
-                    SoundSource.BLOCKS, 1.0F, 1.0F);
-            if (player instanceof ServerPlayer sp) {
-                sp.displayClientMessage(
-                        Component.translatable("message.pathsrole.flower_doll.easter_42"), true);
-            }
+                && clicks == EASTER_CLICK_COUNT
+                && player instanceof ServerPlayer sp) {
+            sp.playNotifySound(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BELL.value(),
+                    SoundSource.PLAYERS, 1.0F, 1.0F);
+            sp.displayClientMessage(
+                    Component.translatable("message.pathsrole.flower_doll.easter_42"), true);
             double dx = player.getX() - (pos.getX() + 0.5);
             double dz = player.getZ() - (pos.getZ() + 0.5);
             double len = Math.sqrt(dx * dx + dz * dz);
