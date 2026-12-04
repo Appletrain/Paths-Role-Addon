@@ -14,4 +14,8 @@ public class ReimuShieldBreakNotifier {
         }
         return false;
     }
+
+    public static void reset() {
+        shouldSkipGenericMessage = false;
+    }
 }

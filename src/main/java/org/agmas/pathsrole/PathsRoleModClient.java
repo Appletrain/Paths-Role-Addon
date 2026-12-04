@@ -110,6 +110,20 @@ implements ClientModInitializer {
     public void onInitializeClient() {
         PigFormOffsets.loadFromJson();
 
+        // 断线/换服时必须清空所有会话态：隐藏名单、皮肤缓存、黑名单缓存、HUD 平滑值、人偶表单…
+        // 原来一个 DISCONNECT 监听都没有，换服后会把上一个服务器/上一局的状态带过去。
+        net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
+            try {
+                org.agmas.pathsrole.client.renderer.SkinCache.invalidate();
+                org.agmas.pathsrole.network.BanListResponsePayload.clearCache();
+                org.agmas.pathsrole.client.screen.DollCraftScreen.clearPersistedData();
+                org.agmas.pathsrole.client.ReimuStabilizationHud.resetClientCaches();
+                org.agmas.pathsrole.client.ReimuShieldBreakNotifier.reset();
+                org.agmas.pathsrole.api.PlayerVisibilityAPI.clearAll();
+            } catch (Throwable ignored) {
+            }
+        });
+
         DetonateButtonItem.setClientDetonate(KiraClientActions::requestDetonateAll);
         TargetRevolverItem.setClientUseHandler(TargetRevolverClient::use);
 

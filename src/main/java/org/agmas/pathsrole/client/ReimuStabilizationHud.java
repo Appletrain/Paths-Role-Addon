@@ -24,6 +24,13 @@ public class ReimuStabilizationHud {
     private static final Map<UUID, Integer> lastTimerMap = new HashMap<>();
     private static int cleanupCounter = 0;
 
+    /** 断线/换服时清空 HUD 缓存，避免把上个服的进度带到新服 */
+    public static void resetClientCaches() {
+        smoothedProgressMap.clear();
+        lastTimerMap.clear();
+        cleanupCounter = 0;
+    }
+
     public static void register() {
         CommonHudRenderCallback.EVENT.register((graphics, deltaTracker) -> {
             Minecraft client = Minecraft.getInstance();

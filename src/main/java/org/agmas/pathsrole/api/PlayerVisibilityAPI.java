@@ -108,6 +108,11 @@ public final class PlayerVisibilityAPI {
     /**
      * 检查 observer 是否看不到 target。
      */
+    /** 断线/换服时清空所有隐藏名单 */
+    public static void clearAll() {
+        hiddenTargets.clear();
+    }
+
     public static boolean isHiddenFrom(Player target, Player observer) {
         if (target == null || observer == null) return false;
         Set<UUID> set = hiddenTargets.get(observer.getUUID());
