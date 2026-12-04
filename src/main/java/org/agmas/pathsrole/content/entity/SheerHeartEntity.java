@@ -147,6 +147,19 @@ public class SheerHeartEntity extends Mob {
     
     @Override
     public void tick() {
+        if (!level().isClientSide) {
+            // 对局外（大厅/局间）直接自毁，避免上一局的炸弹带到下一局继续追杀
+            SREGameWorldComponent tickGameWorld = SREGameWorldComponent.KEY.get(level());
+            if (tickGameWorld == null || !tickGameWorld.isRunning()) {
+                discard();
+                return;
+            }
+            // 跌出世界底部要自毁，否则会永久卡住吉良的限购
+            if (getY() < level().getMinBuildHeight() - 32) {
+                discard();
+                return;
+            }
+        }
         if (!level().isClientSide && spawnDelay > 0) {
             spawnDelay--;
         }
@@ -185,7 +198,14 @@ public class SheerHeartEntity extends Mob {
         if (level().isClientSide()) {
             return;
         }
-        
+
+        // 对局外不结算伤害（原来 !isRunning() 时反而跳过阵营过滤，等于局外随便杀人）
+        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level());
+        if (gameWorld == null || !gameWorld.isRunning()) {
+            discard();
+            return;
+        }
+
         Vec3 explosionPos = getPosition(1.0f);
         
         level().playSound(null, getX(), getY(), getZ(), 
@@ -195,29 +215,27 @@ public class SheerHeartEntity extends Mob {
         hittedPlayers.addAll(GrenadeEntity.getPlayersAffectedByExplosion(level(), explosionPos.x, explosionPos.y, explosionPos.z, (float)this.explosionRadius));
         
         Player owner = getOwner();
+        org.agmas.pathsrole.game.roles.paths.elation.kira.KiraPlayerComponent kiraComp =
+                owner != null && !owner.isRemoved()
+                        ? org.agmas.pathsrole.cca.PathsroleComponents.getKiraComponent(owner)
+                        : null;
         
         for (var entity : hittedPlayers) {
             if (!(entity instanceof Player player)) continue;
             if (player.getUUID().equals(getOwnerUUID())) continue;
+            if (player.hasEffect(org.agmas.noellesroles.init.ModEffects.SAFE_TIME)) continue;
 
-            SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level());
-            if (gameWorld != null && gameWorld.isRunning()) {
-                SRERole role = gameWorld.getRole(player);
-                if (role != null && (role.canUseKiller() || role.isNeutralForKiller())) {
-                    continue;
-                }
+            SRERole role = gameWorld.getRole(player);
+            if (role != null && (role.canUseKiller() || role.isNeutralForKiller())) {
+                continue;
             }
 
-            if (owner != null && !owner.isRemoved()) {
-                org.agmas.pathsrole.cca.PathsroleComponents.getKiraComponent(owner);
-                org.agmas.pathsrole.game.roles.paths.elation.kira.KiraPlayerComponent kiraComp =
-                        org.agmas.pathsrole.cca.PathsroleComponents.getKiraComponent(owner);
-                if (kiraComp != null) {
-                    kiraComp.incrementKillCount();
-                }
-            }
-
+            // 只有真的死了才算吉良的击杀数（原来不管有没有被护盾挡下都先 +1）
+            boolean wasAlive = GameUtils.isPlayerAliveAndSurvival(player);
             GameUtils.killPlayer(player, true, owner, GameConstants.DeathReasons.GRENADE);
+            if (wasAlive && !GameUtils.isPlayerAliveAndSurvival(player) && kiraComp != null) {
+                kiraComp.incrementKillCount();
+            }
         }
         
         if (owner != null && !owner.isRemoved()
@@ -256,6 +274,11 @@ public class SheerHeartEntity extends Mob {
     @Override
     public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount) {
         if (level().isClientSide()) {
+            return true;
+        }
+        // 虚空/ /kill 这类无视无敌的伤害要能真正带走它，否则会永久卡住
+        if (source.is(net.minecraft.tags.DamageTypeTags.BYPASSES_INVULNERABILITY)) {
+            discard();
             return true;
         }
         Entity attacker = source.getEntity();
@@ -303,7 +326,10 @@ public class SheerHeartEntity extends Mob {
         }
         
         double strength = 4.0;
-        this.knockback(strength, dx / dist, dz / dist);
+        // MC 的 knockback(strength, x, z) 施加的是 -(x, z) 方向冲量。
+        // 原来传的是「实体指向攻击者」的 dx/dz，结果拳头把穿心攻击吸到自己脸上贴脸引爆。
+        this.knockback(strength, -dx / dist, -dz / dist);
+        this.hurtMarked = true;
     }
     
     class SheerHeartTargetGoal extends net.minecraft.world.entity.ai.goal.Goal {
