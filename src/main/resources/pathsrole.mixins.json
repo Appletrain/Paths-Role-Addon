@@ -12,7 +12,6 @@
     "TargetRevolverGunShootMixin"
   ],
   "client": [
-    "AhaBlessingHeadScaleMixin",
     "KeyboardInputMixin",
     "LivingEntityRendererAccessor",
     "HudMoodRendererMixin",

@@ -160,6 +160,39 @@ ClientTickingComponent {
         return true;
     }
 
+    /**
+     * 按接收者裁剪同步内容。
+     * 公开部分只有「是否在坐碗」——其它客户端要靠它渲染坐姿；
+     * 负债、乞讨目标/冷却、碗坐标、庇护对象、胜率相关标记等私密数据只发给紫苑本人。
+     * 原来是把整份 NBT 无差别广播给全服，外挂可以直接读出她的底牌。
+     */
+    @Override
+    public void writeSyncPacket(net.minecraft.network.RegistryFriendlyByteBuf buf, ServerPlayer recipient) {
+        CompoundTag tag = new CompoundTag();
+        tag.putBoolean("IsSitting", this.isSitting);
+        tag.putInt("SittingTicks", this.sittingTicks);
+        if (recipient != null && recipient == this.player) {
+            tag.putBoolean("Private", true);
+            CompoundTag full = new CompoundTag();
+            this.writeToNbt(full, buf.registryAccess());
+            tag.put("Data", full);
+        }
+        buf.writeNbt(tag);
+    }
+
+    @Override
+    public void applySyncPacket(net.minecraft.network.RegistryFriendlyByteBuf buf) {
+        CompoundTag tag = buf.readNbt();
+        if (tag == null) {
+            return;
+        }
+        this.isSitting = tag.getBoolean("IsSitting");
+        this.sittingTicks = tag.getInt("SittingTicks");
+        if (tag.getBoolean("Private") && tag.contains("Data")) {
+            this.readFromNbt(tag.getCompound("Data"), buf.registryAccess());
+        }
+    }
+
     public void sync() {
         KEY.sync(this.player);
     }

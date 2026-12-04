@@ -119,10 +119,6 @@
   "modifier.pathsrole.reimu_curse": "Balanced Shrine Maiden's Curse",
   "modifier.pathsrole.reimu_curse.description": "You killed The Balanced Shrine Maiden and incurred divine punishment!",
   "info.screen.modifier.reimu_curse": "Balanced Shrine Maiden's Curse\n\nYou killed The Balanced Shrine Maiden and triggered the shrine's wrath!\n\n[Effects]\n■ Permanent movement slowdown (until game ends)\n■ Photographer-style blindness effect (10 seconds, first time only)\n■ Deducts 10 coins every 60 seconds (offering to the shrine)\n\n[Removal Condition] All effects are automatically cleared when the game ends.\n\n[Beware] Watch out for Balanced Shrine Maiden's Yin-Yang Orb tracking - if her shield is broken, you become the sole target!",
-  "modifier.pathsrole.aha_blessing": "Aha's Blessing",
-  "modifier.pathsrole.aha_blessing.description": "You have received the blessing of Aha, Aeon of Elation!",
-  "announcement.star.modifier.aha_blessing": "Aha's Blessing",
-  "info.screen.modifier.aha_blessing": "Aha's Blessing\n\nThe blessing of Aha, Aeon of Elation!\n\n[Effects]\n■ Every 8 seconds, gain a random potion effect (5 seconds, Level II)\n■ Every 8 seconds, gain a shield layer (absorbs one hit, lasts 5 seconds)\n■ 13 possible effects: Speed, Haste, Slowness, Mining Fatigue, Nausea, Invisibility, Blindness, Night Vision, Luck, Glowing, Slow Falling, Darkness, Weakness\n\n[Transfer] When the blessing holder is killed, the blessing transfers to the killer.\n\nGranted when Shipper Moment triggers, removed when Shipper Moment ends.",
 
   "death_reason.pathsrole.reimu_attack": "was hit by Balanced Shrine Maiden's attack",
   "entity.pathsrole.yin_yang_orb": "Yin-Yang Orb",

@@ -10,6 +10,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.server.level.ServerPlayer;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.init.ModRoles;
 import org.agmas.noellesroles.init.ModEffects;
@@ -90,6 +91,12 @@ public class JosukePlayerComponent
         if (!player.hasEffect(MobEffects.DIG_SPEED)) {
             player.addEffect(new MobEffectInstance(MobEffects.DIG_SPEED, -1, 1, false, false, true));
         }
+    }
+
+    @Override
+    public boolean shouldSyncWith(ServerPlayer player) {
+        // 只同步给本人：复活冷却/击杀记录这些是私密数据，原来默认同步给全服
+        return this.player == player;
     }
 
     @Override

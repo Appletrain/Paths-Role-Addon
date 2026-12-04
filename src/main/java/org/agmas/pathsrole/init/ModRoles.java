@@ -205,14 +205,25 @@ public class ModRoles {
                 PIG_FLIGHT_END_TICKS.entrySet().removeIf(entry -> {
                     if (now < entry.getValue()) return false;
                     ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
-                    if (player != null) {
+                    if (player != null && !player.isCreative() && !player.isSpectator()) {
+                        // 到期必须同时关掉 mayfly 和 flying：只关 mayfly 时正在飞的玩家仍然悬空
                         player.getAbilities().mayfly = false;
+                        player.getAbilities().flying = false;
                         player.onUpdateAbilities();
+                        // 恢复猪原本的「不能跳」限制（上游用 -1.0f 的 ADD_MULTIPLIED_TOTAL）
+                        var jumpAttr = player.getAttribute(Attributes.JUMP_STRENGTH);
+                        if (jumpAttr != null && jumpAttr.getModifier(Noellesroles.id("no_jumping")) == null) {
+                            jumpAttr.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
+                                    Noellesroles.id("no_jumping"), -1.0f,
+                                    net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+                        }
                     }
                     return true;
                 });
             });
             ServerLifecycleEvents.SERVER_STOPPED.register(server -> PIG_FLIGHT_END_TICKS.clear());
+            io.wifi.starrailexpress.event.OnGameEnd.EVENT.register((level, gameWorldComponent) ->
+                    PIG_FLIGHT_END_TICKS.clear());
             RoleSkill.register(ModRoles.PIG, new RoleSkill.Definition[]{
                 RoleSkill.skill(
                     PathsRoleMod.id("pig_fly"),
