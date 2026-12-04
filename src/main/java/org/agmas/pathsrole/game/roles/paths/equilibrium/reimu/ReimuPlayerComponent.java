@@ -116,6 +116,67 @@ ClientTickingComponent {
         return true;
     }
 
+    /**
+     * 按接收者裁剪同步内容。
+     * <p>公开部分（结界状态/坐标/冷却/进入稳定期计时）所有人都要，其它客户端靠它画结界红圈；
+     * 私密部分（破盾者、买盾冷却、飞行剩余、赛钱箱坐标）只发给灵梦本人，
+     * 避免外挂直接透视出她的底牌。原来是把整个 NBT 无差别广播给全服。
+     */
+    @Override
+    public void writeSyncPacket(net.minecraft.network.RegistryFriendlyByteBuf buf, ServerPlayer recipient) {
+        CompoundTag tag = new CompoundTag();
+        tag.putInt("BarrierActive", this.barrierActive);
+        tag.putDouble("BarrierX", this.barrierX);
+        tag.putDouble("BarrierY", this.barrierY);
+        tag.putDouble("BarrierZ", this.barrierZ);
+        tag.putInt("BarrierCooldown", this.barrierCooldown);
+        tag.putInt("StabilizationTimer", this.stabilizationTimer);
+        tag.putInt("DeadPlayerCount", this.deadPlayerCount);
+
+        if (recipient != null && recipient == this.player) {
+            tag.putBoolean("Private", true);
+            tag.putBoolean("WinTriggered", this.winTriggered);
+            tag.putInt("DonationBoxCount", this.donationBoxCount);
+            tag.putInt("FlyingDuration", this.flyingDuration);
+            tag.putInt("JumpAllowedTicks", this.jumpAllowedTicks);
+            tag.putInt("ShieldRebuyCooldown", this.shieldRebuyCooldown);
+            if (this.shieldBreakerUUID != null) {
+                tag.putUUID("ShieldBreakerUUID", this.shieldBreakerUUID);
+            }
+            if (this.player instanceof ServerPlayer sp) {
+                DonationBoxDataManager.writeServerSync(tag, sp.getUUID());
+            }
+        }
+        buf.writeNbt(tag);
+    }
+
+    @Override
+    public void applySyncPacket(net.minecraft.network.RegistryFriendlyByteBuf buf) {
+        CompoundTag tag = buf.readNbt();
+        if (tag == null) {
+            return;
+        }
+        this.barrierActive = tag.getInt("BarrierActive");
+        this.barrierX = tag.getDouble("BarrierX");
+        this.barrierY = tag.getDouble("BarrierY");
+        this.barrierZ = tag.getDouble("BarrierZ");
+        this.barrierCooldown = tag.getInt("BarrierCooldown");
+        this.stabilizationTimer = tag.getInt("StabilizationTimer");
+        this.deadPlayerCount = tag.getInt("DeadPlayerCount");
+        if (!tag.getBoolean("Private")) {
+            return;
+        }
+        this.winTriggered = tag.getBoolean("WinTriggered");
+        this.donationBoxCount = tag.getInt("DonationBoxCount");
+        this.flyingDuration = tag.getInt("FlyingDuration");
+        this.jumpAllowedTicks = tag.getInt("JumpAllowedTicks");
+        this.shieldRebuyCooldown = tag.getInt("ShieldRebuyCooldown");
+        this.shieldBreakerUUID = tag.hasUUID("ShieldBreakerUUID") ? tag.getUUID("ShieldBreakerUUID") : null;
+        if (tag.contains("DonationBoxes")) {
+            DonationBoxDataManager.readClientSync(tag);
+        }
+    }
+
     public void sync() {
         KEY.sync(this.player);
     }

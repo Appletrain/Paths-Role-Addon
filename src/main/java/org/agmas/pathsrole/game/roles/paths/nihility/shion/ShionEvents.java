@@ -486,16 +486,37 @@ public class ShionEvents {
         // ============================================================
 
         AllowPlayerDeath.EVENT.register((player, deathReason) ->
-                !isSittingShion(player));
+                !isSittingShion(player) || isSittingBypassReason(deathReason));
 
         AllowPlayerDeathWithKiller.EVENT.register((player, killer, deathReason) ->
-                !isSittingShion(player));
+                !isSittingShion(player) || isSittingBypassReason(deathReason));
 
         AfterShieldAllowPlayerDeath.EVENT.register((player, deathReason) ->
-                !isSittingShion(player));
+                !isSittingShion(player) || isSittingBypassReason(deathReason));
 
         AfterShieldAllowPlayerDeathWithKiller.EVENT.register((player, killer, deathReason) ->
-                !isSittingShion(player));
+                !isSittingShion(player) || isSittingBypassReason(deathReason));
+
+        // 坐碗时不能主动打人：原来只拦了「紫苑作为受害者」，她坐着还能打别人
+        AttackEntityCallback.EVENT.register((player, level, hand, target, hitResult) -> {
+            if (level.isClientSide() || player == null) {
+                return InteractionResult.PASS;
+            }
+            if (isSittingShion(player) && target instanceof Player) {
+                return InteractionResult.FAIL;
+            }
+            return InteractionResult.PASS;
+        });
+    }
+
+    /** 坐碗时的无敌不覆盖掉出列车/亡命徒结局，否则会卡在虚空里 */
+    private static boolean isSittingBypassReason(net.minecraft.resources.ResourceLocation reason) {
+        if (reason == null) {
+            return false;
+        }
+        String path = reason.getPath();
+        return path.equals(io.wifi.starrailexpress.game.GameConstants.DeathReasons.FELL_OUT_OF_TRAIN.getPath())
+                || path.equals(io.wifi.starrailexpress.game.GameConstants.DeathReasons.LOOSE_END.getPath());
     }
 
     // ============================================================
