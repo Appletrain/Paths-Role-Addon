@@ -18,6 +18,7 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import org.agmas.noellesroles.game.roles.innocence.fool.ShrineSequence;
 import org.agmas.pathsrole.ShrineShopType;
 import org.agmas.pathsrole.init.ModItems;
 import org.agmas.pathsrole.init.ModRoles;
@@ -67,6 +68,14 @@ public record ShrinePurchasePayload(ItemStack item, int price, ShrineShopType sh
             // enforce that prerequisite too, not only the client UI.
             if (!buyer.getMainHandItem().is(ModItems.SHRINE_DONATION_BOX)
                     && !buyer.getOffhandItem().is(ModItems.SHRINE_DONATION_BOX)) {
+                buyer.displayClientMessage(
+                        Component.translatable("message.pathsrole.shrine_shop.not_allowed")
+                                .withStyle(ChatFormatting.RED),
+                        true);
+                return;
+            }
+
+            if (ShrineSequence.isPlayerBanned(buyer.getUUID())) {
                 buyer.displayClientMessage(
                         Component.translatable("message.pathsrole.shrine_shop.not_allowed")
                                 .withStyle(ChatFormatting.RED),
