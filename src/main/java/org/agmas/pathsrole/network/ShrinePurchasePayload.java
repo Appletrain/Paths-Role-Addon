@@ -20,6 +20,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import org.agmas.noellesroles.game.roles.innocence.fool.ShrineSequence;
+import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.pathsrole.ShrineShopType;
 import org.agmas.pathsrole.init.ModItems;
 import org.agmas.pathsrole.init.ModRoles;
@@ -64,6 +65,15 @@ public record ShrinePurchasePayload(ItemStack item, int price, ShrineShopType sh
 
         context.server().execute(() -> {
             if (!GameUtils.isPlayerAliveAndSurvival(buyer)) return;
+
+            // 神社在开局安全时间内不营业，避免一开局就拿到刀/枪
+            if (buyer.hasEffect(ModEffects.SAFE_TIME)) {
+                buyer.displayClientMessage(
+                        Component.translatable("message.pathsrole.shrine_shop.safe_time")
+                                .withStyle(ChatFormatting.RED),
+                        true);
+                return;
+            }
 
             // The shop is opened by holding the shrine donation box; the server must
             // enforce that prerequisite too, not only the client UI.
@@ -144,7 +154,8 @@ public record ShrinePurchasePayload(ItemStack item, int price, ShrineShopType sh
                 }
             } else {
                 // === 普通阵营购买次数检查 ===
-                if (!ShrinePurchaseTracker.hasRemaining(shopType)) {
+                // 灵梦作为神社巫女可自由采购，不受各阵营 3 次上限约束
+                if (!isReimu && !ShrinePurchaseTracker.hasRemaining(shopType)) {
                     buyer.displayClientMessage(
                             Component.translatable("message.pathsrole.shrine_shop.no_remaining_purchases")
                                     .withStyle(ChatFormatting.RED),
@@ -177,7 +188,8 @@ public record ShrinePurchasePayload(ItemStack item, int price, ShrineShopType sh
                 if (isPotionItem) {
                     ShrinePurchaseTracker.markSpecialNeutralPotionPurchased(buyer.getUUID());
                 }
-            } else {
+            } else if (!isReimu) {
+                // 灵梦的购买不占用其他阵营的共享次数
                 ShrinePurchaseTracker.consume(shopType);
             }
             int remaining = shopType == ShrineShopType.SPECIAL_NEUTRAL
@@ -212,6 +224,9 @@ public record ShrinePurchasePayload(ItemStack item, int price, ShrineShopType sh
                             .withStyle(ChatFormatting.AQUA),
                     true);
 
+            // 购买后立即回发剩余次数，避免界面停留在打开时的旧数字
+            sendCountSync(buyer);
+
             int tax = price / 5;
             if (tax <= 0) {
                 return;
@@ -221,6 +236,10 @@ public record ShrinePurchasePayload(ItemStack item, int price, ShrineShopType sh
             if (level == null) return;
 
             for (ServerPlayer sp : level.players()) {
+                // 灵梦自己买东西不该把税金退给自己（否则等于永久 8 折）
+                if (sp == buyer) {
+                    continue;
+                }
                 if (!gameWorld.isRole(sp, ModRoles.REIMU)) {
                     continue;
                 }
@@ -236,6 +255,19 @@ public record ShrinePurchasePayload(ItemStack item, int price, ShrineShopType sh
                 return;
             }
         });
+    }
+
+    private static void sendCountSync(ServerPlayer player) {
+        if (player == null || player.hasDisconnected()) return;
+        ShrinePurchaseCountSyncPayload countPayload = new ShrinePurchaseCountSyncPayload(
+                ShrinePurchaseTracker.getRemaining(ShrineShopType.KILLER),
+                ShrinePurchaseTracker.getRemaining(ShrineShopType.NEUTRAL_KILLER),
+                ShrinePurchaseTracker.getPlayerRemaining(player.getUUID()),
+                ShrinePurchaseTracker.getRemaining(ShrineShopType.INNOCENT),
+                ShrinePurchaseTracker.isSpecialNeutralPotionPurchased(player.getUUID()),
+                ShrinePurchaseTracker.hasPlayerBoughtBroom(player.getUUID())
+        );
+        ServerPlayNetworking.send(player, countPayload);
     }
 
     private static ShopEntry findMatchingEntry(ShrineShopType shopType, ItemStack requested) {
