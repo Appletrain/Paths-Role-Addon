@@ -63,6 +63,17 @@ public record ShrinePurchasePayload(ItemStack item, int price, ShrineShopType sh
         context.server().execute(() -> {
             if (buyer.isRemoved() || !buyer.isAlive()) return;
 
+            // The shop is opened by holding the shrine donation box; the server must
+            // enforce that prerequisite too, not only the client UI.
+            if (!buyer.getMainHandItem().is(ModItems.SHRINE_DONATION_BOX)
+                    && !buyer.getOffhandItem().is(ModItems.SHRINE_DONATION_BOX)) {
+                buyer.displayClientMessage(
+                        Component.translatable("message.pathsrole.shrine_shop.not_allowed")
+                                .withStyle(ChatFormatting.RED),
+                        true);
+                return;
+            }
+
             SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(buyer.serverLevel());
             if (gameWorld == null || !gameWorld.isRunning()) return;
 
