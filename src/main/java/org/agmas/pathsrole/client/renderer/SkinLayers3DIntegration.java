@@ -147,18 +147,21 @@ public class SkinLayers3DIntegration {
 
             float voxelScale = 1.05f;
             ps.pushPose();
+            try {
+                if (boneName != null) {
+                    ps.translate(0.5, 0, 0.5);
+                }
+                if ("Body".equals(boneName)) {
+                    ps.translate(0.5, 0, 0.5);
+                }
 
-            if (boneName != null) {
-                ps.translate(0.5, 0, 0.5);
+                ps.scale(voxelScale, voxelScale, voxelScale);
+                meshSetPositionMethod.invoke(mesh, 0f, 0f, 0f);
+                meshRenderMethod.invoke(mesh, ps, vc, light, overlay);
+            } finally {
+                // 反射调用抛异常时也必须出栈，否则矩阵栈泄漏会污染后续渲染
+                ps.popPose();
             }
-            if ("Body".equals(boneName)) {
-                ps.translate(0.5, 0, 0.5);
-            }
-
-            ps.scale(voxelScale, voxelScale, voxelScale);
-            meshSetPositionMethod.invoke(mesh, 0f, 0f, 0f);
-            meshRenderMethod.invoke(mesh, ps, vc, light, overlay);
-            ps.popPose();
         } catch (Exception e) {
             PathsRoleMod.LOGGER.error("[SkinLayers3D] Render failed for bone " + boneName + ": ", e);
         }

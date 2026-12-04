@@ -46,9 +46,8 @@ public class ShionButterflyHatLayer extends RenderLayer<AbstractClientPlayer, Pl
         SRERole role = SREClient.gameComponent.getRole(player.getUUID());
         if (role == null || !role.identifier().equals(ModRoles.SHION_ID)) return;
 
+        poseStack.pushPose();
         try {
-            poseStack.pushPose();
-
             this.model.head.translateAndRotate(poseStack);
 
             poseStack.scale(1, -1, 1);
@@ -57,23 +56,22 @@ public class ShionButterflyHatLayer extends RenderLayer<AbstractClientPlayer, Pl
 
             VertexConsumer v = bufferSource.getBuffer(RenderType.entityCutoutNoCull(HAT_TEXTURE));
             if (v == null) {
-                poseStack.popPose();
                 return;
             }
 
             PoseStack.Pose last = poseStack.last();
             if (last == null) {
-                poseStack.popPose();
                 return;
             }
 
             float animTime = ((ageInTicks + partialTick) * 0.05F) % IDLE_DURATION;
 
             renderAll(last.pose(), v, packedLight, animTime);
-
-            poseStack.popPose();
         } catch (Exception e) {
-            // silently ignore rendering errors to prevent crashes
+            // 渲染异常不该拖垮整个实体渲染
+        } finally {
+            // 无论成功、早退还是异常都必须出栈，否则会污染全局矩阵栈
+            poseStack.popPose();
         }
     }
 

@@ -25,7 +25,10 @@ public final class BarrierRenderer {
         false,
         true,
         RenderType.CompositeState.builder()
-            .setShaderState(RenderStateShard.RENDERTYPE_TRANSLUCENT_SHADER)
+            // POSITION_COLOR 顶点格式必须配 POSITION_COLOR_SHADER；
+            // 用 RENDERTYPE_TRANSLUCENT_SHADER 会要求 BLOCK 格式并采样 Sampler0/Sampler2，
+            // 在 Iris/Sodium 或严格驱动下会渲染错乱甚至崩。
+            .setShaderState(RenderStateShard.POSITION_COLOR_SHADER)
             .setTransparencyState(RenderStateShard.TRANSLUCENT_TRANSPARENCY)
             .setCullState(RenderStateShard.NO_CULL)
             .setDepthTestState(RenderStateShard.LEQUAL_DEPTH_TEST)
@@ -46,6 +49,18 @@ public final class BarrierRenderer {
         if (context.consumers() == null) {
             return;
         }
+        // 没有任何激活的结界就不要申请顶点缓冲
+        boolean anyActive = false;
+        for (Player player : client.level.players()) {
+            ReimuPlayerComponent comp = PathsroleComponents.getReimuComponent(player);
+            if (comp != null && comp.barrierActive > 0) {
+                anyActive = true;
+                break;
+            }
+        }
+        if (!anyActive) {
+            return;
+        }
         VertexConsumer vertexConsumer = context.consumers().getBuffer(TRANSLUCENT_WALL);
         for (Player player : client.level.players()) {
             ReimuPlayerComponent comp = PathsroleComponents.getReimuComponent(player);
@@ -62,7 +77,7 @@ public final class BarrierRenderer {
         float r = 0.6f;
         float g = 0.1f;
         float b = 0.1f;
-        double radius = 24.0;
+        double radius = BARRIER_RADIUS;
         double height = 6.0;
         for (int i = 0; i < 64; ++i) {
             double angle1 = (double)i / 64.0 * Math.PI * 2.0;

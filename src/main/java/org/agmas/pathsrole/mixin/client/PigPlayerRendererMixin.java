@@ -91,89 +91,120 @@ public abstract class PigPlayerRendererMixin {
 
         poseStack.pushPose();
 
-        float bodyScale = 0.9375F;
-        poseStack.scale(bodyScale, bodyScale, bodyScale);
+        ModelPart pigHead = null;
+        ModelPart playerHead = null;
+        ModelPart playerHat = null;
+        float origX = 0f;
+        float origY = 0f;
+        float origZ = 0f;
+        float origYRot = 0f;
+        float origXRot = 0f;
+        float origHatX = 0f;
+        float origHatY = 0f;
+        float origHatZ = 0f;
+        float origHatYRot = 0f;
+        float origHatXRot = 0f;
+        boolean headSaved = false;
+        boolean hatSaved = false;
 
-        poseStack.mulPose(Axis.XP.rotationDegrees(180));
+        // pushPose 与共享骨骼的改写必须无条件还原，否则会污染后续渲染（甚至会抛 Pose stack not empty）
+        try {
+            float bodyScale = 0.9375F;
+            poseStack.scale(bodyScale, bodyScale, bodyScale);
+            poseStack.mulPose(Axis.XP.rotationDegrees(180));
+            poseStack.translate(0, -1.4, 0);
 
-        poseStack.translate(0, -1.4, 0);
+            float bodyYaw = Mth.rotLerp(g, player.yBodyRotO, player.yBodyRot);
+            poseStack.mulPose(Axis.YP.rotationDegrees(bodyYaw));
 
-        float bodyYaw = Mth.rotLerp(g, player.yBodyRotO, player.yBodyRot);
-        poseStack.mulPose(Axis.YP.rotationDegrees(bodyYaw));
+            poseStack.translate(
+                    PigFormOffsets.invertBodyX ? -PigFormOffsets.bodyX : PigFormOffsets.bodyX,
+                    PigFormOffsets.invertBodyY ? -PigFormOffsets.bodyY : PigFormOffsets.bodyY,
+                    PigFormOffsets.invertBodyZ ? -PigFormOffsets.bodyZ : PigFormOffsets.bodyZ
+            );
 
-        poseStack.translate(
-                PigFormOffsets.invertBodyX ? -PigFormOffsets.bodyX : PigFormOffsets.bodyX,
-                PigFormOffsets.invertBodyY ? -PigFormOffsets.bodyY : PigFormOffsets.bodyY,
-                PigFormOffsets.invertBodyZ ? -PigFormOffsets.bodyZ : PigFormOffsets.bodyZ
-        );
+            QuadrupedModelAccessor pigAccessor = (QuadrupedModelAccessor) (Object) pm;
+            pigHead = pigAccessor.getHead();
+            pigHead.visible = false;
 
-        QuadrupedModelAccessor pigAccessor = (QuadrupedModelAccessor) (Object) pm;
-        ModelPart pigHead = pigAccessor.getHead();
-        pigHead.visible = false;
+            poseStack.pushPose();
+            try {
+                poseStack.translate(0, -0.2, 0);
+                VertexConsumer pigConsumer = bufferSource.getBuffer(pm.renderType(PIG_TEXTURE));
+                pm.renderToBuffer(poseStack, pigConsumer, packedLight, OverlayTexture.NO_OVERLAY, -1);
+            } finally {
+                poseStack.popPose();
+            }
 
-        poseStack.pushPose();
-        poseStack.translate(0, -0.2, 0);
-        VertexConsumer pigConsumer = bufferSource.getBuffer(pm.renderType(PIG_TEXTURE));
-        pm.renderToBuffer(poseStack, pigConsumer, packedLight, OverlayTexture.NO_OVERLAY, -1);
-        poseStack.popPose();
+            pigHead.visible = true;
 
-        pigHead.visible = true;
+            playerHead = playerModel.head;
+            origX = playerHead.x;
+            origY = playerHead.y;
+            origZ = playerHead.z;
+            origYRot = playerHead.yRot;
+            origXRot = playerHead.xRot;
+            headSaved = true;
 
-        ModelPart playerHead = playerModel.head;
+            playerHead.x = pigHead.x + (PigFormOffsets.invertHeadX ? -PigFormOffsets.headX : PigFormOffsets.headX);
+            playerHead.y = pigHead.y + (PigFormOffsets.invertHeadY ? -PigFormOffsets.headY : PigFormOffsets.headY);
+            playerHead.z = pigHead.z + (PigFormOffsets.invertHeadZ ? -PigFormOffsets.headZ : PigFormOffsets.headZ) + 0.6F;
 
-        float origX = playerHead.x;
-        float origY = playerHead.y;
-        float origZ = playerHead.z;
-        float origYRot = playerHead.yRot;
-        float origXRot = playerHead.xRot;
+            playerHead.yRot = (float) Math.toRadians(netHeadYaw - bodyYaw);
+            playerHead.xRot = (float) Math.toRadians(Mth.clamp(headPitch, -80, 80));
 
-        playerHead.x = pigHead.x + (PigFormOffsets.invertHeadX ? -PigFormOffsets.headX : PigFormOffsets.headX);
-        playerHead.y = pigHead.y + (PigFormOffsets.invertHeadY ? -PigFormOffsets.headY : PigFormOffsets.headY);
-        playerHead.z = pigHead.z + (PigFormOffsets.invertHeadZ ? -PigFormOffsets.headZ : PigFormOffsets.headZ) + 0.6F;
+            PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.getNullable(player);
+            UUID lookupUuid = (comp != null) ? comp.getSkinOwnerUuid() : player.getUUID();
+            if (lookupUuid == null || lookupUuid.equals(Util.NIL_UUID))
+                lookupUuid = player.getUUID();
 
-        playerHead.yRot = (float) Math.toRadians(netHeadYaw - bodyYaw);
-        playerHead.xRot = (float) Math.toRadians(Mth.clamp(headPitch, -80, 80));
+            var skinManager = Minecraft.getInstance().getSkinManager();
+            if (skinManager == null) {
+                return;
+            }
+            var skin = skinManager.getInsecureSkin(new GameProfile(lookupUuid, player.getGameProfile().getName()));
+            if (skin == null) {
+                return;
+            }
+            ResourceLocation skinTexture = skin.texture();
 
-        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.getNullable(player);
-        UUID lookupUuid = (comp != null) ? comp.getSkinOwnerUuid() : player.getUUID();
-        if (lookupUuid == null || lookupUuid.equals(Util.NIL_UUID))
-            lookupUuid = player.getUUID();
-        var skinManager = Minecraft.getInstance().getSkinManager();
-        if (skinManager == null) return;
-        var skin = skinManager.getInsecureSkin(new GameProfile(lookupUuid, player.getGameProfile().getName()));
-        if (skin == null) return;
-        ResourceLocation skinTexture = skin.texture();
+            VertexConsumer headConsumer = bufferSource.getBuffer(RenderType.entityTranslucent(skinTexture));
+            playerHead.render(poseStack, headConsumer, packedLight, OverlayTexture.NO_OVERLAY, -1);
 
-        VertexConsumer headConsumer = bufferSource.getBuffer(RenderType.entityTranslucent(skinTexture));
-        playerHead.render(poseStack, headConsumer, packedLight, OverlayTexture.NO_OVERLAY, -1);
+            playerHat = playerModel.hat;
+            origHatX = playerHat.x;
+            origHatY = playerHat.y;
+            origHatZ = playerHat.z;
+            origHatYRot = playerHat.yRot;
+            origHatXRot = playerHat.xRot;
+            hatSaved = true;
 
-        ModelPart playerHat = playerModel.hat;
-        float origHatX = playerHat.x;
-        float origHatY = playerHat.y;
-        float origHatZ = playerHat.z;
-        float origHatYRot = playerHat.yRot;
-        float origHatXRot = playerHat.xRot;
+            playerHat.x = playerHead.x;
+            playerHat.y = playerHead.y;
+            playerHat.z = playerHead.z;
+            playerHat.yRot = playerHead.yRot;
+            playerHat.xRot = playerHead.xRot;
 
-        playerHat.x = playerHead.x;
-        playerHat.y = playerHead.y;
-        playerHat.z = playerHead.z;
-        playerHat.yRot = playerHead.yRot;
-        playerHat.xRot = playerHead.xRot;
-
-        playerHat.render(poseStack, headConsumer, packedLight, OverlayTexture.NO_OVERLAY, -1);
-
-        playerHat.x = origHatX;
-        playerHat.y = origHatY;
-        playerHat.z = origHatZ;
-        playerHat.yRot = origHatYRot;
-        playerHat.xRot = origHatXRot;
-
-        playerHead.x = origX;
-        playerHead.y = origY;
-        playerHead.z = origZ;
-        playerHead.yRot = origYRot;
-        playerHead.xRot = origXRot;
-
-        poseStack.popPose();
+            playerHat.render(poseStack, headConsumer, packedLight, OverlayTexture.NO_OVERLAY, -1);
+        } finally {
+            if (pigHead != null) {
+                pigHead.visible = true;
+            }
+            if (playerHead != null && headSaved) {
+                playerHead.x = origX;
+                playerHead.y = origY;
+                playerHead.z = origZ;
+                playerHead.yRot = origYRot;
+                playerHead.xRot = origXRot;
+            }
+            if (playerHat != null && hatSaved) {
+                playerHat.x = origHatX;
+                playerHat.y = origHatY;
+                playerHat.z = origHatZ;
+                playerHat.yRot = origHatYRot;
+                playerHat.xRot = origHatXRot;
+            }
+            poseStack.popPose();
+        }
     }
 }
