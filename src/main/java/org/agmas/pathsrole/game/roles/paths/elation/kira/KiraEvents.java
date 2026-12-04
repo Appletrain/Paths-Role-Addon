@@ -4,7 +4,7 @@ import io.wifi.starrailexpress.cca.AreasWorldComponent;
 import io.wifi.starrailexpress.cca.SREGameTimeComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
-import io.wifi.starrailexpress.event.AllowPlayerDeathWithKiller;
+import io.wifi.starrailexpress.event.AfterShieldAllowPlayerDeathWithKiller;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameTrueStarted;
 import io.wifi.starrailexpress.event.OnPlayerKilledPlayer;
@@ -149,7 +149,7 @@ public class KiraEvents {
             }
         });
 
-        AllowPlayerDeathWithKiller.EVENT.register((victim, killer, deathReason) -> {
+        AfterShieldAllowPlayerDeathWithKiller.EVENT.register((victim, killer, deathReason) -> {
             if (victim == null || victim.level().isClientSide())
                 return true;
 
@@ -196,13 +196,22 @@ public class KiraEvents {
                 }
 
                 GameUtils.serverAsynTaskLists.add(new ServerTaskInfoClasses.SchedulerTask(20, () -> {
-                    sp.setHealth(sp.getMaxHealth());
-                    sp.setGameMode(net.minecraft.world.level.GameType.ADVENTURE);
-
-                    sp.removeAllEffects();
-
-                    if (sp.isRemoved()) {
+                    // 延迟回调里必须重新确认对局还在跑、玩家还在，否则会「假复活」已结算的玩家
+                    SREGameWorldComponent delayedWorld = SREGameWorldComponent.KEY.get(sp.level());
+                    if (delayedWorld == null || !delayedWorld.isRunning()) {
                         return;
+                    }
+                    if (sp.isRemoved() || !sp.isAlive() || sp.hasDisconnected()) {
+                        return;
+                    }
+
+                    sp.setHealth(sp.getMaxHealth());
+
+                    // 只清负面效果：原来 removeAllEffects() 会把护盾/无敌/保护类效果一起清掉
+                    for (MobEffectInstance effect : new java.util.ArrayList<>(sp.getActiveEffects())) {
+                        if (!effect.getEffect().value().isBeneficial()) {
+                            sp.removeEffect(effect.getEffect());
+                        }
                     }
 
                     if (kiraComp.hasMarkedPosition()) {
@@ -238,7 +247,7 @@ public class KiraEvents {
                     }
                     SREGameTimeComponent gameTimeComponent = SREGameTimeComponent.KEY.get(level);
                     if (gameTimeComponent != null) {
-                        gameTimeComponent.addTime(-KiraPlayerComponent.BITES_THE_DUST_ROLLBACK_TICKS);
+                        gameTimeComponent.addTime(KiraPlayerComponent.BITES_THE_DUST_ROLLBACK_TICKS);
                     }
                 }));
 

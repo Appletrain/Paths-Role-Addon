@@ -61,8 +61,24 @@ public class KiraPlayerComponent implements ServerTickingComponent, ClientTickin
         return this.player;
     }
     
+    /** 清掉所有被标记目标身上的永久静音与 JEB 修饰符（对局结束/重开时调用） */
+    private void clearMarkedEffects() {
+        if (player == null || player.level() == null) {
+            return;
+        }
+        for (UUID uuid : new java.util.HashSet<>(markedPlayers)) {
+            Player target = player.level().getPlayerByUUID(uuid);
+            if (target instanceof ServerPlayer serverPlayer) {
+                serverPlayer.removeEffect(org.agmas.noellesroles.init.ModEffects.VOICE_SILENCE);
+            }
+            removeJebModifier(uuid);
+        }
+    }
+
     @Override
     public void init() {
+        // 对局结束/重开时，先把被标记目标身上的永久静音与 JEB 清掉（原来跨局泄漏）
+        clearMarkedEffects();
         markedPlayers.clear();
         markTimers.clear();
         killCount = 0;
@@ -291,6 +307,10 @@ public class KiraPlayerComponent implements ServerTickingComponent, ClientTickin
     @Override
     public void serverTick() {
         if (!checkIsGameRunning()) return;
+        // 吉良死后不再计时，也不再给活人贴 JEB_（原来死后仍在继续）
+        if (!io.wifi.starrailexpress.game.GameUtils.isPlayerAliveAndSurvival(player)) {
+            return;
+        }
 
         java.util.Iterator<UUID> iterator = markedPlayers.iterator();
         while (iterator.hasNext()) {
@@ -413,7 +433,7 @@ public class KiraPlayerComponent implements ServerTickingComponent, ClientTickin
         
         CompoundTag marksTag = new CompoundTag();
         for (UUID uuid : markedPlayers) {
-            marksTag.putString(uuid.toString(), String.valueOf(markTimers.getOrDefault(uuid, 0)));
+            marksTag.putInt(uuid.toString(), markTimers.getOrDefault(uuid, 0));
         }
         tag.put("MarkedPlayers", marksTag);
     }
@@ -458,10 +478,14 @@ public class KiraPlayerComponent implements ServerTickingComponent, ClientTickin
         tag.putDouble("SnapshotZ", snapshotZ);
         tag.putInt("DetonateCooldown", detonateCooldown);
         tag.putInt("MarkCooldown", markCooldown);
-        
+        tag.putBoolean("HasMarkedPosition", hasMarkedPosition);
+        tag.putDouble("MarkedX", markedX);
+        tag.putDouble("MarkedY", markedY);
+        tag.putDouble("MarkedZ", markedZ);
+
         CompoundTag marksTag = new CompoundTag();
         for (UUID uuid : markedPlayers) {
-            marksTag.putString(uuid.toString(), String.valueOf(markTimers.getOrDefault(uuid, 0)));
+            marksTag.putInt(uuid.toString(), markTimers.getOrDefault(uuid, 0));
         }
         tag.put("MarkedPlayers", marksTag);
     }
@@ -477,7 +501,11 @@ public class KiraPlayerComponent implements ServerTickingComponent, ClientTickin
         snapshotZ = tag.getDouble("SnapshotZ");
         detonateCooldown = tag.getInt("DetonateCooldown");
         markCooldown = tag.getInt("MarkCooldown");
-        
+        hasMarkedPosition = tag.getBoolean("HasMarkedPosition");
+        markedX = tag.getDouble("MarkedX");
+        markedY = tag.getDouble("MarkedY");
+        markedZ = tag.getDouble("MarkedZ");
+
         CompoundTag marksTag = tag.getCompound("MarkedPlayers");
         markedPlayers.clear();
         markTimers.clear();

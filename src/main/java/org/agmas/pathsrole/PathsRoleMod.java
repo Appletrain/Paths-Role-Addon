@@ -87,7 +87,6 @@ implements ModInitializer {
     public static final boolean SPARKITEM_LOADED = FabricLoader.getInstance().isModLoaded("litte_huaitem");
     private static final ConcurrentHashMap<java.util.UUID, Long> craftCooldowns = new ConcurrentHashMap<>();
     private static final long CRAFT_COOLDOWN_MS = 500;
-    private static int lastKiraMaximum = -1;
     private static final ExecutorService CRAFT_EXECUTOR = Executors.newFixedThreadPool(2, runnable -> {
         Thread thread = new Thread(runnable, "pathsrole-doll-craft");
         thread.setDaemon(true);
@@ -292,21 +291,11 @@ implements ModInitializer {
             if (server.getTickCount() % 1200 == 0) {
                 cleanupCraftCooldowns();
             }
-            if (server.getTickCount() % 20 == 0) {
-                int players = server.getPlayerList().getPlayerCount();
-                int maximum = players >= 12 ? 1 : 0;
-                // 只在人数跨过 12 人阈值时写一次，避免每秒覆盖服务器配置。
-                if (maximum != lastKiraMaximum) {
-                    lastKiraMaximum = maximum;
-                    Harpymodloader.setRoleMaximum(ModRoles.KIRA_ID, maximum);
-                }
-            }
         });
         OnGameEnd.EVENT.register((serverLevel, gameWorldComponent) -> {
             if (serverLevel == null || gameWorldComponent == null) return;
             FlowerDollExplosionManager.onGameEnd(serverLevel);
         });
-        OnGameTrueStarted.EVENT.register(serverLevel -> lastKiraMaximum = -1);
         FlowerDollExplosionManager.registerEvents();
         org.agmas.pathsrole.content.item.TargetRevolverItem.registerEvents();
         ReimuEvents.registerEvents();

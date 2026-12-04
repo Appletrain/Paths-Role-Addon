@@ -35,7 +35,6 @@ import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.ReimuShopHandler;
 import org.agmas.pathsrole.game.roles.paths.elation.kira.KiraEvents;
 import org.agmas.pathsrole.game.roles.paths.elation.kira.KiraShopHandler;
-import org.agmas.pathsrole.game.roles.paths.elation.kira.KiraBitesTheDustHandler;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.cca.SREPlayerTaskComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -145,7 +144,7 @@ public class ModRoles {
         public List<ShopEntry> getShopEntries() {
             return KiraShopHandler.getEntries();
         }
-    }.setComponentKey(PathsroleComponents.KIRA_PLAYER_KEY)).setCanSeeCoin(true).setOccupiedRoleCount(2).setCanBeRandomedByOtherRoles(false);
+    }.setComponentKey(PathsroleComponents.KIRA_PLAYER_KEY)).setCanSeeCoin(true).setOccupiedRoleCount(2).setCanBeRandomedByOtherRoles(false).setDefaultEnableNeededPlayerCount(12);
     public static final SRERole JOSUKE = TMMRoles.registerRole((SRERole)new NormalRole(JOSUKE_ID, new Color(112, 64, 180).getRGB(), true, false, SRERole.MoodType.REAL, 100, false){
 
         public Paths path = Paths.ABUNDANCE;
@@ -196,8 +195,7 @@ public class ModRoles {
             Harpymodloader.setRoleMaximum(JOSUKE_ID, 0);
             Harpymodloader.setRoleMaximum(PIG_ID, 1);
             KiraEvents.registerEvents();
-            KiraBitesTheDustHandler.register();
-            JosukeEvents.register();
+                JosukeEvents.register();
             JosukeFistPunchHandler.register();
             JosukeSkillHandler.register();
             PigEvents.register();
