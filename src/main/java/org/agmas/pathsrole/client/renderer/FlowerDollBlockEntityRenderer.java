@@ -52,6 +52,14 @@ public class FlowerDollBlockEntityRenderer implements BlockEntityRenderer<Flower
 
         float scaleXZ = 1f + (1f - squish) * 0.4f;
 
+        // 爆炸关闭时，玩偶每次被点击都会膨胀一点（第 42 次封顶）
+        if (!org.agmas.pathsrole.content.entity.FlowerDollConfig.isExplosionsEnabled()) {
+            int clicks = Math.min(entity.getClickCount(), 42);
+            float puff = 1f + clicks * 0.02f;
+            scaleXZ *= puff;
+            squish *= puff;
+        }
+
         poseStack.pushPose();
         poseStack.translate(0.5, 0, 0.5);
         poseStack.scale(scaleXZ, squish, scaleXZ);

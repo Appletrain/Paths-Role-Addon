@@ -6,6 +6,7 @@ import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import org.agmas.pathsrole.content.entity.FlowerDollConfig;
 import org.agmas.pathsrole.content.entity.FlowerDollExplosionManager;
 
 public class FlowerDollCommand {
@@ -14,6 +15,11 @@ public class FlowerDollCommand {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> dispatcher.register(
             Commands.literal("flowerdoll")
                 .requires(source -> source.hasPermission(2))
+                .then(Commands.literal("explosion")
+                    .then(Commands.argument("enabled", BoolArgumentType.bool())
+                        .executes(FlowerDollCommand::setExplosion)
+                    )
+                )
                 .then(Commands.literal("defer")
                     .then(Commands.argument("enabled", BoolArgumentType.bool())
                         .executes(FlowerDollCommand::setDefer)
@@ -23,6 +29,16 @@ public class FlowerDollCommand {
                     .executes(FlowerDollCommand::showStatus)
                 )
         ));
+    }
+
+    private static int setExplosion(CommandContext<CommandSourceStack> context) {
+        boolean enabled = BoolArgumentType.getBool(context, "enabled");
+        FlowerDollConfig.setExplosionsEnabled(enabled);
+        context.getSource().sendSuccess(
+            () -> Component.literal("§a玩偶爆炸已" + (enabled ? "§6开启" : "§c关闭（默认）")
+                    + "§a，设置已保存，重启后保持"),
+            true);
+        return 1;
     }
 
     private static int setDefer(CommandContext<CommandSourceStack> context) {
@@ -35,9 +51,11 @@ public class FlowerDollCommand {
     }
 
     private static int showStatus(CommandContext<CommandSourceStack> context) {
+        boolean explosions = FlowerDollConfig.isExplosionsEnabled();
         boolean defer = FlowerDollExplosionManager.deferToGameEnd;
         context.getSource().sendSuccess(
-            () -> Component.literal("§e[小花玩偶] 对局延迟复原: " + (defer ? "§a开启" : "§c关闭")),
+            () -> Component.literal("§e[小花玩偶] 爆炸: " + (explosions ? "§6开启" : "§c关闭")
+                    + "§e  对局延迟复原: " + (defer ? "§6开启" : "§c关闭")),
             false);
         return 1;
     }

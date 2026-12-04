@@ -26,6 +26,7 @@
   "item.pathsrole.peeping_eye.desc": "Can see through players with shields",
   "item.pathsrole.peeping_eye.desc2": "Aim at a player (ignoring distance, when unobstructed) and right-click to break their shield",
   "item.pathsrole.flower_doll": "Flower Doll",
+  "message.pathsrole.flower_doll.easter_42": "§dForty-two. You are truly bored. Go do something useful. (knocked back two blocks)",
   "item.pathsrole.flower_doll.desc": "Xiao Hua's doll, with a little secret hidden by her~",
   "block.pathsrole.flower_doll": "Flower Doll",
   "item.pathsrole.player_doll": "Player Doll",

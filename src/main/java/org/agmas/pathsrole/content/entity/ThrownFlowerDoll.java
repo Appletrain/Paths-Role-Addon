@@ -132,6 +132,12 @@ public class ThrownFlowerDoll extends NoHeavyWaterInfluencedThrowableItemProject
         BlockPos center = this.blockPosition();
         ServerPlayer thrower = this.getOwner() instanceof ServerPlayer sp ? sp : null;
 
+        // 爆炸关闭时：照常能扔出去，落地只是消失，不炸方块、不炸人
+        if (!FlowerDollConfig.isExplosionsEnabled()) {
+            this.discard();
+            return;
+        }
+
         FlowerDollExplosionManager.explode(serverLevel, center, thrower, false);
 
         serverLevel.sendParticles(ParticleTypes.EXPLOSION_EMITTER,

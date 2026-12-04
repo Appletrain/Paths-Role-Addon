@@ -35,20 +35,22 @@ public class FlowerDollBlockEntity extends BlockEntity {
         super(ModBlockEntities.FLOWER_DOLL, pos, state);
     }
 
-    public boolean addClick() {
+    public int addClick() {
         if (countingDown) {
-            return false;
+            return clickCount;
         }
         clickCount++;
         squishTick = SQUISH_DURATION;
-        if (clickCount >= MAX_CLICKS) {
+        // 爆炸关闭时不进入倒计时：只累计点击次数用于膨胀与彩蛋
+        if (org.agmas.pathsrole.content.entity.FlowerDollConfig.isExplosionsEnabled()
+                && clickCount >= MAX_CLICKS) {
             countingDown = true;
             countdownTicks = COUNTDOWN_TICKS;
             lastBroadcastSecond = COUNTDOWN_TICKS / 20;
         }
         setChanged();
         syncToClient();
-        return false;
+        return clickCount;
     }
 
     public boolean isCountingDown() {
@@ -69,7 +71,9 @@ public class FlowerDollBlockEntity extends BlockEntity {
 
     private void syncToClient() {
         if (level instanceof ServerLevel serverLevel) {
-            serverLevel.getChunkSource().blockChanged(getBlockPos());
+            // 用 sendBlockUpdated 才会把方块实体数据（点击次数）真正推给客户端，
+            // 只调 blockChanged 的话客户端拿不到膨胀进度
+            serverLevel.sendBlockUpdated(getBlockPos(), getBlockState(), getBlockState(), 3);
         }
     }
 

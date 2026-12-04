@@ -40,6 +40,9 @@ public class FlowerDollBlock extends Block implements EntityBlock {
         this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
     }
 
+    /** 爆炸关闭时，第 42 次点击触发彩蛋：响一声、出提示词、把点击者击退约两格 */
+    private static final int EASTER_CLICK_COUNT = 42;
+
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
         builder.add(FACING);
@@ -75,14 +78,36 @@ public class FlowerDollBlock extends Block implements EntityBlock {
             return InteractionResult.SUCCESS;
         }
 
-        dollBe.addClick();
+        int clicks = dollBe.addClick();
 
-        sendDollMessage(player, dollBe.getClickCount());
+        sendDollMessage(player, clicks);
 
         SoundEvent plushSound = SoundEvent.createVariableRangeEvent(
                 ResourceLocation.fromNamespaceAndPath("noellesroles", "plush.baka"));
         float pitch = 0.8F + level.random.nextFloat() * 0.4F;
         level.playSound(null, pos, plushSound, SoundSource.BLOCKS, 1.0F, pitch);
+
+        // 爆炸关闭时的彩蛋：第 42 次响一声、出彩蛋提示、把点击者击退约两格，
+        // 不破坏方块、不传送、不炸人。
+        if (!org.agmas.pathsrole.content.entity.FlowerDollConfig.isExplosionsEnabled()
+                && clicks == EASTER_CLICK_COUNT) {
+            level.playSound(null, pos, net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BELL.value(),
+                    SoundSource.BLOCKS, 1.0F, 1.0F);
+            if (player instanceof ServerPlayer sp) {
+                sp.displayClientMessage(
+                        Component.translatable("message.pathsrole.flower_doll.easter_42"), true);
+            }
+            double dx = player.getX() - (pos.getX() + 0.5);
+            double dz = player.getZ() - (pos.getZ() + 0.5);
+            double len = Math.sqrt(dx * dx + dz * dz);
+            if (len < 0.001) {
+                dx = 0;
+                dz = 1;
+                len = 1;
+            }
+            player.setDeltaMovement(dx / len * 0.8, 0.35, dz / len * 0.8);
+            player.hurtMarked = true;
+        }
 
         return InteractionResult.SUCCESS;
     }

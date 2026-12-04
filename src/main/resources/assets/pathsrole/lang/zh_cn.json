@@ -122,6 +122,7 @@
   "message.pathsrole.peeping_eye.no_target": "未找到带护盾的玩家",
   "message.pathsrole.peeping_eye.obstructed": "视线被阻挡，无法锁定目标",
   "item.pathsrole.flower_doll": "小花玩偶",
+  "message.pathsrole.flower_doll.easter_42": "§d第四十二次了……你真的很无聊，去干点正事吧。（被击退两格）",
   "item.pathsrole.flower_doll.desc": "小花的玩偶，也是小花埋下的菜单哦~",
   "block.pathsrole.flower_doll": "小花玩偶",
   "item.pathsrole.player_doll": "玩家玩偶",

@@ -109,6 +109,10 @@ public final class FlowerDollExplosionManager {
     }
 
     public static void explode(ServerLevel world, BlockPos center, @Nullable ServerPlayer thrower, boolean isPlaced) {
+        // 总开关：默认关闭。关闭时玩偶不破坏方块、不传送、不炸人，完全不产生对局影响。
+        if (!FlowerDollConfig.isExplosionsEnabled()) {
+            return;
+        }
         if (world.getServer() == null || !world.getServer().isRunning()) {
             return;
         }

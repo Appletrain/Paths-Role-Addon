@@ -105,6 +105,7 @@ implements ModInitializer {
             LOGGER.warn("===========================================");
         }
         ModModifiers.init();
+        org.agmas.pathsrole.content.entity.FlowerDollConfig.load();
         ModBlocks.init();
         ModBlockEntities.init();
         ModItems.init();
