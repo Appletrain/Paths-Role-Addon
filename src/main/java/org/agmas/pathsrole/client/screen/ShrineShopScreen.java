@@ -392,8 +392,11 @@ public class ShrineShopScreen extends Screen {
         if (mc == null || mc.mouseHandler == null || mc.getWindow() == null) {
             return false;
         }
-        double mx = mc.mouseHandler.xpos() * (double)this.width / (double)mc.getWindow().getGuiScaledWidth();
-        double my = mc.mouseHandler.ypos() * (double)this.height / (double)mc.getWindow().getGuiScaledHeight();
+        // this.width / getGuiScaledWidth() 恒等于 1，原来的换算等于「原始物理像素」，
+        // GUI Scale > 1 时永远对不上卡片。直接拿原始像素除以 GUI 缩放系数才正确。
+        double scale = mc.getWindow().getGuiScale();
+        double mx = mc.mouseHandler.xpos() / scale;
+        double my = mc.mouseHandler.ypos() / scale;
         return mx >= cardX && mx < cardX + CARD_WIDTH && my >= cardY && my < cardY + CARD_HEIGHT;
     }
     

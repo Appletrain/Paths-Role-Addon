@@ -64,6 +64,13 @@ public record BanListResponsePayload(HashMap<UUID, String> playerNames, HashSet<
         hasData = true;
     }
 
+    /** 请求前清缓存，避免读到上一次打开界面留下的旧表 / 空表 */
+    public static void clearCache() {
+        cachedPlayerNames = new HashMap<>();
+        cachedBannedPlayers = new HashSet<>();
+        hasData = false;
+    }
+
     @Override
     public @NotNull CustomPacketPayload.Type<? extends CustomPacketPayload> type() {
         return ID;

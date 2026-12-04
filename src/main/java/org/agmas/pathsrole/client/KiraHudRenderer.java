@@ -60,39 +60,24 @@ public class KiraHudRenderer {
         int progressBarHeight = 8;
         context.fill(baseX, baseY + 14, baseX + progressBarWidth, baseY + 14 + progressBarHeight, 0x44000000);
 
-        int nextThresholdIndex = 0;
-        for (int i = 0; i < KILL_THRESHOLDS.length; i++) {
-            if (killCount >= KILL_THRESHOLDS[i]) {
-                nextThresholdIndex = i + 1;
-            }
-        }
+        // 线性进度：按最后一个阈值归一化，保证单调不回退、也不会溢出
+        int maxThreshold = KILL_THRESHOLDS[KILL_THRESHOLDS.length - 1];
+        int clampedKills = Math.max(0, Math.min(killCount, maxThreshold));
+        int currentProgress = (clampedKills * progressBarWidth) / maxThreshold;
 
-        int currentProgress;
-        if (nextThresholdIndex >= KILL_THRESHOLDS.length) {
-            currentProgress = progressBarWidth;
-        } else if (nextThresholdIndex == 0) {
-            currentProgress = (killCount * progressBarWidth) / KILL_THRESHOLDS[0];
-        } else {
-            int prevThreshold = KILL_THRESHOLDS[nextThresholdIndex - 1];
-            int nextThreshold = KILL_THRESHOLDS[nextThresholdIndex];
-            int segmentProgress = killCount - prevThreshold;
-            int segmentTotal = nextThreshold - prevThreshold;
-            int completedWidth = (prevThreshold * progressBarWidth) / KILL_THRESHOLDS[KILL_THRESHOLDS.length - 1];
-            int segmentWidth = (segmentProgress * progressBarWidth) / (KILL_THRESHOLDS[KILL_THRESHOLDS.length - 1] - prevThreshold);
-            currentProgress = completedWidth + segmentWidth;
-        }
-
+        // 注意补上 0xFF 的 Alpha 通道：原来写 6 位色值（0x00xxxxxx）等于完全透明，
+        // 进度条前景和刻度线在游戏里根本看不见
         int progressColor;
         if (killCount >= 15) {
-            progressColor = 0xFFD700;
+            progressColor = 0xFFFFD700;
         } else if (killCount >= 12) {
-            progressColor = 0x00FF00;
+            progressColor = 0xFF00FF00;
         } else if (killCount >= 7) {
-            progressColor = 0x00FFFF;
+            progressColor = 0xFF00FFFF;
         } else if (killCount >= 3) {
-            progressColor = 0xFF00FF;
+            progressColor = 0xFFFF00FF;
         } else {
-            progressColor = 0xFF6600;
+            progressColor = 0xFFFF6600;
         }
 
         context.fill(baseX, baseY + 14, baseX + Math.min(currentProgress, progressBarWidth), 
@@ -101,7 +86,7 @@ public class KiraHudRenderer {
         int markY = baseY + 14 + progressBarHeight;
         for (int i = 0; i < KILL_THRESHOLDS.length; i++) {
             int markX = baseX + (KILL_THRESHOLDS[i] * progressBarWidth) / KILL_THRESHOLDS[KILL_THRESHOLDS.length - 1];
-            context.fill(markX - 1, markY, markX + 1, markY + 4, 0xFFFFFF);
+            context.fill(markX - 1, markY, markX + 1, markY + 4, 0xFFFFFFFF);
         }
 
         String bitesDisplay = String.format("败者食尘（剩余 %d 次）", Math.max(0, remaining));

@@ -31,6 +31,7 @@
   "item.pathsrole.player_doll": "Player Doll",
   "item.pathsrole.player_doll.owner": "%s's Doll",
   "item.pathsrole.player_doll.tooltip": "Player: %s",
+  "message.pathsrole.mail.move_to_hotbar": "§cMove this mail into your hotbar first.",
   "message.pathsrole.doll.cannot_wear_shion": "§cShion cannot wear dolls on her head (her head slot gets cleared).",
   "item.pathsrole.player_doll.tooltip2": "Wearable on head, placeable",
   "block.pathsrole.player_doll": "Player Doll",

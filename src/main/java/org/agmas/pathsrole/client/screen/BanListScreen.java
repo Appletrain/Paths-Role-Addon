@@ -55,7 +55,9 @@ public class BanListScreen extends Screen {
     }
 
     private void refreshData() {
-        BanListResponsePayload.updateCache(new HashMap<>(), new HashSet<>());
+        // 原来这里 updateCache(空表) 会立刻把 hasData 置 true，
+        // 高帧率下 15 帧只有 62ms，网络一旦慢于它，界面就永远停在「暂无神社玩家」。
+        BanListResponsePayload.clearCache();
         ClientPlayNetworking.send(new BanListRequestPayload());
         requested = true;
         requestTick = 0;
@@ -74,8 +76,11 @@ public class BanListScreen extends Screen {
         renderPlayerList(guiGraphics, startX, startY, mouseX, mouseY);
 
         requestTick++;
-        if (requested && requestTick > 15 && BanListResponsePayload.hasData()) {
+        if (requested && BanListResponsePayload.hasData()) {
             buildDisplayList();
+            requested = false;
+        } else if (requested && requestTick > 200) {
+            // 10 秒都没回包（例如不是灵梦、服务端直接丢弃），别再一直显示「加载中」
             requested = false;
         }
 

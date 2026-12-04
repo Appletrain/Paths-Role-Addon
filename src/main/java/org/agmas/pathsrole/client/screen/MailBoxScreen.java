@@ -45,6 +45,8 @@ public class MailBoxScreen extends Screen {
     private static final int MAX_VISIBLE_ITEMS = 10;
 
     private final List<ItemStack> mailItems = new ArrayList<>();
+    /** 与 mailItems 一一对应的背包槽位，用来打开「选中的那封信」 */
+    private final List<Integer> mailSlots = new ArrayList<>();
     private int selectedMail = 0;
     private double listScrollOffset = 0.0;
     private double listScrollTarget = 0.0;
@@ -72,6 +74,7 @@ public class MailBoxScreen extends Screen {
 
     private void collectMailsFromInventory() {
         this.mailItems.clear();
+        this.mailSlots.clear();
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null) return;
 
@@ -79,6 +82,7 @@ public class MailBoxScreen extends Screen {
             ItemStack stack = mc.player.getInventory().getItem(i);
             if (!stack.isEmpty() && stack.getItem() instanceof CourierMailItem) {
                 this.mailItems.add(stack);
+                this.mailSlots.add(i);
             }
         }
 
@@ -392,12 +396,14 @@ public class MailBoxScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mx, double my, int btn) {
+        // 与 renderMailList 完全对齐：
+        //   列表面板 y=34 → 条目从 y+38 开始 → 可见高度 h-48
         int listX = 12;
-        int listY = 38;
-        int listH = this.height - 64;
+        int listTop = 34 + 38;
+        int listH = (this.height - 50) - 48;
 
-        if (mx >= listX && mx <= listX + LIST_WIDTH && my >= listY && my <= listY + listH) {
-            int relativeY = (int)my - listY + (int)this.listScrollOffset;
+        if (mx >= listX && mx <= listX + LIST_WIDTH && my >= listTop && my <= listTop + listH) {
+            int relativeY = (int)my - listTop + (int)this.listScrollOffset;
             int clickedIndex = relativeY / ITEM_HEIGHT;
             if (clickedIndex >= 0 && clickedIndex < this.mailItems.size()) {
                 if (clickedIndex == this.selectedMail && btn == 0) {
@@ -416,9 +422,25 @@ public class MailBoxScreen extends Screen {
 
     private void openMailDetail() {
         if (this.mailItems.isEmpty()) return;
-        
-        ItemStack mailStack = this.mailItems.get(this.selectedMail);
-        Minecraft.getInstance().setScreen(new CourierMailReceiveScreen(InteractionHand.MAIN_HAND));
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.player == null) return;
+
+        int index = Mth.clamp(this.selectedMail, 0, this.mailItems.size() - 1);
+        int slot = index < this.mailSlots.size() ? this.mailSlots.get(index) : -1;
+
+        // 上游的收信界面只接受「某只手」，所以先选中这封信所在的快捷栏槽位，
+        // 这样双击才会打开「你选中的那封」，而不是永远打开主手那封。
+        if (slot >= 0 && slot < 9) {
+            mc.player.getInventory().selected = slot;
+            mc.setScreen(new CourierMailReceiveScreen(InteractionHand.MAIN_HAND));
+        } else if (slot == 40) {
+            mc.setScreen(new CourierMailReceiveScreen(InteractionHand.OFF_HAND));
+        } else {
+            mc.player.displayClientMessage(
+                    Component.translatable("message.pathsrole.mail.move_to_hotbar")
+                            .withStyle(net.minecraft.ChatFormatting.RED),
+                    true);
+        }
     }
 
     @Override

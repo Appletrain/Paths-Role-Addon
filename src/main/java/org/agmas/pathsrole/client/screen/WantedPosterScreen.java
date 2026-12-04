@@ -32,8 +32,12 @@ public class WantedPosterScreen extends Screen {
 
     @Override
     protected void init() {
+        // 重新 init（比如改变窗口大小）时，旧的搜索框已经被 clearWidgets 移除，
+        // 必须把引用置空，否则 refreshPlayers 里 `searchWidget == null` 不成立、搜索框再也加不回来。
+        String keptText = searchWidget != null ? searchWidget.getValue() : "";
+        searchWidget = null;
         super.init();
-        refreshPlayers(null);
+        refreshPlayers(keptText.isBlank() ? null : keptText);
     }
 
     private void refreshPlayers(String searchText) {
@@ -64,7 +68,8 @@ public class WantedPosterScreen extends Screen {
 
         if (searchText != null && !searchText.isBlank()) {
             String lower = searchText.toLowerCase();
-            candidates.removeIf(p -> p.getName().getString().toLowerCase().contains(lower));
+            // 少了这个 ! 的话，搜索会把「匹配的人」全部删掉，只剩不匹配的
+            candidates.removeIf(p -> !p.getName().getString().toLowerCase().contains(lower));
         }
 
         int widgetSize = 32;

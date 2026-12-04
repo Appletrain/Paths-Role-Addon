@@ -131,6 +131,7 @@
   "item.pathsrole.player_doll": "玩家玩偶",
   "item.pathsrole.player_doll.owner": "%s的玩偶",
   "item.pathsrole.player_doll.tooltip": "正版玩家: %s",
+  "message.pathsrole.mail.move_to_hotbar": "§c请先把这封邮件放到快捷栏再打开。",
   "message.pathsrole.doll.cannot_wear_shion": "§c紫苑不能把玩偶戴在头上（头饰会被系统清掉）。",
   "item.pathsrole.player_doll.tooltip2": "可头戴，可放置",
   "block.pathsrole.player_doll": "玩家玩偶",

@@ -50,12 +50,14 @@ public class ShrineFactionSelectScreen extends Screen {
 
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        super.render(guiGraphics, mouseX, mouseY, partialTick);
-
         int centerX = this.width / 2;
         int startY = this.height / 2 - GUI_HEIGHT / 2;
 
+        // 遮罩必须在画按钮之前：原来是先 super.render 画完按钮再铺一层 0xCC000000 黑，
+        // 把按钮整个盖住，看起来像「灰掉点不了」。
         guiGraphics.fill(centerX - GUI_WIDTH / 2, startY, centerX + GUI_WIDTH / 2, startY + GUI_HEIGHT, 0xCC000000);
+
+        super.render(guiGraphics, mouseX, mouseY, partialTick);
 
         guiGraphics.drawCenteredString(this.font, this.title, centerX, startY + 12, 0xFFDDAADD);
     }

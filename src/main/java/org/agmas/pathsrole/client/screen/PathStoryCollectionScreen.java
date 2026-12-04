@@ -42,6 +42,8 @@ public class PathStoryCollectionScreen extends Screen {
     private long lastFrameMillis;
     
     private boolean isDragging = false;
+    /** 区分「点击」和「拖动」：位移不超过 4px 视为点击，不要回弹 */
+    private boolean dragMoved = false;
     private double dragStartX = 0.0;
     private double dragStartPosition = 0.0;
     
@@ -323,12 +325,14 @@ public class PathStoryCollectionScreen extends Screen {
                 }
                 
                 this.isDragging = true;
+                this.dragMoved = false;
                 this.dragStartX = mouseX;
                 this.dragStartPosition = this.carouselPosition;
                 return true;
             }
             
             this.isDragging = true;
+            this.dragMoved = false;
             this.dragStartX = mouseX;
             this.dragStartPosition = this.carouselPosition;
             return true;
@@ -341,6 +345,9 @@ public class PathStoryCollectionScreen extends Screen {
     public boolean mouseDragged(double mouseX, double mouseY, int button, double deltaX, double deltaY) {
         if (this.isDragging && button == 0) {
             double dragDelta = mouseX - this.dragStartX;
+            if (Math.abs(dragDelta) > 4.0) {
+                this.dragMoved = true;
+            }
             double positionDelta = -dragDelta / CARD_SPACING;
             
             this.carouselPosition = this.dragStartPosition + positionDelta;
@@ -365,10 +372,19 @@ public class PathStoryCollectionScreen extends Screen {
     public boolean mouseReleased(double mouseX, double mouseY, int button) {
         if (button == 0 && this.isDragging) {
             this.isDragging = false;
-            
+
+            if (!this.dragMoved) {
+                // 只是点了一下旁边的卡：不要用没动过的 carouselPosition 反推，
+                // 否则 focusedIndex 会被强行弹回原来那张
+                this.carouselPosition = this.focusedIndex;
+                this.dragMoved = false;
+                return true;
+            }
+
             int nearestIndex = Math.round((float)this.carouselPosition);
             this.focusedIndex = getWrappedIndex(nearestIndex);
             this.carouselPosition = this.focusedIndex;
+            this.dragMoved = false;
             return true;
         }
         
