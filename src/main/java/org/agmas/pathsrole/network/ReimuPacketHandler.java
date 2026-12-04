@@ -1,6 +1,8 @@
 package org.agmas.pathsrole.network;
 
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.game.GameUtils;
+import org.agmas.noellesroles.init.ModEffects;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.UUID;
@@ -41,6 +43,13 @@ public class ReimuPacketHandler {
             if (gameWorld == null || !gameWorld.isRunning() || !gameWorld.isRole((Player)player, ModRoles.REIMU)) {
                 return;
             }
+            // 死后/旁观灵梦不能开结界；技能被封或安全时间内也不行
+            if (!GameUtils.isPlayerAliveAndSurvival(player)) {
+                return;
+            }
+            if (player.hasEffect(ModEffects.SKILL_BANED) || player.hasEffect(ModEffects.SAFE_TIME)) {
+                return;
+            }
             ReimuPlayerComponent comp = PathsroleComponents.getReimuComponent((Player)player);
             if (comp == null) {
                 return;
@@ -74,6 +83,13 @@ public class ReimuPacketHandler {
             if (!context.server().isRunning()) return;
             ServerPlayer player = context.player();
             if (player == null || player.level().isClientSide() || player.getServer() == null) {
+                return;
+            }
+            // 玩家存活名单是灵梦的专属情报，必须校验角色与存活，否则任何玩家都能当雷达用
+            SREGameWorldComponent gameWorld = (SREGameWorldComponent) SREGameWorldComponent.KEY.get(player.level());
+            if (gameWorld == null || !gameWorld.isRunning()
+                    || !gameWorld.isRole((Player) player, ModRoles.REIMU)
+                    || !GameUtils.isPlayerAliveAndSurvival(player)) {
                 return;
             }
             HashMap<UUID, String> playerNames = new HashMap<>();

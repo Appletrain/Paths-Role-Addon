@@ -35,8 +35,16 @@ public class PacketHandler {
         PayloadTypeRegistry.playC2S().register(JosukeSkillC2SPacket.ID, JosukeSkillC2SPacket.CODEC);
 
         ServerPlayNetworking.registerGlobalReceiver(RecallSheerHeartPacket.ID, (payload, context) -> {
+            if (context.server() == null || !context.server().isRunning()) return;
             ServerPlayer player = context.player();
             if (player == null || player.level().isClientSide() || !player.isCrouching()) {
+                return;
+            }
+            if (!GameUtils.isPlayerAliveAndSurvival(player)) {
+                return;
+            }
+            SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());
+            if (gameWorld == null || !gameWorld.isRunning() || !gameWorld.isRole(player, ModRoles.KIRA)) {
                 return;
             }
 
@@ -46,6 +54,11 @@ public class PacketHandler {
 
             if (!entities.isEmpty()) {
                 SheerHeartEntity entity = entities.get(0);
+                // 已经进入引爆倒计时的穿心攻击不能收回，否则等于白嫖一次
+                if (entity.isIgnited()) {
+                    player.displayClientMessage(Component.translatable("message.pathsrole.kira.recall_ignited"), true);
+                    return;
+                }
                 entity.remove(net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
 
                 if (!player.getInventory().add(new ItemStack(ModItems.KIRA_SHEER_HEART_ATTACK))) {
@@ -61,6 +74,10 @@ public class PacketHandler {
             context.server().execute(() -> {
                 ServerPlayer player = context.player();
                 if (player == null || player.level().isClientSide()) {
+                    return;
+                }
+                // 死亡/旁观后角色仍然挂在身上，必须显式拦掉，否则死后照样能标记和点杀
+                if (!GameUtils.isPlayerAliveAndSurvival(player)) {
                     return;
                 }
                 SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.get(player.level());
@@ -127,6 +144,12 @@ public class PacketHandler {
             return;
         }
 
+        // 标记是「对着身边玩家右键」，超出 3 格不接受
+        if (player.distanceToSqr(targetPlayer) > 9.0) {
+            player.displayClientMessage(Component.translatable("message.pathsrole.kira.mark_too_far").withStyle(ChatFormatting.RED), true);
+            return;
+        }
+
         if (player.hasEffect(ModEffects.SAFE_TIME)) {
             player.displayClientMessage(Component.translatable("message.pathsrole.kira.safe_time_cannot_mark").withStyle(ChatFormatting.RED), true);
             return;
@@ -176,6 +199,12 @@ public class PacketHandler {
             return;
         }
 
+        // 安全时间内不能点杀（上游 killPlayer 本身不拦 SAFE_TIME）
+        if (targetPlayer.hasEffect(ModEffects.SAFE_TIME)) {
+            player.displayClientMessage(Component.translatable("message.pathsrole.kira.target_safe_time").withStyle(ChatFormatting.RED), true);
+            return;
+        }
+
         if (kiraComponent == null || shopComponent == null || !kiraComponent.isMarked(targetUuid)) {
             player.displayClientMessage(Component.translatable("message.pathsrole.kira.not_marked"), true);
             return;
@@ -197,7 +226,6 @@ public class PacketHandler {
         }
 
         shopComponent.addToBalance(-90);
-        kiraComponent.removeMark(targetUuid);
 
         WorldModifierComponent worldModifierComponent = WorldModifierComponent.KEY.get(player.level());
         if (worldModifierComponent != null) {
@@ -226,15 +254,27 @@ public class PacketHandler {
                 0
             );
 
+            boolean wasAlive = GameUtils.isPlayerAliveAndSurvival(serverTarget);
             GameUtils.killPlayer(serverTarget, true, player, PathsRoleMod.id("kira_bomb"));
+            boolean killed = wasAlive && !GameUtils.isPlayerAliveAndSurvival(serverTarget);
 
-            shopComponent.addToBalance(40);
             kiraComponent.setDetonateCooldown(200);
 
-            player.displayClientMessage(
-                Component.translatable("message.pathsrole.kira.detonated", targetPlayer.getName()),
-                true
-            );
+            if (killed) {
+                kiraComponent.removeMark(targetUuid);
+                shopComponent.addToBalance(40);
+                player.displayClientMessage(
+                    Component.translatable("message.pathsrole.kira.detonated", targetPlayer.getName()),
+                    true
+                );
+            } else {
+                // 被护盾/无敌/结界挡下：退钱并保留标记，不再白送 40 金
+                shopComponent.addToBalance(90);
+                player.displayClientMessage(
+                    Component.translatable("message.pathsrole.kira.detonate_blocked", targetPlayer.getName()),
+                    true
+                );
+            }
         }
     }
 
@@ -260,7 +300,9 @@ public class PacketHandler {
         int validTargets = 0;
         for (UUID targetUuid : markedUuids) {
             Player targetPlayer = player.level().getPlayerByUUID(targetUuid);
-            if (targetPlayer instanceof ServerPlayer && GameUtils.isPlayerAliveAndSurvival(targetPlayer)) {
+            if (targetPlayer instanceof ServerPlayer
+                    && GameUtils.isPlayerAliveAndSurvival(targetPlayer)
+                    && !targetPlayer.hasEffect(ModEffects.SAFE_TIME)) {
                 validTargets++;
             }
         }
@@ -285,36 +327,51 @@ public class PacketHandler {
 
         for (UUID targetUuid : markedUuids) {
             Player targetPlayer = player.level().getPlayerByUUID(targetUuid);
-            if (targetPlayer instanceof ServerPlayer serverTarget && GameUtils.isPlayerAliveAndSurvival(targetPlayer)) {
-                worldModifierComponent.removeModifier(targetUuid, SEModifiers.JEB_);
-
-                serverTarget.level().playSound(
-                    null,
-                    serverTarget.blockPosition(),
-                    SoundEvents.GENERIC_EXPLODE.value(),
-                    SoundSource.PLAYERS,
-                    2.0f,
-                    1.0f
-                );
-
-                ((ServerLevel) serverTarget.level()).sendParticles(
-                    ParticleTypes.EXPLOSION,
-                    serverTarget.getX(),
-                    serverTarget.getY(),
-                    serverTarget.getZ(),
-                    1,
-                    0,
-                    0,
-                    0,
-                    0
-                );
-
-                GameUtils.killPlayer(serverTarget, true, player, PathsRoleMod.id("kira_bomb"));
-
-                kills++;
+            if (!(targetPlayer instanceof ServerPlayer serverTarget)
+                    || !GameUtils.isPlayerAliveAndSurvival(targetPlayer)) {
+                continue;
+            }
+            // 安全时间内的人不炸，标记保留
+            if (targetPlayer.hasEffect(ModEffects.SAFE_TIME)) {
+                continue;
             }
 
-            kiraComponent.removeMark(targetUuid);
+            worldModifierComponent.removeModifier(targetUuid, SEModifiers.JEB_);
+
+            serverTarget.level().playSound(
+                null,
+                serverTarget.blockPosition(),
+                SoundEvents.GENERIC_EXPLODE.value(),
+                SoundSource.PLAYERS,
+                2.0f,
+                1.0f
+            );
+
+            ((ServerLevel) serverTarget.level()).sendParticles(
+                ParticleTypes.EXPLOSION,
+                serverTarget.getX(),
+                serverTarget.getY(),
+                serverTarget.getZ(),
+                1,
+                0,
+                0,
+                0,
+                0
+            );
+
+            boolean wasAlive = GameUtils.isPlayerAliveAndSurvival(serverTarget);
+            GameUtils.killPlayer(serverTarget, true, player, PathsRoleMod.id("kira_bomb"));
+
+            if (wasAlive && !GameUtils.isPlayerAliveAndSurvival(serverTarget)) {
+                kills++;
+                kiraComponent.removeMark(targetUuid);
+            }
+        }
+
+        // 被护盾/无敌挡下的目标退钱并保留标记
+        int refund = (validTargets - kills) * 90;
+        if (refund > 0) {
+            shopComponent.addToBalance(refund);
         }
 
         shopComponent.addToBalance(kills * 40);
@@ -399,8 +456,15 @@ public class PacketHandler {
             return;
         }
 
+        if (player.hasEffect(ModEffects.SKILL_BANED)) {
+            return;
+        }
+
         Player target = player.serverLevel().getServer().getPlayerList().getPlayer(targetUuid);
-        if (target == null || target == player || player.distanceToSqr(target) > 36.0) {
+        if (target == null || target == player
+                || target.level() != player.level()
+                || !GameUtils.isPlayerAliveAndSurvival(target)
+                || player.distanceToSqr(target) > 36.0) {
             player.displayClientMessage(
                 Component.translatable("message.pathsrole.josuke.no_target").withStyle(ChatFormatting.RED),
                 true

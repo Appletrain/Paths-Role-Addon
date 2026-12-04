@@ -1,6 +1,7 @@
 package org.agmas.pathsrole.network;
 
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.game.GameUtils;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -62,7 +63,11 @@ public record ShrineFactionSelectPayload(Faction faction) implements CustomPacke
         if (player == null) return;
 
         SREGameWorldComponent game = SREGameWorldComponent.KEY.get(player.serverLevel());
-        if (game == null || !game.isRole(player, ModRoles.REIMU)) {
+        if (game == null || !game.isRunning() || !game.isRole(player, ModRoles.REIMU)) {
+            return;
+        }
+        // 死后/旁观的灵梦不能再发赛钱箱
+        if (!GameUtils.isPlayerAliveAndSurvival(player)) {
             return;
         }
 
@@ -86,7 +91,9 @@ public record ShrineFactionSelectPayload(Faction faction) implements CustomPacke
         for (ServerPlayer target : player.server.getPlayerList().getPlayers()) {
             if (target == null || target.isSpectator()) continue;
 
-            var role = game.getRole(target);
+            // 每个玩家要用「他自己所在维度」的对局组件查角色，否则跨维度的队友会被当成没有职业
+            SREGameWorldComponent targetGame = SREGameWorldComponent.KEY.get(target.level());
+            var role = targetGame != null ? targetGame.getRole(target) : null;
             if (role == null) continue;
 
             boolean matches = switch (payload.faction()) {
