@@ -34,6 +34,7 @@
   "item.pathsrole.player_doll.tooltip2": "Wearable on head, placeable",
   "block.pathsrole.player_doll": "Player Doll",
   "message.pathsrole.doll_craft.success": "§aSuccessfully crafted %s's doll!",
+  "message.pathsrole.doll_craft.no_coupon": "§cYou need a Huahua's Doll Craft Coupon to craft a doll.",
   "screen.pathsrole.doll_craft": "Doll Crafting",
   "screen.pathsrole.doll_craft.name_hint": "Enter premium player name...",
   "screen.pathsrole.doll_craft.craft": "Craft",

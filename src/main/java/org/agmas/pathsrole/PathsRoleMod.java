@@ -138,18 +138,37 @@ implements ModInitializer {
             var player = context.player();
             if (player == null) return;
 
+            var server = context.server();
+            if (server == null || !server.isRunning()) return;
+            if (player.isRemoved() || player.hasDisconnected()
+                    || !player.isAlive() || player.isSpectator()) {
+                return;
+            }
+
+            String playerName = payload.playerName();
+            if (playerName == null || !playerName.matches("[A-Za-z0-9_]{1,16}")) return;
+
             long now = System.currentTimeMillis();
             Long last = craftCooldowns.get(player.getUUID());
             if (last != null && now - last < CRAFT_COOLDOWN_MS) {
                 return;
             }
+
+            // 平板是给管理员做装饰用的，按设计要求不受玩偶券限制。
+            // 其他玩家必须持券，并且在主线程当场扣除，避免「先发货、后扣券」的复制窗口。
+            boolean freeCraft = hasItem(player, ModItems.DOLL_CRAFT_TABLET);
+            if (!freeCraft) {
+                ItemStack coupon = findItem(player, ModItems.HUAHUA_DOLL_COUPON);
+                if (coupon == null) {
+                    player.displayClientMessage(
+                            Component.translatable("message.pathsrole.doll_craft.no_coupon"), true);
+                    return;
+                }
+                coupon.shrink(1);
+            }
             craftCooldowns.put(player.getUUID(), now);
+            final boolean couponPaid = !freeCraft;
 
-            String playerName = payload.playerName();
-            if (playerName == null || playerName.isEmpty() || playerName.length() > 16) return;
-
-            var server = context.server();
-            if (server == null || !server.isRunning()) return;
             ServerPlayer targetPlayer = server.getPlayerList().getPlayerByName(playerName);
             var onlineProfile = targetPlayer != null ? targetPlayer.getGameProfile() : null;
 
@@ -188,14 +207,17 @@ implements ModInitializer {
 
                 // 服务器已停止则不排队任务，防止死锁
                 if (!server.isRunning()) {
+                    if (couponPaid) refundDollCoupon(player);
                     return;
                 }
 
                 // 下载完成后回到服务端主线程创建玩偶
                 server.execute(() -> {
+                    boolean delivered = false;
                     try {
                         if (!server.isRunning()) return;
                         if (player.hasDisconnected() || player.isRemoved()) return;
+                        if (!player.isAlive() || player.isSpectator()) return;
 
                         ItemStack doll = new ItemStack(ModItems.PLAYER_DOLL);
                         if (doll == null || doll.isEmpty()) return;
@@ -250,20 +272,15 @@ implements ModInitializer {
                         if (!player.getInventory().add(doll)) {
                             player.drop(doll, false);
                         }
+                        delivered = true;
                         player.displayClientMessage(Component.translatable("message.pathsrole.doll_craft.success", playerName), false);
-                        
-                        if (player.isAlive() && !player.hasDisconnected()) {
-                            for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
-                                ItemStack invStack = player.getInventory().getItem(i);
-                                if (invStack != null && !invStack.isEmpty()
-                                        && invStack.getItem() == ModItems.HUAHUA_DOLL_COUPON) {
-                                    invStack.shrink(1);
-                                    break;
-                                }
-                            }
-                        }
                     } catch (Exception e) {
                         LOGGER.error("Failed to craft doll for player {}", playerName, e);
+                    } finally {
+                        // 只扣了券却没有真正交货时退还，避免断线/异常吞掉玩家物品
+                        if (couponPaid && !delivered) {
+                            refundDollCoupon(player);
+                        }
                     }
                 });
             }, CRAFT_EXECUTOR);
@@ -344,6 +361,29 @@ implements ModInitializer {
     private static void cleanupCraftCooldowns() {
         long threshold = System.currentTimeMillis() - CRAFT_COOLDOWN_MS;
         craftCooldowns.values().removeIf(v -> v == null || v < threshold);
+    }
+
+    private static boolean hasItem(ServerPlayer player, net.minecraft.world.item.Item item) {
+        return findItem(player, item) != null;
+    }
+
+    private static ItemStack findItem(ServerPlayer player, net.minecraft.world.item.Item item) {
+        if (player == null || item == null) return null;
+        for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
+            ItemStack stack = player.getInventory().getItem(i);
+            if (stack != null && !stack.isEmpty() && stack.getItem() == item) {
+                return stack;
+            }
+        }
+        return null;
+    }
+
+    private static void refundDollCoupon(ServerPlayer player) {
+        if (player == null || player.hasDisconnected() || player.isRemoved()) return;
+        ItemStack coupon = new ItemStack(ModItems.HUAHUA_DOLL_COUPON);
+        if (!player.getInventory().add(coupon)) {
+            player.drop(coupon, false);
+        }
     }
 
     private static void registerSparkitemWarning() {

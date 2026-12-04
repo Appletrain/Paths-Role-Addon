@@ -1,5 +1,6 @@
 package org.agmas.pathsrole.network;
 
+import io.netty.handler.codec.DecoderException;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -21,12 +22,23 @@ public record CraftDollPayload(String playerName, float[] boneData,
         }
     }
 
+    private static final int MAX_FLOATS = 30;
+    private static final int MAX_NAME_LENGTH = 16;
+    private static final int MAX_ID_LENGTH = 256;
+
+    private static void writeBoundedUtf(RegistryFriendlyByteBuf buf, String value, int maxLength) {
+        if (value == null) {
+            buf.writeUtf("");
+            return;
+        }
+        buf.writeUtf(value.length() > maxLength ? value.substring(0, maxLength) : value);
+    }
+
     private static float[] readFloatArray(RegistryFriendlyByteBuf buf) {
         int len = buf.readVarInt();
-        if (len == 0) return new float[0];
-        if (len > 30) {
-            buf.skipBytes(len * 4);
-            return new float[0];
+        // 负数会直接触发 NegativeArraySizeException；超长会拖垮解码线程，一律按非法包处理。
+        if (len < 0 || len > MAX_FLOATS) {
+            throw new DecoderException("Invalid float array length: " + len);
         }
         float[] arr = new float[len];
         for (int i = 0; i < len; i++) arr[i] = buf.readFloat();
@@ -35,19 +47,19 @@ public record CraftDollPayload(String playerName, float[] boneData,
 
     public static final StreamCodec<RegistryFriendlyByteBuf, CraftDollPayload> CODEC = StreamCodec.of(
             (buf, packet) -> {
-                buf.writeUtf(packet.playerName);
+                writeBoundedUtf(buf, packet.playerName, MAX_NAME_LENGTH);
                 writeFloatArray(buf, packet.boneData);
-                buf.writeUtf(packet.hatItemId != null ? packet.hatItemId : "");
+                writeBoundedUtf(buf, packet.hatItemId, MAX_ID_LENGTH);
                 writeFloatArray(buf, packet.hatTransform);
-                buf.writeUtf(packet.handItemId != null ? packet.handItemId : "");
+                writeBoundedUtf(buf, packet.handItemId, MAX_ID_LENGTH);
                 writeFloatArray(buf, packet.handTransform);
             },
             (buf) -> {
-                String name = buf.readUtf();
+                String name = buf.readUtf(MAX_NAME_LENGTH);
                 float[] boneData = readFloatArray(buf);
-                String hatItemId = buf.readUtf();
+                String hatItemId = buf.readUtf(MAX_ID_LENGTH);
                 float[] hatTransform = readFloatArray(buf);
-                String handItemId = buf.readUtf();
+                String handItemId = buf.readUtf(MAX_ID_LENGTH);
                 float[] handTransform = readFloatArray(buf);
                 return new CraftDollPayload(name, boneData,
                         hatItemId.isEmpty() ? null : hatItemId,

@@ -129,6 +129,7 @@
   "item.pathsrole.player_doll.tooltip2": "可头戴，可放置",
   "block.pathsrole.player_doll": "玩家玩偶",
   "message.pathsrole.doll_craft.success": "§a成功制作了 %s 的玩偶！",
+  "message.pathsrole.doll_craft.no_coupon": "§c需要一张「花花的玩偶制作劵」才能制作玩偶。",
   "entity.pathsrole.thrown_flower_doll": "投掷的小花玩偶",
   "==================== 通用 ====================": "",
   "itemGroup.pathsrole.flower_role_items": "花角色物品",
