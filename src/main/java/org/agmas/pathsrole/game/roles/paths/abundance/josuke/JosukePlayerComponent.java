@@ -107,19 +107,18 @@ public class JosukePlayerComponent
         }
 
         boolean kiraNearby = false;
-        if (player.level() instanceof net.minecraft.client.multiplayer.ClientLevel clientLevel) {
-            double radiusSqr = 6.0D * 6.0D;
-            for (Player other : clientLevel.players()) {
-                if (other == player) {
-                    continue;
-                }
-                if (!other.isAlive()) {
-                    continue;
-                }
-                if (gameWorldComponent.isRole(other, ModRoles.KIRA) && other.distanceToSqr(player) <= radiusSqr) {
-                    kiraNearby = true;
-                    break;
-                }
+        // 用通用的 Level.players()，避免在双端共用的组件里引用 ClientLevel
+        double radiusSqr = 6.0D * 6.0D;
+        for (Player other : player.level().players()) {
+            if (other == player) {
+                continue;
+            }
+            if (!other.isAlive()) {
+                continue;
+            }
+            if (gameWorldComponent.isRole(other, ModRoles.KIRA) && other.distanceToSqr(player) <= radiusSqr) {
+                kiraNearby = true;
+                break;
             }
         }
 
