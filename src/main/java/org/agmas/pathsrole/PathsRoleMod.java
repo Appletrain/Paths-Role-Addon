@@ -25,7 +25,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.agmas.noellesroles.game.roles.innocence.fool.ShrineManager;
 import org.agmas.noellesroles.game.roles.innocence.fool.ShrineSequence;
 import org.agmas.pathsrole.command.ClearDonationBoxesCommand;
 import org.agmas.pathsrole.command.FlowerDollCommand;
@@ -286,7 +285,6 @@ implements ModInitializer {
                 });
             }, CRAFT_EXECUTOR);
         });
-        ServerTickEvents.START_SERVER_TICK.register(server -> ShrineSequence.tick());
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (server == null || !server.isRunning()) return;
             FlowerDollExplosionManager.tick(server);
@@ -328,7 +326,6 @@ implements ModInitializer {
         ShrineExportCommand.register();
         
         DonationBoxTickHandler.register();
-        ShrineManager.init();
         PeepingEyeEvents.init();
         ShrineSequence.registerEvents();
         excludeFromLoversModifier();

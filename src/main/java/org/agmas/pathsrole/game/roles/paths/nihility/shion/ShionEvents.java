@@ -271,13 +271,6 @@ public class ShionEvents {
                 return InteractionResult.FAIL;
             }
 
-            if (ShrineSequence.isShrineProtected(shion.getUUID())) {
-                shion.displayClientMessage(
-                        Component.translatable("message.pathsrole.shion.skill_blocked_shrine")
-                                .withStyle(ChatFormatting.RED),
-                        true);
-                return InteractionResult.FAIL;
-            }
 
             if (comp.isSitting()) {
                 if (comp.isBegPendingForTarget(target.getUUID())) {

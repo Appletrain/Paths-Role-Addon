@@ -378,10 +378,7 @@ public class ReimuEvents {
             SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(player.level());
             if (gameWorld != null && !gameWorld.isSkillAvailable)
                 return false;
-            if (ShrineSequence.isShrineProtected(player.getUUID())) {
-                player.displayClientMessage(Component.translatable("message.pathsrole.reimu.skill_blocked_shrine").withStyle(ChatFormatting.RED), true);
-                return false;
-            }
+
             Item patt0$temp = player.getMainHandItem().getItem();
             if (!(patt0$temp instanceof BlockItem) || (bi = (BlockItem)patt0$temp).getBlock() != ModBlocks.DONATION_BOX) {
                 player.displayClientMessage(Component.translatable("message.reimu.hold_donation_box").withStyle(ChatFormatting.RED), true);
@@ -425,10 +422,7 @@ public class ReimuEvents {
             SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(player.level());
             if (gameWorld != null && !gameWorld.isSkillAvailable)
                 return false;
-            if (ShrineSequence.isShrineProtected(player.getUUID())) {
-                player.displayClientMessage(Component.translatable("message.pathsrole.reimu.skill_blocked_shrine").withStyle(ChatFormatting.RED), true);
-                return false;
-            }
+
             if (gameWorld != null && gameWorld.getPsychosActive() > 0) {
                 player.displayClientMessage(Component.translatable("message.pathsrole.reimu.skill_blocked_psycho").withStyle(ChatFormatting.RED), true);
                 return false;
@@ -446,10 +440,7 @@ public class ReimuEvents {
             SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(player.level());
             if (gameWorld != null && !gameWorld.isSkillAvailable)
                 return false;
-            if (ShrineSequence.isShrineProtected(player.getUUID())) {
-                player.displayClientMessage(Component.translatable("message.pathsrole.reimu.skill_blocked_shrine").withStyle(ChatFormatting.RED), true);
-                return false;
-            }
+
             ReimuPlayerComponent comp = PathsroleComponents.getReimuComponent((Player)player);
             if (comp == null) {
                 return false;
