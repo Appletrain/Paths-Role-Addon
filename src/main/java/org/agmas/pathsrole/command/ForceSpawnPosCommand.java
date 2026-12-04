@@ -45,9 +45,14 @@ public class ForceSpawnPosCommand {
                 .then(LiteralArgumentBuilder.<CommandSourceStack>literal("clear").executes(context -> {
                     AreasWorldComponent areas = AreasWorldComponent.KEY.get(context.getSource().getLevel());
                     AreasWorldComponent.PosWithOrientation original = ForcedSpawnPosStorage.getOriginalSpawnPos();
-                    areas.setSpawnPos(original);
+                    // 没有保存过原值（或已经被 clear 过一次）时绝不能 setSpawnPos(null)：
+                    // 上游保存地图时会直接 getSpawnPos().pos.x()，会 NPE 整个存档流程。
+                    if (original != null) {
+                        areas.setSpawnPos(original);
+                        areas.sync();
+                    }
                     ForcedSpawnPosStorage.clear();
-                    context.getSource().sendSuccess(() -> Component.literal("commands.pathsrole.forceSpawnPos.cleared").withStyle(ChatFormatting.GREEN), true);
+                    context.getSource().sendSuccess(() -> Component.translatable("commands.pathsrole.forceSpawnPos.cleared").withStyle(ChatFormatting.GREEN), true);
                     return 1;
                 }))
                 .then(LiteralArgumentBuilder.<CommandSourceStack>literal("status").executes(context -> {

@@ -120,6 +120,11 @@ public class ShrineExportCommand {
             }
 
             String name = StringArgumentType.getString(context, "name");
+            // 文件名白名单：word() 允许 "." / ".." 与 Windows 保留名，会写出到导出目录之外
+            if (!name.matches("^[A-Za-z0-9_-]{1,64}$")) {
+                context.getSource().sendFailure(Component.literal("文件名只能由字母、数字、下划线、短横线组成（1~64 字）"));
+                return 0;
+            }
 
             int minX = Math.min(pos1.getX(), pos2.getX());
             int minY = Math.min(pos1.getY(), pos2.getY());
@@ -131,6 +136,13 @@ public class ShrineExportCommand {
             int sizeX = maxX - minX + 1;
             int sizeY = maxY - minY + 1;
             int sizeZ = maxZ - minZ + 1;
+
+            // 体积硬上限：这个命令是在服务端主线程里逐格扫区块的，不设上限能直接把服卡死
+            long volume = (long) sizeX * (long) sizeY * (long) sizeZ;
+            if (volume > 500_000L) {
+                context.getSource().sendFailure(Component.literal("选区过大（" + volume + " 格），上限 500000 格"));
+                return 0;
+            }
 
             List<Map<String, Object>> blocks = new ArrayList<>();
             int airCount = 0;
@@ -196,6 +208,17 @@ public class ShrineExportCommand {
             }
 
             File outFile = new File(exportDir, name + ".json");
+            try {
+                // 规范路径必须仍在导出目录内，防止路径穿越
+                String canonicalDir = exportDir.getCanonicalPath() + File.separator;
+                if (!outFile.getCanonicalPath().startsWith(canonicalDir)) {
+                    context.getSource().sendFailure(Component.literal("非法的导出路径"));
+                    return 0;
+                }
+            } catch (Exception e) {
+                context.getSource().sendFailure(Component.literal("无法解析导出路径"));
+                return 0;
+            }
             try (FileWriter writer = new FileWriter(outFile)) {
                 GSON.toJson(root, writer);
             }

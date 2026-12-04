@@ -66,12 +66,13 @@ public class ReimuPacketHandler {
             if (player == null || player.level().isClientSide()) {
                 return;
             }
-            MimiAccessManager.load();
+            // 先鉴权、再读盘：原来每个非 OP 玩家发一次包就会触发主线程同步读一次配置文件
             boolean isOp = player.hasPermissions(2);
             if (!isOp) {
-                ServerPlayNetworking.send(player, new MimiResponsePacket(false, MimiAccessManager.isLocked()));
+                ServerPlayNetworking.send(player, new MimiResponsePacket(false, false));
                 return;
             }
+            MimiAccessManager.load();
             boolean canOpen = MimiAccessManager.canPlayerOpen(player.getUUID());
             ServerPlayNetworking.send(player, new MimiResponsePacket(canOpen, MimiAccessManager.isLocked()));
         });
