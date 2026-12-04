@@ -215,6 +215,8 @@
   "message.pathsrole.bounty_hunter.cooldown": "On cooldown, %s seconds remaining",
   "message.pathsrole.bounty_hunter.target_dead": "Target is dead or offline",
   "message.pathsrole.bounty_hunter.hunt_started": "Hunt started! Target: %s",
+  "message.pathsrole.bounty_hunter.target_lost": "§cYour bounty target is gone (dead/disconnected). Hunt cleared.",
+  "message.pathsrole.bounty_hunter.temp_shield_already_active": "§cYour temporary shield is still up - cannot stack another!",
   "message.pathsrole.bounty_hunter.being_hunted": "You are being hunted by a bounty hunter!",
   "message.pathsrole.bounty_hunter.received_revolver": "You received a revolver! It can only be used against the bounty hunter.",
   "message.pathsrole.bounty_hunter.revolver_removed": "The bounty hunter has died. Your revolver has been removed.",

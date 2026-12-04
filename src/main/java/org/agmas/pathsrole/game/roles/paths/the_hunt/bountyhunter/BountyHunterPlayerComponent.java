@@ -30,6 +30,8 @@ ServerTickingComponent,
 ClientTickingComponent {
     public static final ComponentKey<BountyHunterPlayerComponent> KEY = PathsroleComponents.BOUNTY_HUNTER_PLAYER_KEY;
     public static final int COOLDOWN_TICKS = 1800;
+    /** 临时护盾在商店里的售价；回收时按这个数退款（原来硬编码 120，遇到折扣会套利） */
+    public static final int TEMP_SHIELD_PRICE = 120;
 
     private final Player player;
     private int cooldownTicks = 0;
@@ -194,10 +196,29 @@ ClientTickingComponent {
                 this.sync();
             }
         }
+        // 主目标也要巡检：原来只巡检 forcedTarget，主目标掉线后整局都接不了新通缉令
+        if (this.targetUUID != null) {
+            Player mainTarget = player.level().getPlayerByUUID(this.targetUUID);
+            if (mainTarget == null || !GameUtils.isPlayerAliveAndSurvivalIgnoreShitSplit(mainTarget)) {
+                this.clearTarget();
+                player.displayClientMessage(
+                        Component.translatable("message.pathsrole.bounty_hunter.target_lost")
+                                .withStyle(ChatFormatting.RED),
+                        true);
+            }
+        }
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
             ItemStack stack = player.getInventory().getItem(i);
             if (stack.is(ModItems.HUNT_TEMP_SHIELD)) {
                 if (this.isHunting()) {
+                    // 同一个临时护盾只能生效一次：原来每 tick 会把背包里所有盾都吃掉、叠 N 层甲
+                    if (this.hasTempShield) {
+                        player.displayClientMessage(
+                                Component.translatable("message.pathsrole.bounty_hunter.temp_shield_already_active")
+                                        .withStyle(ChatFormatting.RED),
+                                true);
+                        break;
+                    }
                     SREArmorPlayerComponent armor = SREArmorPlayerComponent.KEY.get(player);
                     if (armor != null) {
                         armor.addArmor();
@@ -212,7 +233,7 @@ ClientTickingComponent {
                     stack.shrink(1);
                     SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(player);
                     if (shop != null) {
-                        shop.addToBalance(120);
+                        shop.addToBalance(TEMP_SHIELD_PRICE);
                     }
                     player.displayClientMessage(
                         Component.translatable("message.pathsrole.bounty_hunter.shield_need_hunting").withStyle(ChatFormatting.RED),

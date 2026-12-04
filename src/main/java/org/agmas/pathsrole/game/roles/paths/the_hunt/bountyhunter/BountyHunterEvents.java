@@ -62,6 +62,11 @@ public class BountyHunterEvents {
             if (comp == null) {
                 return;
             }
+            // 临时护盾被敌人打碎了：标志必须立刻清掉，
+            // 否则追捕结束时 clearTarget() 会误扣玩家自己花钱买的普通盾
+            if (comp.hasTempShield()) {
+                comp.setTempShield(false);
+            }
             comp.setForcedTarget(killer.getUUID(), killer.getGameProfile().getName());
             victim.displayClientMessage(
                 Component.translatable("message.pathsrole.bounty_hunter.shield_broken_forced_target", killer.getGameProfile().getName()).withStyle(ChatFormatting.RED),
@@ -80,6 +85,11 @@ public class BountyHunterEvents {
             if (killer == null) {
                 return true;
             }
+            // 只有「枪击」这种死因才由靶向左轮的规则接管。
+            // 原来不查死因：目标拿着靶向左轮时，他先前下的毒、炸弹、陷阱的延迟击杀全被误挡。
+            if (deathReason == null || !deathReason.equals(io.wifi.starrailexpress.game.GameConstants.DeathReasons.REVOLVER)) {
+                return true;
+            }
             if (!killer.getMainHandItem().is(ModItems.TARGET_REVOLVER)) {
                 return true;
             }
@@ -91,23 +101,6 @@ public class BountyHunterEvents {
                 return false;
             }
             return true;
-        });
-
-        ArmorRules.canStickArmor.add((deathInfo) -> {
-            try {
-                if (deathInfo == null || deathInfo.killer() == null) {
-                    return false;
-                }
-                if (ModRoles.BOUNTY_HUNTER == null) {
-                    return false;
-                }
-                SREGameWorldComponent game = SREGameWorldComponent.KEY.get(deathInfo.killer().level());
-                if (game != null && game.isRunning() && game.isRole(deathInfo.killer(), ModRoles.BOUNTY_HUNTER)) {
-                    return false;
-                }
-            } catch (Exception ignored) {
-            }
-            return false;
         });
     }
 

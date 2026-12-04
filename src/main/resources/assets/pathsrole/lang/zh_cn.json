@@ -100,6 +100,8 @@
   "message.pathsrole.bounty_hunter.cooldown": "冷却中，还需等待 %s 秒",
   "message.pathsrole.bounty_hunter.target_dead": "目标已死亡或离线",
   "message.pathsrole.bounty_hunter.hunt_started": "通缉令生效！目标：%s",
+  "message.pathsrole.bounty_hunter.target_lost": "§c你的通缉目标已经失联（死亡/掉线），通缉自动解除。",
+  "message.pathsrole.bounty_hunter.temp_shield_already_active": "§c你身上的临时护盾还没碎，不能重复使用！",
   "message.pathsrole.bounty_hunter.being_hunted": "你已被赏金猎人通缉！",
   "message.pathsrole.bounty_hunter.received_revolver": "你获得了一把左轮手枪！只能对赏金猎人使用。",
   "message.pathsrole.bounty_hunter.temp_shield_applied": "已购买临时护盾！悬赏结束时护盾将消失",
