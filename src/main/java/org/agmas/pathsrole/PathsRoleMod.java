@@ -25,7 +25,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
-import org.agmas.noellesroles.game.roles.innocence.fool.ShrineSequence;
+import org.agmas.pathsrole.cca.PathsroleComponents;
+import org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.ShrineSequence;
 import org.agmas.pathsrole.command.ClearDonationBoxesCommand;
 import org.agmas.pathsrole.command.FlowerDollCommand;
 import org.agmas.pathsrole.command.ForceReadyAreaCommand;
@@ -69,12 +70,11 @@ import org.agmas.pathsrole.network.WantedPosterSignC2SPacket;
 import org.agmas.pathsrole.network.BeggingRequestPayload;
 import org.agmas.pathsrole.network.BeggingResponsePayload;
 import org.agmas.pathsrole.network.CraftDollPayload;
-import org.agmas.pathsrole.util.PlayerSkinUtil;
+import org.agmas.pathsrole.util.SkinUrlValidator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import pro.fazeclan.river.stupid_express.constants.SEModifiers;
 
-import java.util.Base64;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -105,6 +105,8 @@ implements ModInitializer {
             LOGGER.warn("===========================================");
         }
         ModModifiers.init();
+        PathsroleComponents.init();
+        org.agmas.pathsrole.compat.HabiCoreTargetGuardCompat.registerServerGuards();
         org.agmas.pathsrole.content.entity.FlowerDollConfig.load();
         ModBlocks.init();
         ModBlockEntities.init();
@@ -134,42 +136,11 @@ implements ModInitializer {
         ServerPlayNetworking.registerGlobalReceiver(ShrineFactionSelectPayload.ID, ShrineFactionSelectPayload::handle);
         PayloadTypeRegistry.playC2S().register(CraftDollPayload.TYPE, CraftDollPayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(CraftDollPayload.TYPE, (payload, context) -> {
-            var player = context.player();
-            if (player == null) return;
-
             var server = context.server();
             if (server == null || !server.isRunning()) return;
-            if (player.isRemoved() || player.hasDisconnected()
-                    || !player.isAlive() || player.isSpectator()) {
-                return;
-            }
 
             String playerName = payload.playerName();
-            if (playerName == null || !playerName.matches("[A-Za-z0-9_]{1,16}")) return;
-
-            long now = System.currentTimeMillis();
-            Long last = craftCooldowns.get(player.getUUID());
-            if (last != null && now - last < CRAFT_COOLDOWN_MS) {
-                return;
-            }
-
-            // 平板是给管理员做装饰用的，按设计要求不受玩偶券限制。
-            // 其他玩家必须持券，并且在主线程当场扣除，避免「先发货、后扣券」的复制窗口。
-            boolean freeCraft = hasItem(player, ModItems.DOLL_CRAFT_TABLET);
-            if (!freeCraft) {
-                ItemStack coupon = findItem(player, ModItems.HUAHUA_DOLL_COUPON);
-                if (coupon == null) {
-                    player.displayClientMessage(
-                            Component.translatable("message.pathsrole.doll_craft.no_coupon"), true);
-                    return;
-                }
-                coupon.shrink(1);
-            }
-            craftCooldowns.put(player.getUUID(), now);
-            final boolean couponPaid = !freeCraft;
-
-            ServerPlayer targetPlayer = server.getPlayerList().getPlayerByName(playerName);
-            var onlineProfile = targetPlayer != null ? targetPlayer.getGameProfile() : null;
+            if (!SkinUrlValidator.isValidPlayerName(playerName)) return;
 
             float[] boneData = payload.boneData();
             String hatItemId = payload.hatItemId();
@@ -177,112 +148,124 @@ implements ModInitializer {
             String handItemId = payload.handItemId();
             float[] handTransform = payload.handTransform();
 
-            // 后台线程下载皮肤，不阻塞主线程；用固定线程池避免占满公共 ForkJoinPool
-            java.util.concurrent.CompletableFuture.runAsync(() -> {
-                var resolvedProfile = onlineProfile;
-                if (resolvedProfile == null) {
-                    // The blocking Mojang lookup must stay on this worker thread, never on the server thread.
-                    resolvedProfile = PlayerProfileFetcher.fetchGameProfile(playerName);
-                }
-                final var finalProfile = resolvedProfile;
-
-                String skinUrl = null;
-                String skinData = null;
-                try {
-                    String url = PlayerSkinUtil.getSkinUrlForName(playerName).get(5, java.util.concurrent.TimeUnit.SECONDS);
-                    if (url != null && !url.isEmpty()) {
-                        byte[] bytes = PlayerSkinUtil.downloadSkinBytes(url).get(10, java.util.concurrent.TimeUnit.SECONDS);
-                        if (bytes != null && bytes.length > 0) {
-                            skinUrl = url;
-                            skinData = Base64.getEncoder().encodeToString(bytes);
-                        }
-                    }
-                } catch (Exception e) {
-                    LOGGER.warn("Failed to download skin for doll '{}': {}", playerName, e.getMessage());
-                }
-
-                final String finalSkinUrl = skinUrl;
-                final String finalSkinData = skinData;
-
-                // 服务器已停止则不排队任务，防止死锁
-                if (!server.isRunning()) {
-                    if (couponPaid) refundDollCoupon(player);
+            server.execute(() -> {
+                var player = context.player();
+                if (player == null || !server.isRunning()) return;
+                if (player.isRemoved() || player.hasDisconnected()
+                        || !player.isAlive() || player.isSpectator()) {
                     return;
                 }
 
-                // 下载完成后回到服务端主线程创建玩偶
-                server.execute(() -> {
-                    boolean delivered = false;
-                    try {
-                        if (!server.isRunning()) return;
-                        if (player.hasDisconnected() || player.isRemoved()) return;
-                        if (!player.isAlive() || player.isSpectator()) return;
+                long now = System.currentTimeMillis();
+                Long last = craftCooldowns.get(player.getUUID());
+                if (last != null && now - last < CRAFT_COOLDOWN_MS) {
+                    return;
+                }
 
-                        ItemStack doll = new ItemStack(ModItems.PLAYER_DOLL);
-                        if (doll == null || doll.isEmpty()) return;
+                // 在服务端主线程上安全检查并当场扣除玩偶券，杜绝跨线程读写背包
+                boolean freeCraft = hasItem(player, ModItems.DOLL_CRAFT_TABLET);
+                if (!freeCraft) {
+                    ItemStack coupon = findItem(player, ModItems.HUAHUA_DOLL_COUPON);
+                    if (coupon == null) {
+                        player.displayClientMessage(
+                                Component.translatable("message.pathsrole.doll_craft.no_coupon"), true);
+                        return;
+                    }
+                    coupon.shrink(1);
+                }
+                craftCooldowns.put(player.getUUID(), now);
+                final boolean couponPaid = !freeCraft;
 
-                        GameProfileHelper.savePlayerInfoToStack(doll, playerName, finalProfile);
+                ServerPlayer targetPlayer = server.getPlayerList().getPlayerByName(playerName);
+                var onlineProfile = targetPlayer != null ? targetPlayer.getGameProfile() : null;
+                String existingOnlineSkinUrl = onlineProfile != null
+                        ? GameProfileHelper.extractSkinUrl(onlineProfile)
+                        : null;
 
-                        if (finalSkinData != null) {
+                java.util.concurrent.CompletableFuture.runAsync(() -> {
+                    var resolvedProfile = onlineProfile;
+                    if (resolvedProfile == null) {
+                        resolvedProfile = PlayerProfileFetcher.fetchGameProfile(playerName);
+                    }
+                    final var finalProfile = resolvedProfile;
+
+                    String skinUrl = existingOnlineSkinUrl;
+                    if (skinUrl == null && finalProfile != null) {
+                        skinUrl = GameProfileHelper.extractSkinUrl(finalProfile);
+                    }
+                    final String finalSkinUrl = SkinUrlValidator.isValidMojangTextureUrl(skinUrl) ? skinUrl : null;
+
+                    if (!server.isRunning()) {
+                        return;
+                    }
+
+                    server.execute(() -> {
+                        boolean delivered = false;
+                        try {
+                            if (!server.isRunning()) return;
+                            if (player.hasDisconnected() || player.isRemoved()) return;
+                            if (!player.isAlive() || player.isSpectator()) return;
+
+                            ItemStack doll = new ItemStack(ModItems.PLAYER_DOLL);
+                            if (doll.isEmpty()) return;
+
+                            GameProfileHelper.savePlayerInfoToStack(doll, playerName, finalProfile);
+
                             CustomData existingCustomData = doll.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
-                            if (existingCustomData != null) {
-                                CompoundTag dollTag = existingCustomData.copyTag();
-                                if (dollTag != null) {
-                                    dollTag.putString("SkinData", finalSkinData);
-                                    dollTag.putString("SkinUrl", finalSkinUrl);
-                                    doll.set(DataComponents.CUSTOM_DATA, CustomData.of(dollTag));
+                            CompoundTag tag = existingCustomData != null ? existingCustomData.copyTag() : new CompoundTag();
+                            if (tag == null) {
+                                tag = new CompoundTag();
+                            }
+
+                            if (finalSkinUrl != null) {
+                                tag.putString("SkinUrl", finalSkinUrl);
+                            }
+
+                            if (boneData != null && boneData.length > 0 && boneData.length <= 30) {
+                                CompoundTag poses = new CompoundTag();
+                                for (int i = 0; i < boneData.length; i++) {
+                                    float v = boneData[i];
+                                    if (Float.isNaN(v) || Float.isInfinite(v)) v = 0f;
+                                    v = net.minecraft.util.Mth.clamp(v, -1000f, 1000f);
+                                    poses.putFloat("b" + i, v);
                                 }
+                                tag.put("Poses", poses);
                             }
-                        }
 
-                        if (boneData != null && boneData.length > 0 && boneData.length <= 30) {
-                            CustomData customData = doll.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY);
-                            if (customData == null) return;
-                            CompoundTag tag = customData.copyTag();
-                            if (tag == null) return;
-                            CompoundTag poses = new CompoundTag();
-                            for (int i = 0; i < boneData.length; i++) {
-                                float v = boneData[i];
-                                if (Float.isNaN(v) || Float.isInfinite(v)) v = 0f;
-                                v = net.minecraft.util.Mth.clamp(v, -1000f, 1000f);
-                                poses.putFloat("b" + i, v);
-                            }
-                            tag.put("Poses", poses);
-
-                            if (hatItemId != null && !hatItemId.isEmpty()
-                                    && hatItemId.length() <= 256) {
+                            if (hatItemId != null && !hatItemId.isEmpty() && hatItemId.length() <= 256
+                                    && ResourceLocation.tryParse(hatItemId) != null) {
                                 tag.putString("HatItem", hatItemId);
                                 if (hatTransform != null && hatTransform.length >= 6) {
                                     CompoundTag ht = writeTransformTag(hatTransform);
                                     if (ht != null) tag.put("HatTransform", ht);
                                 }
                             }
-                            if (handItemId != null && !handItemId.isEmpty()
-                                    && handItemId.length() <= 256) {
+                            if (handItemId != null && !handItemId.isEmpty() && handItemId.length() <= 256
+                                    && ResourceLocation.tryParse(handItemId) != null) {
                                 tag.putString("HandItem", handItemId);
                                 if (handTransform != null && handTransform.length >= 6) {
                                     CompoundTag ht = writeTransformTag(handTransform);
                                     if (ht != null) tag.put("HandTransform", ht);
                                 }
                             }
-                            doll.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
-                        }
 
-                        if (!player.getInventory().add(doll)) {
-                            player.drop(doll, false);
+                            doll.set(DataComponents.CUSTOM_DATA, CustomData.of(tag));
+
+                            if (!player.getInventory().add(doll)) {
+                                player.drop(doll, false);
+                            }
+                            delivered = true;
+                            player.displayClientMessage(Component.translatable("message.pathsrole.doll_craft.success", playerName), false);
+                        } catch (Exception e) {
+                            LOGGER.error("Failed to craft doll for player {}", playerName, e);
+                        } finally {
+                            if (couponPaid && !delivered) {
+                                refundDollCoupon(player);
+                            }
                         }
-                        delivered = true;
-                        player.displayClientMessage(Component.translatable("message.pathsrole.doll_craft.success", playerName), false);
-                    } catch (Exception e) {
-                        LOGGER.error("Failed to craft doll for player {}", playerName, e);
-                    } finally {
-                        // 只扣了券却没有真正交货时退还，避免断线/异常吞掉玩家物品
-                        if (couponPaid && !delivered) {
-                            refundDollCoupon(player);
-                        }
-                    }
-                });
-            }, CRAFT_EXECUTOR);
+                    });
+                }, CRAFT_EXECUTOR);
+            });
         });
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (server == null || !server.isRunning()) return;
@@ -295,6 +278,11 @@ implements ModInitializer {
         OnGameEnd.EVENT.register((serverLevel, gameWorldComponent) -> {
             if (serverLevel == null || gameWorldComponent == null) return;
             FlowerDollExplosionManager.onGameEnd(serverLevel);
+            org.agmas.pathsrole.api.PlayerVisibilityAPI.clearAllAndSync(serverLevel.getServer());
+        });
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
+            org.agmas.pathsrole.api.PlayerVisibilityAPI.clearAll();
+            craftCooldowns.clear();
         });
         FlowerDollExplosionManager.registerEvents();
         org.agmas.pathsrole.content.item.TargetRevolverItem.registerEvents();

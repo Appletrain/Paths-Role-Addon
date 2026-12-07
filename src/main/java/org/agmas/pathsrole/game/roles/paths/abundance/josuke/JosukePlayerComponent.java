@@ -1,6 +1,7 @@
 package org.agmas.pathsrole.game.roles.paths.abundance.josuke;
 
 import io.wifi.starrailexpress.api.RoleComponent;
+import io.wifi.starrailexpress.api.SparseRoleSlotKey;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import net.minecraft.ChatFormatting;
@@ -20,6 +21,8 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
 public class JosukePlayerComponent
         implements RoleComponent, ServerTickingComponent, ClientTickingComponent {
+
+    public static final SparseRoleSlotKey<JosukePlayerComponent> KEY = PathsroleComponents.JOSUKE_PLAYER_KEY;
 
     @Override
     public Player getPlayer() {
@@ -85,7 +88,9 @@ public class JosukePlayerComponent
         
         if (reviveCooldown > 0) {
             reviveCooldown--;
-            sync();
+            if (reviveCooldown == 0 || reviveCooldown % 20 == 0) {
+                sync();
+            }
         }
 
         if (!player.hasEffect(MobEffects.DIG_SPEED)) {
@@ -107,6 +112,10 @@ public class JosukePlayerComponent
         }
         if (!gameWorldComponent.isRole(player, ModRoles.JOSUKE)) {
             return;
+        }
+
+        if (reviveCooldown > 0) {
+            reviveCooldown--;
         }
 
         if (player.hasEffect(ModEffects.SAFE_TIME)) {
@@ -154,5 +163,6 @@ public class JosukePlayerComponent
 
     @Override
     public void readFromNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
+        reviveCooldown = tag.getInt("ReviveCooldown");
     }
 }

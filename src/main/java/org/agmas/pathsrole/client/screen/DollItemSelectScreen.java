@@ -577,7 +577,8 @@ public class DollItemSelectScreen extends Screen {
     }
 
     private double extraScale() {
-        return 4.0 / Minecraft.getInstance().getWindow().getGuiScale();
+        double guiScale = Minecraft.getInstance().getWindow().getGuiScale();
+        return 4.0 / Math.max(1.0, guiScale);
     }
 
     public record ItemSelectionResult(ResourceLocation itemId,

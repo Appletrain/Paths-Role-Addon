@@ -6,23 +6,26 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
 
-import java.awt.*;
 import java.util.List;
-import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
 public class RoleScreenHelper<T> {
+    @FunctionalInterface
+    public interface ExtraDrawer {
+        void draw(GuiGraphics context, int x, int y);
+    }
+
     private final LocalPlayer player;
     private final PlayerPaginationHelper<T> paginationHelper;
     private final SRERole role;
-    private final BiConsumer<GuiGraphics, Point> extraDrawer;
+    private final ExtraDrawer extraDrawer;
     private final Supplier<List<T>> entriesSupplier;
 
     public RoleScreenHelper(LocalPlayer player,
                             SRERole role,
                             PlayerPaginationHelper.PlayerWidgetCreator<T> widgetCreator,
                             PlayerPaginationHelper.PaginationTextProvider textProvider,
-                            BiConsumer<GuiGraphics, Point> extraDrawer,
+                            ExtraDrawer extraDrawer,
                             Supplier<List<T>> entriesSupplier) {
         this.player = player;
         this.role = role;
@@ -44,7 +47,7 @@ public class RoleScreenHelper<T> {
         int y = (screenAsScreen.height - 32) / 2;
         int x = screenAsScreen.width / 2;
         if (extraDrawer != null) {
-            extraDrawer.accept(context, new Point(x, y));
+            extraDrawer.draw(context, x, y);
         }
         paginationHelper.drawPagination(context, screenAsScreen, y);
     }

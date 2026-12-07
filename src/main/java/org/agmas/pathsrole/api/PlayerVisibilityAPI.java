@@ -108,9 +108,26 @@ public final class PlayerVisibilityAPI {
     /**
      * 检查 observer 是否看不到 target。
      */
-    /** 断线/换服时清空所有隐藏名单 */
+    /** 断线/换服/停服时清空所有隐藏名单 */
     public static void clearAll() {
         hiddenTargets.clear();
+    }
+
+    /** 对局结束时清空所有隐藏名单并向在线观察者同步恢复 */
+    public static void clearAllAndSync(net.minecraft.server.MinecraftServer server) {
+        if (hiddenTargets.isEmpty()) {
+            return;
+        }
+        Set<UUID> observers = new HashSet<>(hiddenTargets.keySet());
+        hiddenTargets.clear();
+        if (server != null) {
+            for (UUID observerId : observers) {
+                ServerPlayer sp = server.getPlayerList().getPlayer(observerId);
+                if (sp != null) {
+                    ServerPlayNetworking.send(sp, new PlayerVisibilityStatePayload(Collections.emptySet()));
+                }
+            }
+        }
     }
 
     public static boolean isHiddenFrom(Player target, Player observer) {

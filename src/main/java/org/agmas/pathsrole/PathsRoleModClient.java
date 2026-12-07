@@ -6,7 +6,6 @@ import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.event.AllowItemShowInHand;
 import io.wifi.starrailexpress.event.client.CommonInstinctEvents;
 import io.wifi.starrailexpress.util.TrueFalseAndCustomResult;
-import java.awt.Color;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
@@ -74,8 +73,13 @@ import org.agmas.pathsrole.client.screen.ShrineShopScreen;
 import org.agmas.pathsrole.client.screen.BeggingScreen;
 import org.agmas.pathsrole.ShrineShopType;
 import org.agmas.pathsrole.content.item.ShrineDonationBoxItem;
+import org.agmas.pathsrole.content.item.BanListItem;
+import org.agmas.pathsrole.content.item.DollCraftTabletItem;
+import org.agmas.pathsrole.content.item.HuahuaDollCouponItem;
+import org.agmas.pathsrole.content.item.ShrineItem;
 import org.agmas.pathsrole.content.item.DetonateButtonItem;
 import org.agmas.pathsrole.content.item.TargetRevolverItem;
+import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.client.KiraClientActions;
 import org.agmas.pathsrole.client.TargetRevolverClient;
 
@@ -106,24 +110,34 @@ implements ClientModInitializer {
     }
 
     public void onInitializeClient() {
+        PathsroleComponents.init();
+        org.agmas.pathsrole.client.HabiCoreClientGuardCompat.registerClientGuards();
         PigFormOffsets.loadFromJson();
 
         // 断线/换服时必须清空所有会话态：隐藏名单、皮肤缓存、黑名单缓存、HUD 平滑值、人偶表单…
         // 原来一个 DISCONNECT 监听都没有，换服后会把上一个服务器/上一局的状态带过去。
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             try {
+                hiddenPlayerUuids.clear();
                 org.agmas.pathsrole.client.renderer.SkinCache.invalidate();
                 org.agmas.pathsrole.network.BanListResponsePayload.clearCache();
                 org.agmas.pathsrole.client.screen.DollCraftScreen.clearPersistedData();
                 org.agmas.pathsrole.client.ReimuStabilizationHud.resetClientCaches();
                 org.agmas.pathsrole.client.ReimuShieldBreakNotifier.reset();
-                org.agmas.pathsrole.api.PlayerVisibilityAPI.clearAll();
             } catch (Throwable ignored) {
             }
         });
 
         DetonateButtonItem.setClientDetonate(KiraClientActions::requestDetonateAll);
         TargetRevolverItem.setClientUseHandler(TargetRevolverClient::use);
+        BanListItem.setScreenOpener(() -> Minecraft.getInstance().setScreen(
+                new org.agmas.pathsrole.client.screen.BanListScreen()));
+        DollCraftTabletItem.setScreenOpener(() -> Minecraft.getInstance().setScreen(
+                new org.agmas.pathsrole.client.screen.DollCraftScreen()));
+        HuahuaDollCouponItem.setScreenOpener(() -> Minecraft.getInstance().setScreen(
+                new org.agmas.pathsrole.client.screen.QuickDollScreen()));
+        ShrineItem.setScreenOpener(() -> Minecraft.getInstance().setScreen(
+                new org.agmas.pathsrole.client.screen.ShrineFactionSelectScreen()));
 
         ShrineDonationBoxItem.setScreenOpener(level -> {
             Minecraft.getInstance().execute(() -> {
@@ -297,7 +311,7 @@ implements ClientModInitializer {
             if (!hasInstinct) {
                 return TrueFalseAndCustomResult.pass();
             }
-            BountyHunterPlayerComponent bhComp = BountyHunterPlayerComponent.KEY.get(self);
+            BountyHunterPlayerComponent bhComp = BountyHunterPlayerComponent.KEY.getNullable(self);
             if (bhComp != null && bhComp.isHunting() && bhComp.getTargetUUID() != null
                     && bhComp.getTargetUUID().equals(targetPlayer.getUUID())) {
                 return TrueFalseAndCustomResult.custom(BOUNTY_HUNTER_COLOR);

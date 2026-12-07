@@ -1,7 +1,7 @@
-package org.agmas.pathsrole.mixin;
+package org.agmas.pathsrole.mixin.client;
 
-import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import org.agmas.pathsrole.client.render.ShionButterflyHatLayer;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;

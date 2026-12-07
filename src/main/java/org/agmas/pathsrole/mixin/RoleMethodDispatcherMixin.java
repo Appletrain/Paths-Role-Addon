@@ -1,12 +1,14 @@
 package org.agmas.pathsrole.mixin;
 
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import io.wifi.starrailexpress.api.RoleMethodDispatcher;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import net.minecraft.world.entity.player.Player;
 import org.agmas.pathsrole.init.ModRoles;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.ModifyArg;
 
 /**
  * 灵梦完成任务时，把「平民/中立任务奖励」换成固定 60 金币。
@@ -18,32 +20,31 @@ import org.spongepowered.asm.mixin.injection.ModifyArg;
  *   <li>实装模组 {@code habitrain_core} / {@code habitrain_lottery} / {@code fengliang} /
  *       {@code xiaoyu} 挂在这个方法上的任务回调</li>
  * </ul>
- * 现在只改写 civilian 分支那一次 {@code addToBalance(int)} 的实参，其余逻辑全部保留。
+ * 现在使用 {@code @WrapOperation}（{@code priority = 1500}，兼容 {@code xiaoyu} 的 {@code @Redirect}）
+ * 只改写 civilian/neutral 分支那一次 {@code addToBalance(int)} 的实参，其余逻辑全部保留。
  */
-@Mixin(RoleMethodDispatcher.class)
+@Mixin(value = RoleMethodDispatcher.class, priority = 1500)
 public class RoleMethodDispatcherMixin {
 
     private static final int REIMU_TASK_REWARD = 60;
 
-    @ModifyArg(
+    @WrapOperation(
             method = "callOnFinishQuest(Lnet/minecraft/world/entity/player/Player;Ljava/lang/String;IZ)V",
             at = @At(value = "INVOKE",
                     target = "Lio/wifi/starrailexpress/cca/SREPlayerShopComponent;addToBalance(I)V",
                     ordinal = 0),
-            index = 0,
             require = 1)
-    private static int pathsrole$reimuTaskReward(int amount, Player player, String quest,
-                                                 int taskStreak, boolean isParallelTask) {
-        if (player == null || player.level() == null) {
-            return amount;
+    private static void pathsrole$reimuTaskReward(
+            SREPlayerShopComponent shop, int amount, Operation<Void> original) {
+        if (shop != null && ModRoles.REIMU != null) {
+            Player player = shop.getPlayer();
+            if (player != null && player.level() != null) {
+                SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());
+                if (gameWorld != null && gameWorld.isRunning() && gameWorld.isRole(player, ModRoles.REIMU)) {
+                    amount = REIMU_TASK_REWARD;
+                }
+            }
         }
-        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());
-        if (gameWorld == null || !gameWorld.isRunning()) {
-            return amount;
-        }
-        if (ModRoles.REIMU == null || !gameWorld.isRole(player, ModRoles.REIMU)) {
-            return amount;
-        }
-        return REIMU_TASK_REWARD;
+        original.call(shop, amount);
     }
 }

@@ -146,7 +146,8 @@ public class GameProfileHelper {
             if (json.has("textures") && json.get("textures").isJsonObject()) {
                 JsonObject textures = json.getAsJsonObject("textures");
                 if (textures.has("SKIN") && textures.get("SKIN").isJsonObject()) {
-                    return textures.getAsJsonObject("SKIN").get("url").getAsString();
+                    String url = textures.getAsJsonObject("SKIN").get("url").getAsString();
+                    return SkinUrlValidator.isValidMojangTextureUrl(url) ? url : null;
                 }
             }
         } catch (Exception ignored) {

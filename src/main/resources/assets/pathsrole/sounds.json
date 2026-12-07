@@ -12,8 +12,8 @@
     "category": "player",
     "sounds": [
       {
-        "name": "pathsrole:sheer_heart_step",
-        "stream": false
+        "type": "event",
+        "name": "minecraft:entity.iron_golem.step"
       }
     ]
   },
@@ -21,8 +21,8 @@
     "category": "player",
     "sounds": [
       {
-        "name": "pathsrole:sheer_heart_bomb",
-        "stream": false
+        "type": "event",
+        "name": "minecraft:entity.generic.explode"
       }
     ]
   },

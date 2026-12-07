@@ -34,14 +34,16 @@ import net.minecraft.world.level.block.RenderShape;
 public class FlowerDollBlock extends Block implements EntityBlock {
     public static final DirectionProperty FACING = BlockStateProperties.HORIZONTAL_FACING;
     private static final VoxelShape SHAPE = Shapes.box(0.2, 0.0, 0.2, 0.8, 0.85, 0.8);
+    private static final SoundEvent PLUSH_BAKA_SOUND = SoundEvent.createVariableRangeEvent(
+            ResourceLocation.fromNamespaceAndPath("noellesroles", "plush.baka"));
 
     public FlowerDollBlock(Properties properties) {
         super(properties);
         this.registerDefaultState(this.stateDefinition.any().setValue(FACING, Direction.NORTH));
     }
 
-    /** 爆炸关闭时，第 42 次点击触发彩蛋：响一声、出提示词、把点击者击退约两格 */
-    private static final int EASTER_CLICK_COUNT = 42;
+    /** 爆炸关闭时，第 42 次点击触发彩蛋：响一声、出提示词、把点击者击退约两格，随后回归原样可重新触发 */
+    private static final int EASTER_CLICK_COUNT = FlowerDollBlockEntity.EASTER_CLICK_COUNT;
 
     @Override
     protected void createBlockStateDefinition(StateDefinition.Builder<Block, BlockState> builder) {
@@ -64,6 +66,16 @@ public class FlowerDollBlock extends Block implements EntityBlock {
     }
 
     @Override
+    public void attack(BlockState state, Level level, BlockPos pos, Player player) {
+        if (!level.isClientSide) {
+            BlockEntity be = level.getBlockEntity(pos);
+            if (be instanceof FlowerDollBlockEntity dollBe && !dollBe.isCountingDown()) {
+                dollBe.squish(24);
+            }
+        }
+    }
+
+    @Override
     protected InteractionResult useWithoutItem(BlockState state, Level level, BlockPos pos,
                                                 Player player, BlockHitResult hitResult) {
         if (level.isClientSide) {
@@ -82,16 +94,14 @@ public class FlowerDollBlock extends Block implements EntityBlock {
 
         sendDollMessage(player, clicks);
 
-        SoundEvent plushSound = SoundEvent.createVariableRangeEvent(
-                ResourceLocation.fromNamespaceAndPath("noellesroles", "plush.baka"));
         float pitch = 0.8F + level.random.nextFloat() * 0.4F;
-        level.playSound(null, pos, plushSound, SoundSource.BLOCKS, 1.0F, pitch);
+        level.playSound(null, pos, PLUSH_BAKA_SOUND, SoundSource.BLOCKS, 1.0F, pitch);
 
-        // 爆炸关闭时的彩蛋：第 42 次响一声、出彩蛋提示、把点击者击退约两格，
+        // 爆炸关闭时的彩蛋：第 42 次响一声、出彩蛋提示、把点击者击退约两格并回归原样，
         // 不破坏方块、不传送、不炸人；并且只有主动触发者本人能看到提示、听到彩蛋音，
         // 其他玩家既收不到消息也听不到这一声（普通点击的吱吱叫仍是世界音效）。
         if (!org.agmas.pathsrole.content.entity.FlowerDollConfig.isExplosionsEnabled()
-                && clicks == EASTER_CLICK_COUNT
+                && clicks >= EASTER_CLICK_COUNT
                 && player instanceof ServerPlayer sp) {
             sp.playNotifySound(net.minecraft.sounds.SoundEvents.NOTE_BLOCK_BELL.value(),
                     SoundSource.PLAYERS, 1.0F, 1.0F);

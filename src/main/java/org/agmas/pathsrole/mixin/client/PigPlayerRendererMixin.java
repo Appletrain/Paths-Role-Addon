@@ -18,7 +18,6 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import com.mojang.math.Axis;
-import org.agmas.pathsrole.mixin.LivingEntityRendererAccessor;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.game.roles.paths.abundance.pig.PigFormOffsets;
 import org.agmas.pathsrole.game.roles.paths.abundance.pig.PigPlayerComponent;
@@ -54,7 +53,7 @@ public abstract class PigPlayerRendererMixin {
     private void renderPigForm(AbstractClientPlayer player, float f, float g,
                                PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, CallbackInfo ci) {
         PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.getNullable(player);
-        if (comp == null || !comp.isInPigForm())
+        if (comp == null || !comp.isInPigForm() || player.isSpectator())
             return;
 
         if (player == Minecraft.getInstance().player && Minecraft.getInstance().options.getCameraType().isFirstPerson()) {

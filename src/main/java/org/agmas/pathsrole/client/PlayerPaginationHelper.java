@@ -6,7 +6,6 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
-import java.awt.*;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -51,7 +50,7 @@ public class PlayerPaginationHelper<T> {
             int pageTextWidth = font.width(pageText);
             context.drawString(font, pageText,
                     screen.width / 2 - pageTextWidth / 2,
-                    centerY + 120, Color.WHITE.getRGB());
+                    centerY + 120, 0xFFFFFFFF);
         }
     }
     

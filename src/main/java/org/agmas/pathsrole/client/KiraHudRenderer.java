@@ -89,14 +89,11 @@ public class KiraHudRenderer {
             context.fill(markX - 1, markY, markX + 1, markY + 4, 0xFFFFFFFF);
         }
 
-        String bitesDisplay = String.format("败者食尘（剩余 %d 次）", Math.max(0, remaining));
-        String usageText = String.format("已使用次数：%d", used);
-        
-        Component bitesText = Component.literal(bitesDisplay)
+        Component bitesText = Component.translatable("hud.pathsrole.kira.bites_remaining", Math.max(0, remaining))
                 .withStyle(charges > 0 ? ChatFormatting.DARK_RED : ChatFormatting.GRAY);
         context.drawString(client.font, bitesText, baseX, baseY + 28, 0xFFFFFF);
         
-        Component usageComponent = Component.literal(usageText)
+        Component usageComponent = Component.translatable("hud.pathsrole.kira.bites_used", used)
                 .withStyle(charges > 0 ? ChatFormatting.GOLD : ChatFormatting.GRAY);
         context.drawString(client.font, usageComponent, baseX, baseY + 40, 0xFFFFFF);
 

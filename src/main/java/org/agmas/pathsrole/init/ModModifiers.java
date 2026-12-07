@@ -16,7 +16,6 @@ import org.agmas.harpymodloader.modifiers.HMLModifiers;
 import org.agmas.harpymodloader.modifiers.SREModifier;
 import org.agmas.pathsrole.PathsRoleMod;
 
-import java.awt.Color;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -26,19 +25,19 @@ import java.util.UUID;
 public class ModModifiers {
 
     public static SREModifier REIMU_CURSE;
-    public static final Map<UUID, Long> LAST_COIN_DEDUCT_TIME = new HashMap<>();
+    public static final Map<UUID, Long> LAST_COIN_DEDUCT_TICK = new HashMap<>();
     public static final Set<UUID> BLINDNESS_APPLIED_PLAYERS = new HashSet<>();
 
     public static void init() {
         REIMU_CURSE = HMLModifiers.registerModifier(new SREModifier(
-                PathsRoleMod.id("reimu_curse"), new Color(139, 0, 0).getRGB(), null, null, false, true))
+                PathsRoleMod.id("reimu_curse"), 0xFF8B0000, null, null, false, true))
                 .setDefaultEnableChance(0);
         PathsRoleMod.LOGGER.info("Registered modifier: {}", REIMU_CURSE.identifier());
 
         // 局末无条件清理：上游在结算时会先清空 WorldModifierComponent，
         // 导致下面 tick 里「是否还带着诅咒修饰符」的判断永远不成立，静态表会跨局泄漏。
         OnGameEnd.EVENT.register((level, gameWorldComponent) -> {
-            LAST_COIN_DEDUCT_TIME.clear();
+            LAST_COIN_DEDUCT_TICK.clear();
             BLINDNESS_APPLIED_PLAYERS.clear();
             if (level == null) {
                 return;
@@ -49,8 +48,9 @@ public class ModModifiers {
             }
         });
 
-        // 每 tick 维持诅咒效果（丢了才补）
+        // 每 tick 维持诅咒效果（丢了才补），用服务端 tick 计时避免 TPS 波动导致加速扣款
         ServerTickEvents.END_SERVER_TICK.register(server -> {
+            long nowTick = server.getTickCount();
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 if (!GameUtils.isPlayerAliveAndSurvival(player)) {
                     continue;
@@ -70,9 +70,8 @@ public class ModModifiers {
                     player.addEffect(new MobEffectInstance(MobEffects.UNLUCK, 200, 0, false, false, true));
                     BLINDNESS_APPLIED_PLAYERS.add(player.getUUID());
                 }
-                Long lastTime = LAST_COIN_DEDUCT_TIME.get(player.getUUID());
-                long now = System.currentTimeMillis();
-                if (lastTime != null && now - lastTime < 60000L) {
+                Long lastTick = LAST_COIN_DEDUCT_TICK.get(player.getUUID());
+                if (lastTick != null && nowTick - lastTick < 1200L) {
                     continue;
                 }
                 SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(player);
@@ -81,7 +80,7 @@ public class ModModifiers {
                 }
                 shop.setBalance(Math.max(0, shop.balance - 10));
                 shop.sync();
-                LAST_COIN_DEDUCT_TIME.put(player.getUUID(), now);
+                LAST_COIN_DEDUCT_TICK.put(player.getUUID(), nowTick);
                 player.displayClientMessage(
                         Component.translatable("message.pathsrole.reimu_curse.coin_deduct")
                                 .withStyle(ChatFormatting.RED),
@@ -90,7 +89,7 @@ public class ModModifiers {
         });
 
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
-            LAST_COIN_DEDUCT_TIME.clear();
+            LAST_COIN_DEDUCT_TICK.clear();
             BLINDNESS_APPLIED_PLAYERS.clear();
         });
     }

@@ -1,6 +1,7 @@
 package org.agmas.pathsrole.game.roles.paths.the_hunt.bountyhunter;
 
 import io.wifi.starrailexpress.api.RoleComponent;
+import io.wifi.starrailexpress.api.SparseRoleSlotKey;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
@@ -20,7 +21,6 @@ import org.agmas.pathsrole.init.ModItems;
 import org.agmas.pathsrole.init.ModRoles;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
-import org.ladysnake.cca.api.v3.component.ComponentKey;
 import org.ladysnake.cca.api.v3.component.tick.ClientTickingComponent;
 import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
@@ -28,7 +28,7 @@ public class BountyHunterPlayerComponent
 implements RoleComponent,
 ServerTickingComponent,
 ClientTickingComponent {
-    public static final ComponentKey<BountyHunterPlayerComponent> KEY = PathsroleComponents.BOUNTY_HUNTER_PLAYER_KEY;
+    public static final SparseRoleSlotKey<BountyHunterPlayerComponent> KEY = PathsroleComponents.BOUNTY_HUNTER_PLAYER_KEY;
     public static final int COOLDOWN_TICKS = 1800;
     /** 临时护盾在商店里的售价；回收时按这个数退款（原来硬编码 120，遇到折扣会套利） */
     public static final int TEMP_SHIELD_PRICE = 120;

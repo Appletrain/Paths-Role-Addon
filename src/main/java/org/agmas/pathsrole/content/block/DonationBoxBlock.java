@@ -125,7 +125,7 @@ implements EntityBlock {
                     return;
                 }
                 be.setOwner(player);
-                DonationBoxDataManager.registerBox(pos, player.getUUID());
+                DonationBoxDataManager.registerBox(level.dimension(), pos, player.getUUID());
                 if (comp != null) {
                     comp.incrementDonationBoxCount();
                 }

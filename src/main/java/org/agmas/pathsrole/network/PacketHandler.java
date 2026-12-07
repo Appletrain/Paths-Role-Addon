@@ -18,6 +18,7 @@ import org.agmas.harpymodloader.component.WorldModifierComponent;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.cca.PathsroleComponents;
+import org.agmas.pathsrole.compat.HabiCoreTargetGuardCompat;
 import org.agmas.pathsrole.content.entity.SheerHeartEntity;
 import org.agmas.pathsrole.game.roles.paths.elation.kira.KiraPlayerComponent;
 import org.agmas.pathsrole.init.ModItems;
@@ -36,37 +37,39 @@ public class PacketHandler {
 
         ServerPlayNetworking.registerGlobalReceiver(RecallSheerHeartPacket.ID, (payload, context) -> {
             if (context.server() == null || !context.server().isRunning()) return;
-            ServerPlayer player = context.player();
-            if (player == null || player.level().isClientSide() || !player.isCrouching()) {
-                return;
-            }
-            if (!GameUtils.isPlayerAliveAndSurvival(player)) {
-                return;
-            }
-            SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());
-            if (gameWorld == null || !gameWorld.isRunning() || !gameWorld.isRole(player, ModRoles.KIRA)) {
-                return;
-            }
-
-            List<SheerHeartEntity> entities = player.level().getEntitiesOfClass(SheerHeartEntity.class,
-                player.getBoundingBox().inflate(200),
-                entity -> entity.getOwnerUUID() != null && entity.getOwnerUUID().equals(player.getUUID()));
-
-            if (!entities.isEmpty()) {
-                SheerHeartEntity entity = entities.get(0);
-                // 已经进入引爆倒计时的穿心攻击不能收回，否则等于白嫖一次
-                if (entity.isIgnited()) {
-                    player.displayClientMessage(Component.translatable("message.pathsrole.kira.recall_ignited"), true);
+            context.server().execute(() -> {
+                if (!context.server().isRunning()) return;
+                ServerPlayer player = context.player();
+                if (player == null || player.level().isClientSide() || !player.isCrouching()) {
                     return;
                 }
-                entity.remove(net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
-
-                if (!player.getInventory().add(new ItemStack(ModItems.KIRA_SHEER_HEART_ATTACK))) {
-                    player.drop(new ItemStack(ModItems.KIRA_SHEER_HEART_ATTACK), false);
+                if (!GameUtils.isPlayerAliveAndSurvival(player) || player.hasEffect(ModEffects.SKILL_BANED)) {
+                    return;
+                }
+                SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());
+                if (gameWorld == null || !gameWorld.isRunning() || !gameWorld.isRole(player, ModRoles.KIRA)) {
+                    return;
                 }
 
-                player.displayClientMessage(Component.translatable("message.pathsrole.kira.recalled_sheer_heart"), true);
-            }
+                List<SheerHeartEntity> entities = player.level().getEntitiesOfClass(SheerHeartEntity.class,
+                    player.getBoundingBox().inflate(200),
+                    entity -> entity.getOwnerUUID() != null && entity.getOwnerUUID().equals(player.getUUID()));
+
+                if (!entities.isEmpty()) {
+                    SheerHeartEntity entity = entities.get(0);
+                    if (entity.isIgnited()) {
+                        player.displayClientMessage(Component.translatable("message.pathsrole.kira.recall_ignited"), true);
+                        return;
+                    }
+                    entity.remove(net.minecraft.world.entity.Entity.RemovalReason.DISCARDED);
+
+                    if (!player.getInventory().add(new ItemStack(ModItems.KIRA_SHEER_HEART_ATTACK))) {
+                        player.drop(new ItemStack(ModItems.KIRA_SHEER_HEART_ATTACK), false);
+                    }
+
+                    player.displayClientMessage(Component.translatable("message.pathsrole.kira.recalled_sheer_heart"), true);
+                }
+            });
         });
 
         ServerPlayNetworking.registerGlobalReceiver(KiraC2SPacket.ID, (payload, context) -> {
@@ -77,7 +80,7 @@ public class PacketHandler {
                     return;
                 }
                 // 死亡/旁观后角色仍然挂在身上，必须显式拦掉，否则死后照样能标记和点杀
-                if (!GameUtils.isPlayerAliveAndSurvival(player)) {
+                if (!GameUtils.isPlayerAliveAndSurvival(player) || player.hasEffect(ModEffects.SKILL_BANED)) {
                     return;
                 }
                 SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.get(player.level());
@@ -141,6 +144,13 @@ public class PacketHandler {
     private static void handleKiraMark(ServerPlayer player, Player targetPlayer, UUID targetUuid,
                                       KiraPlayerComponent kiraComponent, SREPlayerShopComponent shopComponent) {
         if (!GameUtils.isPlayerAliveAndSurvival(targetPlayer)) {
+            return;
+        }
+
+        if (HabiCoreTargetGuardCompat.isHarmfulTargetBlocked(player, targetPlayer)) {
+            player.displayClientMessage(
+                    Component.translatable("message.pathsrole.kira.cannot_mark_target").withStyle(ChatFormatting.RED),
+                    true);
             return;
         }
 
@@ -429,12 +439,12 @@ public class PacketHandler {
     }
 
     private static void handleJosukeSkill(ServerPlayer player, UUID targetUuid) {
-        if (!GameUtils.isPlayerAliveAndSurvival(player)) {
+        if (!GameUtils.isPlayerAliveAndSurvival(player) || player.hasEffect(ModEffects.SKILL_BANED)) {
             return;
         }
 
         if (targetUuid == null || targetUuid.equals(new UUID(0, 0))) {
-            boolean cleared = false;
+            boolean cleared = clearKiraMarksOnPlayer(player.serverLevel(), player.getUUID());
             if (player.hasEffect(ModEffects.VOICE_SILENCE)) {
                 player.removeEffect(ModEffects.VOICE_SILENCE);
                 cleared = true;
@@ -456,10 +466,6 @@ public class PacketHandler {
             return;
         }
 
-        if (player.hasEffect(ModEffects.SKILL_BANED)) {
-            return;
-        }
-
         Player target = player.serverLevel().getServer().getPlayerList().getPlayer(targetUuid);
         if (target == null || target == player
                 || target.level() != player.level()
@@ -472,7 +478,7 @@ public class PacketHandler {
             return;
         }
 
-        boolean cleared = false;
+        boolean cleared = clearKiraMarksOnPlayer(player.serverLevel(), targetUuid);
         if (target instanceof ServerPlayer serverTarget) {
             if (serverTarget.hasEffect(ModEffects.VOICE_SILENCE)) {
                 serverTarget.removeEffect(ModEffects.VOICE_SILENCE);
@@ -499,5 +505,20 @@ public class PacketHandler {
                 true
             );
         }
+    }
+
+    private static boolean clearKiraMarksOnPlayer(ServerLevel level, UUID targetUuid) {
+        if (level == null || targetUuid == null) {
+            return false;
+        }
+        boolean removedAny = false;
+        for (ServerPlayer sp : level.players()) {
+            KiraPlayerComponent kiraComp = PathsroleComponents.KIRA_PLAYER_KEY.getNullable(sp);
+            if (kiraComp != null && kiraComp.isMarked(targetUuid)) {
+                kiraComp.removeMark(targetUuid);
+                removedAny = true;
+            }
+        }
+        return removedAny;
     }
 }

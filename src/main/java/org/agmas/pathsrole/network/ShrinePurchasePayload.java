@@ -19,9 +19,9 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import org.agmas.noellesroles.game.roles.innocence.fool.ShrineSequence;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.pathsrole.ShrineShopType;
+import org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.ShrineSequence;
 import org.agmas.pathsrole.init.ModItems;
 import org.agmas.pathsrole.init.ModRoles;
 import org.agmas.pathsrole.server.ShrinePurchaseTracker;
@@ -129,7 +129,7 @@ public record ShrinePurchasePayload(ItemStack item, int price, ShrineShopType sh
             if (isBroom) {
                 if (!ShrinePurchaseTracker.canPlayerBuyBroom(buyer.getUUID())) {
                     buyer.displayClientMessage(
-                            Component.literal("你已经购买过扫帚了！")
+                            Component.translatable("message.pathsrole.shrine_shop.broom_already_bought")
                                     .withStyle(ChatFormatting.RED),
                             true);
                     return;
@@ -147,7 +147,7 @@ public record ShrinePurchasePayload(ItemStack item, int price, ShrineShopType sh
                         && item.has(DataComponents.POTION_CONTENTS);
                 if (isPotionItem && !ShrinePurchaseTracker.isSpecialNeutralPotionAvailable(buyer.getUUID())) {
                     buyer.displayClientMessage(
-                            Component.literal("本局药水已被购买，无法再购买隐身药水或速度药水！")
+                            Component.translatable("message.pathsrole.shrine_shop.potion_already_bought")
                                     .withStyle(ChatFormatting.RED),
                             true);
                     return;

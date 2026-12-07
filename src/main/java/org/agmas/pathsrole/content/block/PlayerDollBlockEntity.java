@@ -92,7 +92,7 @@ public class PlayerDollBlockEntity extends BlockEntity implements GeoBlockEntity
     }
 
     public void setSkinUrl(String url) {
-        this.skinUrl = url;
+        this.skinUrl = org.agmas.pathsrole.util.SkinUrlValidator.isValidMojangTextureUrl(url) ? url : "";
         this.skinTexture = null;
         this.skinLoadingAttempted = false;
         this.setChanged();
@@ -142,11 +142,9 @@ public class PlayerDollBlockEntity extends BlockEntity implements GeoBlockEntity
         if (this.playerName != null && !this.playerName.isEmpty()) {
             tag.putString("PlayerName", this.playerName);
         }
-        if (this.skinUrl != null && !this.skinUrl.isEmpty()) {
+        if (this.skinUrl != null && !this.skinUrl.isEmpty()
+                && org.agmas.pathsrole.util.SkinUrlValidator.isValidMojangTextureUrl(this.skinUrl)) {
             tag.putString("SkinUrl", this.skinUrl);
-        }
-        if (this.skinData != null && !this.skinData.isEmpty()) {
-            tag.putString("SkinData", this.skinData);
         }
         if (this.boneData != null && this.boneData.length > 0) {
             CompoundTag poses = new CompoundTag();
@@ -208,16 +206,13 @@ public class PlayerDollBlockEntity extends BlockEntity implements GeoBlockEntity
         }
         if (tag.contains("SkinUrl")) {
             String url = tag.getString("SkinUrl");
-            if (!url.isEmpty()) {
+            if (org.agmas.pathsrole.util.SkinUrlValidator.isValidMojangTextureUrl(url)) {
                 this.skinUrl = url;
+            } else {
+                this.skinUrl = "";
             }
         }
-        if (tag.contains("SkinData")) {
-            String data = tag.getString("SkinData");
-            if (!data.isEmpty()) {
-                this.skinData = data;
-            }
-        }
+        this.skinData = null;
         boolean nameChanged = (prevName == null) ? (this.playerName != null && !this.playerName.isEmpty())
                 : !prevName.equals(this.playerName);
         boolean urlChanged = (prevSkinUrl == null) ? (this.skinUrl != null && !this.skinUrl.isEmpty())
@@ -296,11 +291,6 @@ public class PlayerDollBlockEntity extends BlockEntity implements GeoBlockEntity
     @Override
     public void setRemoved() {
         super.setRemoved();
-        if (level != null && level.isClientSide() && skinData != null && !skinData.isEmpty()) {
-            ResourceLocation texId = ResourceLocation.fromNamespaceAndPath("pathsrole",
-                    "skins/cached_" + Integer.toHexString(skinData.hashCode()));
-            org.agmas.pathsrole.client.renderer.SkinTextureManager.releaseTexture(texId);
-        }
         this.skinTexture = null;
         this.skinData = null;
     }

@@ -1,4 +1,4 @@
-package org.agmas.pathsrole.mixin;
+package org.agmas.pathsrole.mixin.client;
 
 import io.wifi.starrailexpress.client.gui.screen.ingame.LimitedInventoryScreen;
 import net.minecraft.client.Minecraft;
@@ -20,12 +20,14 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
-import java.awt.*;
 import java.util.List;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Mixin(value = LimitedInventoryScreen.class, priority = 500)
-public abstract class KiraScreenMixin extends io.wifi.starrailexpress.client.gui.screen.ingame.LimitedHandledScreen<InventoryMenu> implements PlayerPaginationHelper.ScreenWithChildren {
+public abstract class KiraScreenMixin
+        extends io.wifi.starrailexpress.client.gui.screen.ingame.LimitedHandledScreen<InventoryMenu>
+        implements PlayerPaginationHelper.ScreenWithChildren {
     @Unique
     private static final PlayerPaginationHelper.PaginationTextProvider TEXT_PROVIDER = new PlayerPaginationHelper.PaginationTextProvider() {
         @Override
@@ -80,50 +82,32 @@ public abstract class KiraScreenMixin extends io.wifi.starrailexpress.client.gui
     }
 
     @Unique
-    private void drawKiraSelectionHint(GuiGraphics context, Point point) {
+    private void drawKiraSelectionHint(GuiGraphics context, int centerX, int centerY) {
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.font == null) return;
         Component text = Component.translatable("hud.pathsrole.kira.player_selection");
-        int color = Color.CYAN.getRGB();
-
         int textWidth = client.font.width(text);
-        context.drawString(client.font, text,
-                point.x - textWidth / 2, point.y + 40, color);
+        context.drawString(client.font, text, centerX - textWidth / 2, centerY + 40, 0xFF00FFFF);
     }
 
     @Unique
     private List<PlayerInfo> getEligiblePlayers() {
         Minecraft client = Minecraft.getInstance();
-        if (client.level == null || client.player == null) {
+        if (client.level == null || client.player == null || client.getConnection() == null) {
             return List.of();
         }
 
         return client.getConnection().getListedOnlinePlayers().stream()
-                .filter(a -> a.getProfile().getId() != player.getUUID())
+                .filter(a -> !Objects.equals(a.getProfile().getId(), player.getUUID()))
                 .collect(Collectors.toList());
     }
 
-    @Inject(method = "render", at = @At("TAIL"), require = 0, expect = 0)
+    @Inject(method = "render", at = @At("TAIL"))
     private void kiraaddon$onRender(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
         getRoleScreenHelper().onRender(context, this);
     }
 
-    @Inject(method = "render", at = @At("HEAD"), require = 0, expect = 0)
-    private void kiraaddon$hideDefaultKillerHud(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
-        if (!kiraaddon$isKiraActive()) {
-            return;
-        }
-    }
-
-    @Unique
-    private boolean kiraaddon$isKiraActive() {
-        if (player == null || player.level() == null) {
-            return false;
-        }
-        return getRoleScreenHelper().isRoleActive();
-    }
-
-    @Inject(method = "init", at = @At("HEAD"), require = 0, expect = 0)
+    @Inject(method = "init", at = @At("HEAD"))
     private void kiraaddon$onInit(CallbackInfo ci) {
         if (roleScreenHelper != null) {
             roleScreenHelper.getPaginationHelper().clearManagedWidgets(this);

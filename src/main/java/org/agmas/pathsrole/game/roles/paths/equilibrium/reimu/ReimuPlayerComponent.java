@@ -1,6 +1,7 @@
 package org.agmas.pathsrole.game.roles.paths.equilibrium.reimu;
 
 import io.wifi.starrailexpress.api.RoleComponent;
+import io.wifi.starrailexpress.api.SparseRoleSlotKey;
 import io.wifi.starrailexpress.cca.AreasWorldComponent;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -43,15 +44,12 @@ import org.agmas.pathsrole.init.ModItems;
 import org.agmas.pathsrole.init.ModRoles;
 import org.jetbrains.annotations.NotNull;
 import org.joml.Vector3f;
-import org.ladysnake.cca.api.v3.component.ComponentKey;
-import org.ladysnake.cca.api.v3.component.tick.ClientTickingComponent;
 import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
 public class ReimuPlayerComponent
 implements RoleComponent,
-ServerTickingComponent,
-ClientTickingComponent {
-    public static final ComponentKey<ReimuPlayerComponent> KEY = PathsroleComponents.REIMU_PLAYER_KEY;
+ServerTickingComponent {
+    public static final SparseRoleSlotKey<ReimuPlayerComponent> KEY = PathsroleComponents.REIMU_PLAYER_KEY;
     private static final int BARRIER_COST = 100;
     private static final int BARRIER_COOLDOWN = 1200;
     private static final int BARRIER_DURATION = 240;
@@ -451,7 +449,9 @@ ClientTickingComponent {
             return;
         }
         --this.stabilizationTimer;
-        this.sync();
+        if (this.stabilizationTimer <= 0 || this.stabilizationTimer % 5 == 0) {
+            this.sync();
+        }
         if (this.stabilizationTimer <= 0) {
             this.triggerWin((ServerLevel)this.player.level());
         }
@@ -557,14 +557,27 @@ ClientTickingComponent {
                 }
             }
         }
+        boolean cooldownSyncNeeded = false;
         if (this.barrierCooldown > 0) {
             --this.barrierCooldown;
+            if (this.barrierCooldown == 0 || this.barrierCooldown % 20 == 0) {
+                cooldownSyncNeeded = true;
+            }
         }
         if (this.shieldRebuyCooldown > 0) {
             --this.shieldRebuyCooldown;
+            if (this.shieldRebuyCooldown == 0 || this.shieldRebuyCooldown % 20 == 0) {
+                cooldownSyncNeeded = true;
+            }
         }
         if (this.spellCardCooldown > 0) {
             --this.spellCardCooldown;
+            if (this.spellCardCooldown == 0 || this.spellCardCooldown % 20 == 0) {
+                cooldownSyncNeeded = true;
+            }
+        }
+        if (cooldownSyncNeeded) {
+            this.sync();
         }
         if (this.barrierActive > 0) {
             this.barrierX = this.player.getX();
@@ -606,6 +619,9 @@ ClientTickingComponent {
                 }
                 this.revealedPlayers.clear();
             }
+            if (this.barrierActive == 0 || this.barrierActive % 5 == 0) {
+                this.sync();
+            }
         }
         this.checkWinCondition();
         this.tickStabilization();
@@ -630,11 +646,16 @@ ClientTickingComponent {
             if (this.flyingDuration <= 0) {
                 this.flyingDuration = 0;
             }
+            boolean abilitiesChanged = false;
             if (!sp.getAbilities().mayfly) {
                 sp.getAbilities().mayfly = true;
+                abilitiesChanged = true;
             }
             if (!sp.getAbilities().flying) {
                 sp.getAbilities().flying = true;
+                abilitiesChanged = true;
+            }
+            if (abilitiesChanged) {
                 sp.onUpdateAbilities();
             }
             if (this.flyingDuration > 0) {
@@ -645,24 +666,6 @@ ClientTickingComponent {
             }
             if (this.jumpAllowedTicks <= 0 && this.flyingDuration <= 0) {
                 this.stopFlying(true);
-            }
-        }
-    }
-
-    public void clientTick() {
-        SREGameWorldComponent gameWorldComponent = (SREGameWorldComponent)SREGameWorldComponent.KEY.get(this.player.level());
-        if (gameWorldComponent == null || !gameWorldComponent.isRunning()) {
-            return;
-        }
-        if (!gameWorldComponent.isRole(this.player, ModRoles.REIMU)) {
-            return;
-        }
-        if (this.jumpAllowedTicks > 0) {
-            if (!this.player.getAbilities().mayfly) {
-                this.player.getAbilities().mayfly = true;
-            }
-            if (!this.player.getAbilities().flying) {
-                this.player.getAbilities().flying = true;
             }
         }
     }
@@ -704,6 +707,7 @@ ClientTickingComponent {
             tag.putUUID("ShieldBreakerUUID", this.shieldBreakerUUID);
         }
         tag.putInt("ShieldRebuyCooldown", this.shieldRebuyCooldown);
+        tag.putInt("SpellCardCooldown", this.spellCardCooldown);
     }
 
     public void readFromSyncNbt(@NotNull CompoundTag tag, @NotNull HolderLookup.Provider registryLookup) {
@@ -747,6 +751,7 @@ ClientTickingComponent {
             tag.putUUID("ShieldBreakerUUID", this.shieldBreakerUUID);
         }
         tag.putInt("ShieldRebuyCooldown", this.shieldRebuyCooldown);
+        tag.putInt("SpellCardCooldown", this.spellCardCooldown);
         // 只有灵梦本人的组件才携带赛钱箱数据。
         // 原来每个玩家的组件都会写一份（全部 Owned=false），灵梦客户端收到别人的同步时
         // 会把 DonationBoxDataManager.readClientSync 里的高亮列表直接清空。

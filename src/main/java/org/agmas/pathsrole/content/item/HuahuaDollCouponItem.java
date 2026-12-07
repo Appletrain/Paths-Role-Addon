@@ -1,7 +1,5 @@
 package org.agmas.pathsrole.content.item;
 
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
@@ -11,8 +9,14 @@ import net.minecraft.world.level.Level;
 
 public class HuahuaDollCouponItem extends Item {
 
+    private static Runnable screenOpener;
+
     public HuahuaDollCouponItem(Item.Properties properties) {
         super(properties);
+    }
+
+    public static void setScreenOpener(Runnable opener) {
+        screenOpener = opener;
     }
 
     @Override
@@ -27,15 +31,9 @@ public class HuahuaDollCouponItem extends Item {
         if (user.isSpectator()) {
             return InteractionResultHolder.pass(stack);
         }
-        if (world.isClientSide()) {
-            openQuickDollScreen();
+        if (world.isClientSide() && screenOpener != null) {
+            screenOpener.run();
         }
         return InteractionResultHolder.success(stack);
-    }
-
-    @Environment(EnvType.CLIENT)
-    private void openQuickDollScreen() {
-        net.minecraft.client.Minecraft.getInstance().setScreen(
-                new org.agmas.pathsrole.client.screen.QuickDollScreen());
     }
 }

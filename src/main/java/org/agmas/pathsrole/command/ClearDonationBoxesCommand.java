@@ -19,16 +19,17 @@ public class ClearDonationBoxesCommand {
     public static void register() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> dispatcher.register(LiteralArgumentBuilder.<CommandSourceStack>literal("clear_donation_boxes").requires(source -> source.hasPermission(2)).executes(context -> {
             CommandSourceStack source = context.getSource();
-            ServerLevel level = source.getLevel();
-            ArrayList<BlockPos> boxesToRemove = new ArrayList<BlockPos>();
-            for (Map.Entry<BlockPos, DonationBoxDataManager.BoxInfo> entry : DonationBoxDataManager.getAllBoxes().entrySet()) {
-                boxesToRemove.add(entry.getKey());
-            }
+            var server = source.getServer();
+            ArrayList<DonationBoxDataManager.BoxInfo> boxesToRemove =
+                    new ArrayList<DonationBoxDataManager.BoxInfo>(DonationBoxDataManager.getAllBoxes().values());
             int removedCount = boxesToRemove.size();
-            for (BlockPos pos : boxesToRemove) {
-                level.destroyBlock(pos, false);
+            for (DonationBoxDataManager.BoxInfo info : boxesToRemove) {
+                ServerLevel boxLevel = server.getLevel(info.dimension);
+                if (boxLevel != null && boxLevel.isLoaded(info.pos)) {
+                    boxLevel.destroyBlock(info.pos, false);
+                }
             }
-            for (ServerPlayer player : level.players()) {
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
                 ReimuPlayerComponent comp = PathsroleComponents.getReimuComponent((Player)player);
                 if (comp == null) continue;
                 comp.resetDonationBoxCount();

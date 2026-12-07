@@ -98,7 +98,7 @@ public class SkinCache {
 
     private static ResourceLocation getTextureFromProfileUrl(GameProfile profile) {
         String skinUrl = GameProfileHelper.extractSkinUrl(profile);
-        if (skinUrl == null || skinUrl.isEmpty()) return null;
+        if (!org.agmas.pathsrole.util.SkinUrlValidator.isValidMojangTextureUrl(skinUrl)) return null;
 
         ResourceLocation existing = urlToTexture.get(skinUrl);
         if (existing != null) return existing;

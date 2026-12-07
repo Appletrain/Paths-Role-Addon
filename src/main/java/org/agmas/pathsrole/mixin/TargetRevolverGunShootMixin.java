@@ -2,6 +2,8 @@ package org.agmas.pathsrole.mixin;
 
 import io.wifi.starrailexpress.network.original.GunShootPayload;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.ItemStack;
@@ -14,14 +16,19 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.UUID;
 
-@Mixin(targets = "io.wifi.starrailexpress.network.original.GunShootPayload$Receiver", remap = false)
+@Mixin(GunShootPayload.Receiver.class)
 public class TargetRevolverGunShootMixin {
 
-    @Inject(method = "receive", at = @At("HEAD"), cancellable = true, require = 0)
+    @Inject(
+            method = "receive(Lio/wifi/starrailexpress/network/original/GunShootPayload;Lnet/fabricmc/fabric/api/networking/v1/ServerPlayNetworking$Context;)V",
+            at = @At("HEAD"),
+            cancellable = true)
     private void blockTargetRevolverOnNonHunter(GunShootPayload payload, ServerPlayNetworking.Context context, CallbackInfo ci) {
         ServerPlayer player = context.player();
+        if (player == null) {
+            return;
+        }
         ItemStack mainHandStack = player.getMainHandItem();
-
         if (!mainHandStack.is(ModItems.TARGET_REVOLVER)) {
             return;
         }
@@ -33,12 +40,11 @@ public class TargetRevolverGunShootMixin {
         }
 
         Entity hitEntity = player.serverLevel().getEntity(payload.target());
-        if (!(hitEntity instanceof ServerPlayer targetPlayer)) {
-            ci.cancel();
-            return;
-        }
-
-        if (!targetPlayer.getUUID().equals(hunterUUID)) {
+        if (!(hitEntity instanceof ServerPlayer targetPlayer) || !targetPlayer.getUUID().equals(hunterUUID)) {
+            player.displayClientMessage(
+                    Component.translatable("message.pathsrole.target_revolver.wrong_target")
+                            .withStyle(ChatFormatting.RED),
+                    true);
             ci.cancel();
         }
     }

@@ -31,10 +31,13 @@ public class ForceSpawnPosCommand {
                         float yaw = FloatArgumentType.getFloat(context, "yaw");
                         float pitch = FloatArgumentType.getFloat(context, "pitch");
                         AreasWorldComponent.PosWithOrientation pos = new AreasWorldComponent.PosWithOrientation(x, y, z, yaw, pitch);
-                        ForcedSpawnPosStorage.setForcedSpawnPos(pos);
                         AreasWorldComponent areas = AreasWorldComponent.KEY.get(context.getSource().getLevel());
-                        ForcedSpawnPosStorage.setOriginalSpawnPos(areas.getSpawnPos());
+                        if (!ForcedSpawnPosStorage.isForced()) {
+                            ForcedSpawnPosStorage.setOriginalSpawnPos(areas.getSpawnPos());
+                        }
+                        ForcedSpawnPosStorage.setForcedSpawnPos(pos);
                         areas.setSpawnPos(pos);
+                        areas.sync();
                         context.getSource().sendSuccess(() -> Component.translatable("commands.pathsrole.forceSpawnPos.set",
                             String.format("%.1f", x), String.format("%.1f", y), String.format("%.1f", z),
                             String.format("%.1f", yaw), String.format("%.1f", pitch)
@@ -64,7 +67,7 @@ public class ForceSpawnPosCommand {
                             String.format("%.1f", pos.yaw), String.format("%.1f", pos.pitch)
                         ).withStyle(ChatFormatting.YELLOW), false);
                     } else {
-                        source.sendSuccess(() -> Component.literal("commands.pathsrole.forceSpawnPos.status.default").withStyle(ChatFormatting.GRAY), false);
+                        source.sendSuccess(() -> Component.translatable("commands.pathsrole.forceSpawnPos.status.default").withStyle(ChatFormatting.GRAY), false);
                     }
                     return 1;
                 }))

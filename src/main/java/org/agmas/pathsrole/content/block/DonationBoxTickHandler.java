@@ -38,16 +38,19 @@ public class DonationBoxTickHandler {
         if (DonationBoxDataManager.getAllBoxes().isEmpty()) {
             return;
         }
-        ServerLevel serverLevel = server.overworld();
-        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(serverLevel);
-        if (gameWorld == null || !gameWorld.isRunning()) {
-            return;
-        }
         Iterator<Map.Entry<BlockPos, DonationBoxDataManager.BoxInfo>> iter = DonationBoxDataManager.getAllBoxes().entrySet().iterator();
         while (iter.hasNext()) {
             Map.Entry<BlockPos, DonationBoxDataManager.BoxInfo> entry = iter.next();
             BlockPos pos = entry.getKey();
             DonationBoxDataManager.BoxInfo info = entry.getValue();
+            ServerLevel serverLevel = server.getLevel(info.dimension);
+            if (serverLevel == null) {
+                continue;
+            }
+            SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(serverLevel);
+            if (gameWorld == null || !gameWorld.isRunning()) {
+                continue;
+            }
             // 区块没加载就直接跳过，绝不为了产金币把区块强加载起来
             if (!serverLevel.isLoaded(pos)) {
                 continue;
@@ -58,8 +61,7 @@ public class DonationBoxTickHandler {
                 continue;
             }
             tickCoinGeneration(serverLevel, info, gameWorld);
-            boolean wasDestroyed = tickDestruction(serverLevel, pos, info, iter);
-            if (!wasDestroyed) continue;
+            tickDestruction(serverLevel, pos, info, iter);
         }
     }
 

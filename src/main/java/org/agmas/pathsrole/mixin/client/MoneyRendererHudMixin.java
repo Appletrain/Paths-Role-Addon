@@ -1,4 +1,4 @@
-package org.agmas.pathsrole.mixin;
+package org.agmas.pathsrole.mixin.client;
 
 import io.wifi.utils.client.betterrender.FakeGuiGraphics;
 import net.minecraft.client.gui.Font;

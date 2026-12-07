@@ -1,6 +1,7 @@
 package org.agmas.pathsrole.game.roles.paths.abundance.pig;
 
 import io.wifi.starrailexpress.api.RoleComponent;
+import io.wifi.starrailexpress.api.SparseRoleSlotKey;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -23,16 +24,16 @@ import net.minecraft.world.phys.Vec3;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.init.ModRoles;
 import org.jetbrains.annotations.NotNull;
-import org.ladysnake.cca.api.v3.component.ComponentKey;
+import org.ladysnake.cca.api.v3.component.tick.ClientTickingComponent;
 import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-public class PigPlayerComponent implements RoleComponent, ServerTickingComponent {
+public class PigPlayerComponent implements RoleComponent, ServerTickingComponent, ClientTickingComponent {
 
-    public static final ComponentKey<PigPlayerComponent> KEY = PathsroleComponents.PIG_PLAYER_KEY;
+    public static final SparseRoleSlotKey<PigPlayerComponent> KEY = PathsroleComponents.PIG_PLAYER_KEY;
 
     private static final int DASH_TICKS = 5;
     private static final int INV_CHECK_INTERVAL = 100;
@@ -102,7 +103,7 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         this.isInPigForm = true;
         this.skinOwnerUuid = player.getUUID();
         PigFormHelper.clearTransformExpiry(player.getUUID());
-        if (player != null && !player.level().isClientSide()) {
+        if (player != null && player.level() != null) {
             player.refreshDimensions();
         }
 
@@ -111,7 +112,16 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
 
     @Override
     public void clear() {
-        if (!player.level().isClientSide() && !PigEvents.isCursedPig(player)) {
+        if (player != null && PigEvents.shouldPreservePigStateOnRoleRemoval(player)) {
+            int currentArmor = 0;
+            SREArmorPlayerComponent armorComp = SREArmorPlayerComponent.KEY.getNullable(player);
+            if (armorComp != null) {
+                currentArmor = armorComp.getArmor();
+            }
+            PigEvents.capturePigStateForRevert(
+                    player, currentArmor, feedCompleteCount, feedCooldowns, isInPigForm, skinOwnerUuid);
+        }
+        if (player != null && player.level() != null && !player.level().isClientSide() && !PigEvents.isCursedPig(player)) {
             SREArmorPlayerComponent armor = SREArmorPlayerComponent.KEY.getNullable(player);
             if (armor != null) {
                 armor.setArmor(0);
@@ -125,11 +135,30 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         this.isInPigForm = false;
         this.skinOwnerUuid = Util.NIL_UUID;
         PigFormHelper.clearTransformExpiry(player.getUUID());
-        if (player != null && !player.level().isClientSide()) {
+        if (player != null && player.level() != null) {
             player.refreshDimensions();
         }
 
         sync();
+    }
+
+    void restoreFeedState(int feedCount, Map<UUID, Integer> cooldowns) {
+        this.feedCompleteCount = Math.max(0, feedCount);
+        this.feedCooldowns.clear();
+        if (cooldowns != null && !cooldowns.isEmpty()) {
+            this.feedCooldowns.putAll(cooldowns);
+        }
+    }
+
+    @Override
+    public void clientTick() {
+        if (player == null || player.level() == null) {
+            return;
+        }
+        float expectedEyeHeight = player.getDimensions(player.getPose()).eyeHeight();
+        if (Math.abs(player.getEyeHeight() - expectedEyeHeight) > 1.0e-3F) {
+            player.refreshDimensions();
+        }
     }
 
     public boolean useChargeSkill() {
@@ -171,6 +200,19 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
     @Override
     public void serverTick() {
         if (player == null || player.level() == null) return;
+
+        if (player instanceof ServerPlayer sp
+                && !PigEvents.isCursedPig(sp)
+                && PigFormHelper.getTransformExpiry(sp.getUUID()) == null) {
+            SREGameWorldComponent gw = SREGameWorldComponent.KEY.getNullable(sp.level());
+            if (gw != null && gw.isRole(sp, ModRoles.PIG)) {
+                boolean expectedPigForm = gw.getGameStatus() == SREGameWorldComponent.GameStatus.INITIATING
+                        || (gw.isRunning() && GameUtils.isPlayerAliveAndSurvival(sp));
+                if (expectedPigForm != isInPigForm) {
+                    setPigForm(expectedPigForm, expectedPigForm ? sp.getUUID() : Util.NIL_UUID);
+                }
+            }
+        }
 
         for (Map.Entry<UUID, Integer> entry : feedCooldowns.entrySet()) {
             if (entry.getValue() > 0) {
@@ -410,12 +452,6 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
     @Override
     public void readFromNbt(CompoundTag tag, HolderLookup.Provider p) {
         feedCompleteCount = tag.getInt("FeedCompleteCount");
-        if (tag.contains("IsInPigForm")) {
-            isInPigForm = tag.getBoolean("IsInPigForm");
-        }
-        if (tag.contains("SkinOwnerUuid")) {
-            skinOwnerUuid = tag.getUUID("SkinOwnerUuid");
-        }
     }
 
     private boolean isCurrentlyPig() {

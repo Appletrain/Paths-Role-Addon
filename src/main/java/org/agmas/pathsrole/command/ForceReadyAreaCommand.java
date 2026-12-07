@@ -33,9 +33,11 @@ public class ForceReadyAreaCommand {
                         double y2 = DoubleArgumentType.getDouble(context, "y2");
                         double z2 = DoubleArgumentType.getDouble(context, "z2");
                         AABB area = new AABB(Math.min(x1, x2), Math.min(y1, y2), Math.min(z1, z2), Math.max(x1, x2), Math.max(y1, y2), Math.max(z1, z2));
-                        ForcedReadyAreaStorage.setForcedReadyArea(area);
                         AreasWorldComponent areas = AreasWorldComponent.KEY.get(context.getSource().getLevel());
-                        ForcedReadyAreaStorage.setOriginalReadyArea(areas.getReadyArea());
+                        if (!ForcedReadyAreaStorage.isForced()) {
+                            ForcedReadyAreaStorage.setOriginalReadyArea(areas.getReadyArea());
+                        }
+                        ForcedReadyAreaStorage.setForcedReadyArea(area);
                         areas.setReadyArea(area);
                         areas.sync(); // 同步准备区到所有客户端
                         context.getSource().sendSuccess(() -> Component.translatable("commands.pathsrole.forceReadyArea.set",
@@ -53,7 +55,7 @@ public class ForceReadyAreaCommand {
                     }
                     areas.sync(); // 同步恢复的准备区到所有客户端
                     ForcedReadyAreaStorage.clear();
-                    context.getSource().sendSuccess(() -> Component.literal("commands.pathsrole.forceReadyArea.cleared").withStyle(ChatFormatting.GREEN), true);
+                    context.getSource().sendSuccess(() -> Component.translatable("commands.pathsrole.forceReadyArea.cleared").withStyle(ChatFormatting.GREEN), true);
                     return 1;
                 }))
                 .then(LiteralArgumentBuilder.<CommandSourceStack>literal("status").executes(context -> {
@@ -65,7 +67,7 @@ public class ForceReadyAreaCommand {
                             String.format("%.1f", area.maxX), String.format("%.1f", area.maxY), String.format("%.1f", area.maxZ)
                         ).withStyle(ChatFormatting.YELLOW), false);
                     } else {
-                        source.sendSuccess(() -> Component.literal("commands.pathsrole.forceReadyArea.status.default").withStyle(ChatFormatting.GRAY), false);
+                        source.sendSuccess(() -> Component.translatable("commands.pathsrole.forceReadyArea.status.default").withStyle(ChatFormatting.GRAY), false);
                     }
                     return 1;
                 }))

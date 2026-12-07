@@ -132,13 +132,6 @@ public class PlayerDollItem extends BlockItem implements GeoItem {
                         dollEntity.setSkinUrl(skinUrl);
                     }
 
-                    if (tag.contains("SkinData")) {
-                        String skinData = tag.getString("SkinData");
-                        if (skinData != null && !skinData.isEmpty()) {
-                            dollEntity.setSkinData(skinData);
-                        }
-                    }
-
                     if (tag.contains("Poses")) {
                         CompoundTag poses = tag.getCompound("Poses");
                         int count = Math.min(poses.getAllKeys().size(), 30);

@@ -1,4 +1,4 @@
-package org.agmas.pathsrole.mixin;
+package org.agmas.pathsrole.mixin.client;
 
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
 import net.minecraft.client.renderer.entity.layers.RenderLayer;

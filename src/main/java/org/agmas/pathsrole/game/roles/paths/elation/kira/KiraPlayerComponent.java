@@ -1,6 +1,7 @@
 package org.agmas.pathsrole.game.roles.paths.elation.kira;
 
 import io.wifi.starrailexpress.api.RoleComponent;
+import io.wifi.starrailexpress.api.SparseRoleSlotKey;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -18,6 +19,7 @@ import java.util.Set;
 import java.util.UUID;
 
 public class KiraPlayerComponent implements ServerTickingComponent, ClientTickingComponent, RoleComponent {
+    public static final SparseRoleSlotKey<KiraPlayerComponent> KEY = PathsroleComponents.KIRA_PLAYER_KEY;
     private final Player player;
     private SREGameWorldComponent gameWorldComponent = null;
     
@@ -332,15 +334,21 @@ public class KiraPlayerComponent implements ServerTickingComponent, ClientTickin
             }
         }
 
+        boolean syncNeeded = false;
         if (detonateCooldown > 0) {
             detonateCooldown--;
+            if (detonateCooldown == 0) {
+                syncNeeded = true;
+            }
         }
         
         if (markCooldown > 0) {
             markCooldown--;
+            if (markCooldown == 0) {
+                syncNeeded = true;
+            }
         }
 
-        boolean timersChanged = false;
         for (UUID targetUuid : new HashSet<>(markedPlayers)) {
             Player targetPlayer = this.player.level().getPlayerByUUID(targetUuid);
             if (targetPlayer == null || !targetPlayer.isAlive() || targetPlayer.isSpectator()) {
@@ -351,17 +359,16 @@ public class KiraPlayerComponent implements ServerTickingComponent, ClientTickin
             if (timer < JEB_TRIGGER_TICKS) {
                 timer++;
                 markTimers.put(targetUuid, timer);
-                timersChanged = true;
             }
 
             if (timer == JEB_TRIGGER_TICKS) {
                 addJebModifierToMarkedPlayer(targetUuid);
                 markTimers.put(targetUuid, timer + 1);
-                timersChanged = true;
+                syncNeeded = true;
             }
         }
 
-        if (timersChanged) {
+        if (syncNeeded) {
             sync();
         }
     }
@@ -416,6 +423,12 @@ public class KiraPlayerComponent implements ServerTickingComponent, ClientTickin
 
     @Override
     public void clientTick() {
+        if (detonateCooldown > 0) {
+            detonateCooldown--;
+        }
+        if (markCooldown > 0) {
+            markCooldown--;
+        }
     }
 
     @Override

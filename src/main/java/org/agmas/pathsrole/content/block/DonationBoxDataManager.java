@@ -9,6 +9,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.world.level.Level;
 
 public class DonationBoxDataManager {
     private static final Map<BlockPos, BoxInfo> BOXES = new ConcurrentHashMap<BlockPos, BoxInfo>();
@@ -38,9 +40,14 @@ public class DonationBoxDataManager {
     }
 
     public static void registerBox(BlockPos pos, UUID ownerUuid) {
+        registerBox(Level.OVERWORLD, pos, ownerUuid);
+    }
+
+    public static void registerBox(ResourceKey<Level> dimension, BlockPos pos, UUID ownerUuid) {
         if (pos == null || ownerUuid == null) return;
-        BoxInfo info = new BoxInfo(ownerUuid, pos);
-        BOXES.put(pos, info);
+        ResourceKey<Level> dim = dimension != null ? dimension : Level.OVERWORLD;
+        BoxInfo info = new BoxInfo(dim, ownerUuid, pos.immutable());
+        BOXES.put(pos.immutable(), info);
     }
 
     public static void unregisterBox(BlockPos pos) {
@@ -115,6 +122,7 @@ public class DonationBoxDataManager {
     }
 
     public static class BoxInfo {
+        public final ResourceKey<Level> dimension;
         public final UUID ownerUuid;
         public final BlockPos pos;
         public int destructionProgress;
@@ -122,6 +130,11 @@ public class DonationBoxDataManager {
         public int tickCounter;
 
         public BoxInfo(UUID ownerUuid, BlockPos pos) {
+            this(Level.OVERWORLD, ownerUuid, pos);
+        }
+
+        public BoxInfo(ResourceKey<Level> dimension, UUID ownerUuid, BlockPos pos) {
+            this.dimension = dimension != null ? dimension : Level.OVERWORLD;
             this.ownerUuid = ownerUuid;
             this.pos = pos;
             this.destructionProgress = 0;

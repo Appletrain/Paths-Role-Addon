@@ -1,4 +1,4 @@
-package org.agmas.pathsrole.mixin;
+package org.agmas.pathsrole.mixin.client;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.player.Input;
@@ -20,7 +20,6 @@ public class KeyboardInputMixin {
         if (client == null || client.player == null) return;
         var shionComp = PathsroleComponents.getShionComponent(client.player);
         if (shionComp != null && shionComp.isSitting()) {
-            // 死后/旁观时不能继续锁键盘：否则坐碗被强杀后，整局旁观都无法移动
             if (client.player.isSpectator() || !client.player.isAlive()) {
                 return;
             }
@@ -40,15 +39,12 @@ public class KeyboardInputMixin {
         if (client == null || client.player == null) return;
         ReimuPlayerComponent comp = PathsroleComponents.getReimuComponent(client.player);
         if (comp == null || comp.getJumpAllowedTicks() <= 0) return;
+        if (!client.player.getAbilities().mayfly) return;
 
         Input self = (Input)(Object)this;
         long window = client.getWindow().getWindow();
-        if (GLFW.glfwGetKey(window, GLFW.GLFW_KEY_SPACE) == GLFW.GLFW_PRESS) {
-            if (!self.jumping) {
-                self.jumping = true;
-            }
-            client.player.getAbilities().mayfly = true;
-            client.player.getAbilities().flying = true;
+        if (GLFW.glfwGetKey(window, GLFW.GLFW_KEY_SPACE) == GLFW.GLFW_PRESS && !self.jumping) {
+            self.jumping = true;
         }
     }
 }

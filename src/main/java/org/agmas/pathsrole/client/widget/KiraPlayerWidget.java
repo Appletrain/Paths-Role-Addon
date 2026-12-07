@@ -36,8 +36,6 @@ public class KiraPlayerWidget extends Button {
         super(x, y, 16, 16, Component.nullToEmpty(displayTarget.getProfile().getName()), (a) -> {
             AbstractClientPlayer player = Minecraft.getInstance().player;
             if (player != null) {
-                KiraPlayerComponent kiraComponent = PathsroleComponents.KIRA_PLAYER_KEY.get(player);
-                
                 boolean isSelfOrTeammate = false;
                 if (displayTarget.getProfile().getId().equals(player.getUUID())) {
                     isSelfOrTeammate = true;
@@ -90,8 +88,11 @@ public class KiraPlayerWidget extends Button {
             AbstractClientPlayer player = Minecraft.getInstance().player;
             if (player == null) return false;
             
-            KiraPlayerComponent kiraComponent = PathsroleComponents.KIRA_PLAYER_KEY.get(player);
-            SREPlayerShopComponent shopComponent = SREPlayerShopComponent.KEY.get(player);
+            KiraPlayerComponent kiraComponent = PathsroleComponents.KIRA_PLAYER_KEY.getNullable(player);
+            SREPlayerShopComponent shopComponent = SREPlayerShopComponent.KEY.getNullable(player);
+            if (kiraComponent == null || shopComponent == null) {
+                return false;
+            }
             
             if (kiraComponent.isMarked(displayTarget.getProfile().getId())) {
                 if (shopComponent.balance >= 90) {

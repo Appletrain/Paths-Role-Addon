@@ -16,7 +16,6 @@ import org.agmas.pathsrole.client.widget.WantedPosterPlayerWidget;
 import org.agmas.pathsrole.init.ModRoles;
 import org.agmas.pathsrole.network.WantedPosterSignC2SPacket;
 
-import java.awt.*;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -89,7 +88,7 @@ public class WantedPosterScreen extends Screen {
         }
 
         boolean empty = candidates.isEmpty();
-        searchWidget.setTextColor(empty ? Color.RED.getRGB() : Color.WHITE.getRGB());
+        searchWidget.setTextColor(empty ? 0xFFFF0000 : 0xFFFFFFFF);
 
         for (int i = 0; i < candidates.size(); i++) {
             int col = i % 8;

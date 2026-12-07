@@ -20,7 +20,7 @@ public class PlayerProfileFetcher {
     private static final long CACHE_TTL_MS = 300_000;
 
     public static GameProfile fetchGameProfile(String playerName) {
-        if (playerName == null || playerName.isEmpty()) {
+        if (!SkinUrlValidator.isValidPlayerName(playerName)) {
             return null;
         }
         String lower = playerName.toLowerCase();
@@ -94,9 +94,14 @@ public class PlayerProfileFetcher {
     }
 
     private static String fetchUrl(String url) {
+        if (!SkinUrlValidator.isValidMojangApiUrl(url)) {
+            return null;
+        }
+        HttpURLConnection con = null;
         try {
-            URL obj = new URL(url);
-            HttpURLConnection con = (HttpURLConnection) obj.openConnection();
+            URL obj = java.net.URI.create(url).toURL();
+            con = (HttpURLConnection) obj.openConnection();
+            con.setInstanceFollowRedirects(false);
             con.setRequestMethod("GET");
             con.setConnectTimeout(5000);
             con.setReadTimeout(5000);
@@ -106,19 +111,17 @@ public class PlayerProfileFetcher {
                 return null;
             }
 
-            java.io.BufferedReader in = new java.io.BufferedReader(
-                    new java.io.InputStreamReader(con.getInputStream()));
-            String inputLine;
-            StringBuilder response = new StringBuilder();
-
-            while ((inputLine = in.readLine()) != null) {
-                response.append(inputLine);
+            byte[] bytes = SkinUrlValidator.readBoundedBytes(con.getInputStream(), SkinUrlValidator.MAX_JSON_BYTES);
+            if (bytes == null) {
+                return null;
             }
-            in.close();
-
-            return response.toString();
+            return new String(bytes, StandardCharsets.UTF_8);
         } catch (Exception e) {
             return null;
+        } finally {
+            if (con != null) {
+                con.disconnect();
+            }
         }
     }
 

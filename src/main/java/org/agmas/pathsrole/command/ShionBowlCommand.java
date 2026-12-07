@@ -31,12 +31,7 @@ public class ShionBowlCommand {
                                     .withStyle(ChatFormatting.RED));
                             return 0;
                         }
-                        BlockPos bowlPos = comp.getPlacedBowlPos();
-                        comp.stopBowlSitting();
-                        sp.removeEffect(MobEffects.GLOWING);
-                        if (bowlPos != null) {
-                            sp.serverLevel().removeBlock(bowlPos, false);
-                        }
+                        comp.exitBowlSitting(true);
                         GameUtils.teleportBackToRoom(sp);
                         source.sendSuccess(() -> Component.literal("Bowl sitting cancelled.")
                                 .withStyle(ChatFormatting.GREEN), true);

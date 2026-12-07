@@ -10,9 +10,9 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.server.level.ServerPlayer;
-import org.agmas.noellesroles.game.roles.innocence.fool.ShrineSequence;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.ReimuPlayerComponent;
+import org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.ShrineSequence;
 import org.agmas.pathsrole.init.ModRoles;
 import org.agmas.pathsrole.network.ReimuBarrierPacket;
 import org.agmas.pathsrole.network.BanListRequestPayload;
@@ -87,13 +87,14 @@ public class ReimuPacketHandler {
             if (player == null || player.level().isClientSide()) {
                 return;
             }
-            SREGameWorldComponent gameWorld = (SREGameWorldComponent) SREGameWorldComponent.KEY.get( player.level());
-            if (gameWorld == null || !gameWorld.isRunning() || !gameWorld.isRole((Player) player, ModRoles.REIMU)) {
+            SREGameWorldComponent gameWorld = (SREGameWorldComponent) SREGameWorldComponent.KEY.get(player.level());
+            if (gameWorld == null || !gameWorld.isRunning()
+                    || !gameWorld.isRole((Player) player, ModRoles.REIMU)
+                    || !GameUtils.isPlayerAliveAndSurvival(player)) {
                 return;
             }
-            // 只允许拉黑「在线玩家」：原来可以对任意 UUID 反复投喂，把静态 Set 撑爆
             java.util.UUID targetUuid = payload.playerUuid();
-            if (targetUuid == null || player.getServer() == null) {
+            if (targetUuid == null || targetUuid.equals(player.getUUID()) || player.getServer() == null) {
                 return;
             }
             if (player.getServer().getPlayerList().getPlayer(targetUuid) == null) {

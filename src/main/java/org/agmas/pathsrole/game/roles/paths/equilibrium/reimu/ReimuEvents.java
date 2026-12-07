@@ -61,7 +61,6 @@ import org.agmas.noellesroles.commands.BroadcastCommand;
 
 import org.agmas.noellesroles.game.modifier.NRModifiers;
 import org.agmas.noellesroles.init.ModEffects;
-import org.agmas.noellesroles.game.roles.innocence.fool.ShrineSequence;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.content.block.DonationBoxBlockEntity;
@@ -156,13 +155,15 @@ public class ReimuEvents {
                 }
             }
             PathsRoleMod.LOGGER.info("[\u8d5b\u94b1\u7bb1] \u6e38\u620f\u7ed3\u675f\uff0c\u5f00\u59cb\u6e05\u9664\u6240\u6709\u8d5b\u94b1\u7bb1");
-            ArrayList<BlockPos> boxesToRemove = new ArrayList<BlockPos>();
-            for (Map.Entry<BlockPos, DonationBoxDataManager.BoxInfo> entry : DonationBoxDataManager.getAllBoxes().entrySet()) {
-                boxesToRemove.add(entry.getKey());
-            }
+            ArrayList<DonationBoxDataManager.BoxInfo> boxesToRemove =
+                    new ArrayList<DonationBoxDataManager.BoxInfo>(DonationBoxDataManager.getAllBoxes().values());
             PathsRoleMod.LOGGER.info("[\u8d5b\u94b1\u7bb1] \u627e\u5230 {} \u4e2a\u8d5b\u94b1\u7bb1\u9700\u8981\u6e05\u9664", boxesToRemove.size());
-            for (BlockPos pos : boxesToRemove) {
-                level.destroyBlock(pos, false);
+            var server = level.getServer();
+            for (DonationBoxDataManager.BoxInfo info : boxesToRemove) {
+                ServerLevel boxLevel = server != null ? server.getLevel(info.dimension) : level;
+                if (boxLevel != null && boxLevel.isLoaded(info.pos)) {
+                    boxLevel.destroyBlock(info.pos, false);
+                }
             }
             DonationBoxDataManager.reset();
             for (ServerPlayer sp : level.players()) {
@@ -342,13 +343,13 @@ public class ReimuEvents {
                         return;
                     }
                     wmcca.removeModifier(sp.getUUID(), SEModifiers.LOVERS, true);
-                    LoversComponent loverComp = LoversComponent.KEY.get(sp);
+                    LoversComponent loverComp = LoversComponent.KEY.getNullable(sp);
                     if (loverComp != null && loverComp.isLover()) {
                         UUID otherUUID = loverComp.getLover();
                         if (otherUUID != null) {
                             Player other = sp.serverLevel().getPlayerByUUID(otherUUID);
                             if (other != null) {
-                                LoversComponent otherComp = LoversComponent.KEY.get(other);
+                                LoversComponent otherComp = LoversComponent.KEY.getNullable(other);
                                 if (otherComp != null) {
                                     otherComp.setLover(null);
                                     otherComp.sync();
@@ -363,26 +364,6 @@ public class ReimuEvents {
                             .withStyle(ChatFormatting.RED), true);
                 }
             }
-        });
-
-        AllowGameEnd.EVENT.register((serverLevel, winStatus, isLooseEndsMode) -> {
-            if (ModRoles.REIMU == null) return GameUtils.WinStatus.NOT_MODIFY;
-            if (winStatus == null) return GameUtils.WinStatus.NOT_MODIFY;
-            if (winStatus == GameUtils.WinStatus.CUSTOM) {
-                SREGameWorldComponent game = SREGameWorldComponent.KEY.get(serverLevel);
-                if (game == null) return GameUtils.WinStatus.NOT_MODIFY;
-                boolean reimuAlive = false;
-                for (ServerPlayer p : serverLevel.players()) {
-                    if (GameUtils.isPlayerAliveAndSurvival(p) && game.isRole(p, ModRoles.REIMU)) {
-                        reimuAlive = true;
-                        break;
-                    }
-                }
-                if (reimuAlive) {
-                    return GameUtils.WinStatus.NOT_MODIFY;
-                }
-            }
-            return GameUtils.WinStatus.NOT_MODIFY;
         });
     }
 
@@ -428,7 +409,7 @@ public class ReimuEvents {
                 DonationBoxBlockEntity be = (DonationBoxBlockEntity)blockEntity;
                 be.setOwner((Player)player);
             }
-            DonationBoxDataManager.registerBox(placePos, player.getUUID());
+            DonationBoxDataManager.registerBox(player.level().dimension(), placePos, player.getUUID());
             comp.incrementDonationBoxCount();
             player.getMainHandItem().shrink(1);
             return true;

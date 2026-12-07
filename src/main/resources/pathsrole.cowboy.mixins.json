@@ -3,7 +3,8 @@
   "package": "org.agmas.pathsrole.mixin",
   "compatibilityLevel": "JAVA_21",
   "mixins": [
-    "CowboyDuelPacketMixin"
+    "CowboyDuelPacketMixin",
+    "WesternCowboyComponentMixin"
   ],
   "injectors": {
     "defaultRequire": 1

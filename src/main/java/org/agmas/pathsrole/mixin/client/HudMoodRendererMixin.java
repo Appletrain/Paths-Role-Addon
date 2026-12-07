@@ -1,4 +1,4 @@
-package org.agmas.pathsrole.mixin;
+package org.agmas.pathsrole.mixin.client;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
@@ -11,12 +11,6 @@ import org.agmas.pathsrole.init.ModRoles;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 
-/**
- * 心情 HUD 的图标替换（灵梦 / 猪）。
- * <p>原来用的是 {@code @Redirect}，它对同一个调用点是排他的：只要另一个模组也在
- * 同一个 {@code blitSprite} 上用 {@code @Redirect}，两者必然有一个应用失败。
- * 改用 MixinExtras 的 {@code @WrapOperation}，可以和其他模组的改写叠加。
- */
 @Mixin(value = {HudMoodRenderer.class})
 public class HudMoodRendererMixin {
 

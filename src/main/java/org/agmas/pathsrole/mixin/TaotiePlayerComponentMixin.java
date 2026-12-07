@@ -1,8 +1,10 @@
 package org.agmas.pathsrole.mixin;
 
+import com.habi.roleport.role.component.taotie.TaotiePlayerComponent;
 import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameUtils;
+import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -13,7 +15,7 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(targets = "com.habi.roleport.role.component.taotie.TaotiePlayerComponent")
+@Mixin(TaotiePlayerComponent.class)
 public class TaotiePlayerComponentMixin {
 
     @Inject(method = "swallowPlayer", at = @At("HEAD"), cancellable = true)
@@ -26,7 +28,9 @@ public class TaotiePlayerComponentMixin {
             var player = ((RoleComponent) (Object) this).getPlayer();
             if (player instanceof ServerPlayer sp) {
                 sp.displayClientMessage(
-                        Component.literal("§c对方是博丽灵梦，无法吞噬。"), true);
+                        Component.translatable("message.pathsrole.reimu.cannot_devour")
+                                .withStyle(ChatFormatting.RED),
+                        true);
             }
             cir.setReturnValue(false);
         }

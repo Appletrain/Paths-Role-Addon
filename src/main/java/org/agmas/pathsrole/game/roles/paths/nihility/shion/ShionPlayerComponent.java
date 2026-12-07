@@ -1,6 +1,7 @@
 package org.agmas.pathsrole.game.roles.paths.nihility.shion;
 
 import io.wifi.starrailexpress.api.RoleComponent;
+import io.wifi.starrailexpress.api.SparseRoleSlotKey;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -23,16 +24,13 @@ import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.init.ModBlocks;
 import org.agmas.pathsrole.init.ModRoles;
 import org.jetbrains.annotations.NotNull;
-import org.ladysnake.cca.api.v3.component.ComponentKey;
-import org.ladysnake.cca.api.v3.component.tick.ClientTickingComponent;
 import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
 public class ShionPlayerComponent
 implements RoleComponent,
-ServerTickingComponent,
-ClientTickingComponent {
+ServerTickingComponent {
 
-    public static final ComponentKey<ShionPlayerComponent> KEY = PathsroleComponents.SHION_PLAYER_KEY;
+    public static final SparseRoleSlotKey<ShionPlayerComponent> KEY = PathsroleComponents.SHION_PLAYER_KEY;
 
     // ============================================================
     //  常量
@@ -174,7 +172,7 @@ ClientTickingComponent {
         if (recipient != null && recipient == this.player) {
             tag.putBoolean("Private", true);
             CompoundTag full = new CompoundTag();
-            this.writeToNbt(full, buf.registryAccess());
+            this.writeToSyncNbt(full, buf.registryAccess());
             tag.put("Data", full);
         }
         buf.writeNbt(tag);
@@ -189,7 +187,7 @@ ClientTickingComponent {
         this.isSitting = tag.getBoolean("IsSitting");
         this.sittingTicks = tag.getInt("SittingTicks");
         if (tag.getBoolean("Private") && tag.contains("Data")) {
-            this.readFromNbt(tag.getCompound("Data"), buf.registryAccess());
+            this.readFromSyncNbt(tag.getCompound("Data"), buf.registryAccess());
         }
     }
 
@@ -639,10 +637,6 @@ ClientTickingComponent {
                 + this.player.getRandom().nextInt(MISFORTUNE_MAX_INTERVAL - MISFORTUNE_MIN_INTERVAL + 1);
     }
 
-    @Override
-    public void clientTick() {
-    }
-
     // ============================================================
     //  NBT 持久化
     // ============================================================
@@ -717,11 +711,31 @@ ClientTickingComponent {
 
     @Override
     public void readFromSyncNbt(@NotNull CompoundTag tag, @NotNull HolderLookup.Provider registryLookup) {
-        this.readFromNbt(tag, registryLookup);
+        this.debtValue = tag.getInt("DebtValue");
+        this.totalGoldDrained = tag.getInt("TotalGoldDrained");
+        this.debtTarget = tag.getInt("DebtTarget");
+        this.begCooldown = tag.getInt("BegCooldown");
+        this.isSitting = tag.getBoolean("IsSitting");
+        this.sittingTicks = tag.getInt("SittingTicks");
+        this.bowlCooldown = tag.getInt("BowlCooldown");
+        this.bowlPurchaseCount = tag.getInt("BowlPurchaseCount");
+        this.winTriggered = tag.getBoolean("WinTriggered");
+        this.persistentWinTriggered = tag.getBoolean("PersistentWinTriggered");
+        this.hasBeggedBefore = tag.getBoolean("HasBeggedBefore");
     }
 
     @Override
     public void writeToSyncNbt(@NotNull CompoundTag tag, @NotNull HolderLookup.Provider registryLookup) {
-        this.writeToNbt(tag, registryLookup);
+        tag.putInt("DebtValue", this.debtValue);
+        tag.putInt("TotalGoldDrained", this.totalGoldDrained);
+        tag.putInt("DebtTarget", this.debtTarget);
+        tag.putInt("BegCooldown", this.begCooldown);
+        tag.putBoolean("IsSitting", this.isSitting);
+        tag.putInt("SittingTicks", this.sittingTicks);
+        tag.putInt("BowlCooldown", this.bowlCooldown);
+        tag.putInt("BowlPurchaseCount", this.bowlPurchaseCount);
+        tag.putBoolean("WinTriggered", this.winTriggered);
+        tag.putBoolean("PersistentWinTriggered", this.persistentWinTriggered);
+        tag.putBoolean("HasBeggedBefore", this.hasBeggedBefore);
     }
 }

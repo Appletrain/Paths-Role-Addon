@@ -159,6 +159,9 @@ public class SkinTextureManager {
     }
 
     private static CompletableFuture<ResourceLocation> loadFromUrl(String playerName, String skinUrl) {
+        if (!org.agmas.pathsrole.util.SkinUrlValidator.isValidMojangTextureUrl(skinUrl)) {
+            return CompletableFuture.completedFuture(null);
+        }
         String key = "url_" + skinUrl.hashCode();
         if (triedSkins.containsKey(key)) {
             return CompletableFuture.completedFuture(nameCache.get(key));

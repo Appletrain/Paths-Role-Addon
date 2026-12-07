@@ -1,0 +1,397 @@
+package org.agmas.pathsrole;
+
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.agmas.pathsrole.util.SkinUrlValidator;
+import org.junit.jupiter.api.Test;
+
+import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
+import java.io.IOException;
+import java.net.URISyntaxException;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class PathsRoleAuditTest {
+
+    private static Path getProjectDir() {
+        String prop = System.getProperty("pathsrole.projectDir");
+        assertNotNull(prop, "pathsrole.projectDir system property must be set");
+        return Path.of(prop);
+    }
+
+    private static Path getCompiledMainRoot() throws URISyntaxException {
+        URL marker = SkinUrlValidator.class.getProtectionDomain().getCodeSource().getLocation();
+        assertNotNull(marker, "Compiled main output root should be resolvable");
+        return Path.of(marker.toURI());
+    }
+
+    @Test
+    void testSkinUrlValidatorBlocksSsrfAndOversizedResponses() throws IOException {
+        assertTrue(SkinUrlValidator.isValidPlayerName("Steve_123"));
+        assertFalse(SkinUrlValidator.isValidPlayerName(""));
+        assertFalse(SkinUrlValidator.isValidPlayerName("../etc/passwd"));
+        assertFalse(SkinUrlValidator.isValidPlayerName("TooLongPlayerName123"));
+
+        assertTrue(SkinUrlValidator.isValidMojangTextureUrl(
+                "http://textures.minecraft.net/texture/0123456789abcdef0123456789abcdef"));
+        assertTrue(SkinUrlValidator.isValidMojangTextureUrl(
+                "https://textures.minecraft.net/texture/abcdef0123456789abcdef0123456789"));
+
+        assertFalse(SkinUrlValidator.isValidMojangTextureUrl("http://127.0.0.1/texture/0123456789abcdef"));
+        assertFalse(SkinUrlValidator.isValidMojangTextureUrl("http://169.254.169.254/latest/meta-data/"));
+        assertFalse(SkinUrlValidator.isValidMojangTextureUrl("https://localhost/texture/0123456789abcdef"));
+        assertFalse(SkinUrlValidator.isValidMojangTextureUrl(
+                "https://textures.minecraft.net:8080/texture/0123456789abcdef"));
+        assertFalse(SkinUrlValidator.isValidMojangTextureUrl(
+                "https://user@textures.minecraft.net/texture/0123456789abcdef"));
+        assertFalse(SkinUrlValidator.isValidMojangTextureUrl(
+                "https://textures.minecraft.net/texture/0123456789abcdef?redirect=1"));
+        assertFalse(SkinUrlValidator.isValidMojangTextureUrl(
+                "https://textures.minecraft.net/texture/../admin"));
+        assertFalse(SkinUrlValidator.isValidMojangTextureUrl("file:///etc/passwd"));
+        assertFalse(SkinUrlValidator.isValidMojangTextureUrl(
+                "https://evil.example.com/texture/0123456789abcdef"));
+
+        assertTrue(SkinUrlValidator.isValidMojangApiUrl(
+                "https://api.mojang.com/users/profiles/minecraft/Notch"));
+        assertTrue(SkinUrlValidator.isValidMojangApiUrl(
+                "https://sessionserver.mojang.com/session/minecraft/profile/069a79f444e94726a5befca90e38aaf5"));
+        assertFalse(SkinUrlValidator.isValidMojangApiUrl(
+                "http://api.mojang.com/users/profiles/minecraft/Notch"));
+        assertFalse(SkinUrlValidator.isValidMojangApiUrl(
+                "https://api.mojang.com:8443/users/profiles/minecraft/Notch"));
+        assertFalse(SkinUrlValidator.isValidMojangApiUrl("https://127.0.0.1/session"));
+
+        byte[] smallPayload = new byte[1024];
+        byte[] readOk = SkinUrlValidator.readBoundedBytes(new ByteArrayInputStream(smallPayload), SkinUrlValidator.MAX_SKIN_BYTES);
+        assertNotNull(readOk);
+        assertEquals(1024, readOk.length);
+
+        byte[] oversizedPayload = new byte[SkinUrlValidator.MAX_SKIN_BYTES + 1];
+        assertThrows(IOException.class, () -> SkinUrlValidator.readBoundedBytes(
+                new ByteArrayInputStream(oversizedPayload), SkinUrlValidator.MAX_SKIN_BYTES));
+    }
+
+    @Test
+    void testDedicatedServerBytecodeIsolation() throws Exception {
+        Path mainRoot = getCompiledMainRoot();
+        assertTrue(Files.isDirectory(mainRoot), "Main classes directory should exist: " + mainRoot);
+
+        List<String> violations = new ArrayList<>();
+        List<String> forbiddenTokens = List.of(
+                "net/minecraft/client/",
+                "com/mojang/blaze3d/",
+                "org/lwjgl/",
+                "io/wifi/starrailexpress/client/",
+                "org/agmas/pathsrole/client/",
+                "java/awt/"
+        );
+
+        try (Stream<Path> walk = Files.walk(mainRoot)) {
+            walk.filter(p -> p.toString().endsWith(".class")).forEach(classFile -> {
+                String rel = mainRoot.relativize(classFile).toString().replace('\\', '/');
+                if (rel.startsWith("org/agmas/pathsrole/client/")
+                        || rel.startsWith("org/agmas/pathsrole/mixin/client/")
+                        || rel.startsWith("org/agmas/pathsrole/input/")
+                        || rel.equals("org/agmas/pathsrole/PathsRoleModClient.class")
+                        || rel.startsWith("org/agmas/pathsrole/PathsRoleModClient$")) {
+                    return;
+                }
+                try {
+                    for (String utf : extractConstantPoolUtf8(classFile)) {
+                        for (String forbidden : forbiddenTokens) {
+                            if (utf.contains(forbidden)) {
+                                violations.add(rel + " -> " + utf);
+                            }
+                        }
+                    }
+                } catch (IOException e) {
+                    violations.add(rel + " -> failed to parse class file: " + e.getMessage());
+                }
+            });
+        }
+
+        assertTrue(violations.isEmpty(),
+                "Server/common classes must not reference client-only or java.awt classes:\n"
+                        + String.join("\n", violations));
+    }
+
+    @Test
+    void testMixinConfigsAndResourcesIntegrity() throws Exception {
+        Path projectDir = getProjectDir();
+        Path resRoot = projectDir.resolve("src/main/resources");
+        Path mainRoot = getCompiledMainRoot();
+
+        assertFalse(Files.exists(projectDir.resolve("src/main/java/org/agmas/noellesroles")),
+                "Foreign org.agmas.noellesroles source package must be removed");
+
+        JsonObject fabricMod = JsonParser.parseString(
+                Files.readString(resRoot.resolve("fabric.mod.json"), StandardCharsets.UTF_8)).getAsJsonObject();
+        String iconPath = fabricMod.get("icon").getAsString();
+        assertTrue(Files.isRegularFile(resRoot.resolve(iconPath)), "Mod icon must exist: " + iconPath);
+        assertFalse(fabricMod.has("custom") && fabricMod.getAsJsonObject("custom").has("cardinal-components"),
+                "Permanent player CCA entries must be removed after SparseRoleSlotKey migration");
+
+        for (String mixinJsonName : List.of(
+                "pathsrole.mixins.json",
+                "pathsrole.cowboy.mixins.json",
+                "pathsrole.habi_role_port.mixins.json")) {
+            JsonObject mixinCfg = JsonParser.parseString(
+                    Files.readString(resRoot.resolve(mixinJsonName), StandardCharsets.UTF_8)).getAsJsonObject();
+            String pkg = mixinCfg.get("package").getAsString().replace('.', '/');
+
+            if (mixinCfg.has("mixins")) {
+                for (JsonElement el : mixinCfg.getAsJsonArray("mixins")) {
+                    String cls = el.getAsString();
+                    assertFalse(cls.startsWith("client."),
+                            mixinJsonName + " server mixins must not include client mixin " + cls);
+                    Path classPath = mainRoot.resolve(pkg + "/" + cls.replace('.', '/') + ".class");
+                    assertTrue(Files.isRegularFile(classPath),
+                            "Missing compiled server mixin class for " + mixinJsonName + ": " + classPath);
+                }
+            }
+            if (mixinCfg.has("client")) {
+                for (JsonElement el : mixinCfg.getAsJsonArray("client")) {
+                    String cls = el.getAsString();
+                    Path classPath = mainRoot.resolve(pkg + "/" + cls.replace('.', '/') + ".class");
+                    assertTrue(Files.isRegularFile(classPath),
+                            "Missing compiled client mixin class for " + mixinJsonName + ": " + classPath);
+                }
+            }
+        }
+
+        JsonObject sounds = JsonParser.parseString(
+                Files.readString(resRoot.resolve("assets/pathsrole/sounds.json"), StandardCharsets.UTF_8)).getAsJsonObject();
+        assertTrue(sounds.has("sheer_heart_step"));
+        assertTrue(sounds.has("sheer_heart_bomb"));
+        for (Map.Entry<String, JsonElement> entry : sounds.entrySet()) {
+            JsonObject eventObj = entry.getValue().getAsJsonObject();
+            for (JsonElement soundEl : eventObj.getAsJsonArray("sounds")) {
+                if (soundEl.isJsonObject()) {
+                    JsonObject soundObj = soundEl.getAsJsonObject();
+                    if (soundObj.has("type") && "event".equals(soundObj.get("type").getAsString())) {
+                        continue;
+                    }
+                    String soundName = soundObj.get("name").getAsString();
+                    verifyLocalSoundExists(resRoot, soundName);
+                } else {
+                    verifyLocalSoundExists(resRoot, soundEl.getAsString());
+                }
+            }
+        }
+    }
+
+    @Test
+    void testLangFilesValidAndAlignedWithGameplayDecisions() throws IOException {
+        Path resRoot = getProjectDir().resolve("src/main/resources");
+        JsonObject zh = JsonParser.parseString(
+                Files.readString(resRoot.resolve("assets/pathsrole/lang/zh_cn.json"), StandardCharsets.UTF_8)).getAsJsonObject();
+        JsonObject en = JsonParser.parseString(
+                Files.readString(resRoot.resolve("assets/pathsrole/lang/en_us.json"), StandardCharsets.UTF_8)).getAsJsonObject();
+
+        String zhKiraDesc = zh.get("star.role.pathsrole.kira.desc").getAsString();
+        String enKiraDesc = en.get("star.role.pathsrole.kira.desc").getAsString();
+        assertTrue(zhKiraDesc.contains("30秒") && !zhKiraDesc.contains("3分钟"));
+        assertTrue(enKiraDesc.contains("30 seconds") && !enKiraDesc.contains("3 minutes"));
+
+        String zhKiraInfo = zh.get("info.screen.roleid.pathsrole.kira").getAsString();
+        String enKiraInfo = en.get("info.screen.roleid.pathsrole.kira").getAsString();
+        assertTrue(zhKiraInfo.contains("30秒") && !zhKiraInfo.contains("3分钟"));
+        assertTrue(enKiraInfo.contains("30 seconds") && !enKiraInfo.contains("3 minutes"));
+
+        String zhShionDetail = zh.get("role.pathsrole.shion.detail").getAsString();
+        String enShionDetail = en.get("role.pathsrole.shion.detail").getAsString();
+        assertTrue(zhShionDetail.contains("60 秒") && zhShionDetail.contains("4 格")
+                && !zhShionDetail.contains("40秒") && !zhShionDetail.contains("40 秒"));
+        assertTrue(enShionDetail.contains("60s") && enShionDetail.contains("4 blocks") && !enShionDetail.contains("40s"));
+
+        String zhPigDetail = zh.get("role.pathsrole.pig.detail").getAsString();
+        String enPigDetail = en.get("role.pathsrole.pig.detail").getAsString();
+        assertTrue(zhPigDetail.contains("1块猪排") && !zhPigDetail.contains("三块猪排"));
+        assertTrue(enPigDetail.contains("1 porkchop") && !enPigDetail.contains("3 porkchops"));
+
+        assertTrue(zh.has("item.pathsrole.speed_cookie"));
+        assertTrue(en.has("item.pathsrole.speed_cookie"));
+        assertTrue(zh.has("hud.pathsrole.kira.bites_remaining"));
+        assertTrue(en.has("hud.pathsrole.kira.bites_remaining"));
+        assertTrue(zh.has("hud.pathsrole.kira.bites_used"));
+        assertTrue(en.has("hud.pathsrole.kira.bites_used"));
+    }
+
+    @Test
+    void testRoleMethodDispatcherMixinSignatureValid() throws Exception {
+        Class<?> mixinClass = Class.forName(
+                "org.agmas.pathsrole.mixin.RoleMethodDispatcherMixin",
+                false,
+                PathsRoleAuditTest.class.getClassLoader());
+        var methods = java.util.Arrays.stream(mixinClass.getDeclaredMethods())
+                .filter(m -> m.getName().equals("pathsrole$reimuTaskReward"))
+                .toList();
+        assertEquals(1, methods.size(), "Expected exactly one pathsrole$reimuTaskReward handler");
+        var handler = methods.get(0);
+        assertEquals(void.class, handler.getReturnType());
+        assertEquals(3, handler.getParameterCount(),
+                "WrapOperation on addToBalance(I)V must take (SREPlayerShopComponent, int, Operation)");
+        assertEquals("io.wifi.starrailexpress.cca.SREPlayerShopComponent",
+                handler.getParameterTypes()[0].getName());
+        assertEquals(int.class, handler.getParameterTypes()[1]);
+        assertEquals("com.llamalad7.mixinextras.injector.wrapoperation.Operation",
+                handler.getParameterTypes()[2].getName());
+    }
+
+    @Test
+    void testPigEntityMixinTargetsPlayerAndUsesVanillaPigEyeHeight() throws Exception {
+        Path mixinClassFile = getCompiledMainRoot()
+                .resolve("org/agmas/pathsrole/mixin/PigEntityMixin.class");
+        assertTrue(Files.isRegularFile(mixinClassFile), "Missing PigEntityMixin.class");
+        List<String> utf8 = extractConstantPoolUtf8(mixinClassFile);
+
+        assertTrue(utf8.contains("Lnet/minecraft/world/entity/player/Player;"),
+                "PigEntityMixin must target Player (Player overrides LivingEntity.getDefaultDimensions without super)");
+        assertFalse(utf8.contains("Lnet/minecraft/world/entity/LivingEntity;"),
+                "PigEntityMixin must not target LivingEntity");
+        assertTrue(utf8.contains("net/minecraft/world/entity/EntityType"),
+                "PigEntityMixin must derive pig eye height from vanilla EntityType.PIG");
+        assertTrue(utf8.contains("PIG"),
+                "PigEntityMixin must reference EntityType.PIG");
+    }
+
+    @Test
+    void testPigComponentImplementsClientTickingAndRestoresFormOnRevert() throws Exception {
+        Class<?> pigCompClass = Class.forName(
+                "org.agmas.pathsrole.game.roles.paths.abundance.pig.PigPlayerComponent",
+                false,
+                PathsRoleAuditTest.class.getClassLoader());
+        boolean hasClientTick = java.util.Arrays.stream(pigCompClass.getInterfaces())
+                .anyMatch(i -> i.getName().equals("org.ladysnake.cca.api.v3.component.tick.ClientTickingComponent"));
+        assertTrue(hasClientTick, "PigPlayerComponent should implement ClientTickingComponent to keep eye height synced");
+
+        Path pigEventsClassFile = getCompiledMainRoot()
+                .resolve("org/agmas/pathsrole/game/roles/paths/abundance/pig/PigEvents.class");
+        assertTrue(Files.isRegularFile(pigEventsClassFile), "Missing PigEvents.class");
+        List<String> utf8 = extractConstantPoolUtf8(pigEventsClassFile);
+        assertTrue(utf8.contains("restorePigFormAndState"),
+                "PigEvents must restore pig form and state when reverting rejected role changes");
+        assertTrue(utf8.contains("setPigForm"),
+                "PigEvents must re-enable pig form on PigPlayerComponent");
+        assertTrue(utf8.contains("onRemoveRole"),
+                "PigEvents must clean up rejected role components before restoring pig form");
+    }
+
+    @Test
+    void testFlowerDollResetsAfterEasterEggAndSupportsRepeatedCycles() {
+        int clicks = 0;
+        for (int cycle = 0; cycle < 2; cycle++) {
+            for (int expected = 1; expected < org.agmas.pathsrole.content.block.FlowerDollBlockEntity.EASTER_CLICK_COUNT; expected++) {
+                var step = org.agmas.pathsrole.content.block.FlowerDollBlockEntity.computeClickStep(clicks, false);
+                assertEquals(expected, step.triggeredClick());
+                assertEquals(expected, step.nextClickCount());
+                assertFalse(step.startCountdown());
+                assertFalse(step.resetAfterEaster());
+                clicks = step.nextClickCount();
+            }
+
+            var easterStep = org.agmas.pathsrole.content.block.FlowerDollBlockEntity.computeClickStep(clicks, false);
+            assertEquals(org.agmas.pathsrole.content.block.FlowerDollBlockEntity.EASTER_CLICK_COUNT, easterStep.triggeredClick());
+            assertEquals(0, easterStep.nextClickCount(), "Click count must reset to 0 after easter egg");
+            assertFalse(easterStep.startCountdown());
+            assertTrue(easterStep.resetAfterEaster());
+            clicks = easterStep.nextClickCount();
+        }
+
+        // Legacy world save recovery: already-stuck clickCount >= 42 resets on next click
+        var legacyStep = org.agmas.pathsrole.content.block.FlowerDollBlockEntity.computeClickStep(50, false);
+        assertTrue(legacyStep.triggeredClick() >= org.agmas.pathsrole.content.block.FlowerDollBlockEntity.EASTER_CLICK_COUNT);
+        assertEquals(0, legacyStep.nextClickCount());
+        assertTrue(legacyStep.resetAfterEaster());
+
+        // Explosion mode still starts countdown at 40 clicks without resetting
+        var preExplode = org.agmas.pathsrole.content.block.FlowerDollBlockEntity.computeClickStep(38, true);
+        assertEquals(39, preExplode.nextClickCount());
+        assertFalse(preExplode.startCountdown());
+        var explode = org.agmas.pathsrole.content.block.FlowerDollBlockEntity.computeClickStep(39, true);
+        assertEquals(40, explode.nextClickCount());
+        assertTrue(explode.startCountdown());
+    }
+
+    @Test
+    void testFlowerDollPuffScaleAndContinuousSquashAnimation() {
+        // Puff scale grows monotonically from 1.0x up to 4.0x (> 2x old 1.84x max) and returns to 1.0x at 0
+        assertEquals(1.0f, org.agmas.pathsrole.content.block.FlowerDollBlockEntity.computePuffScale(0), 1e-5f);
+        float prevPuff = 1.0f;
+        for (int c = 1; c <= org.agmas.pathsrole.content.block.FlowerDollBlockEntity.MAX_PUFF_CLICKS; c++) {
+            float puff = org.agmas.pathsrole.content.block.FlowerDollBlockEntity.computePuffScale(c);
+            assertTrue(puff > prevPuff, "Puff scale should strictly increase at click " + c);
+            prevPuff = puff;
+        }
+        assertEquals(4.0f, prevPuff, 1e-5f);
+        assertTrue(prevPuff >= 1.84f * 2.0f, "Max puff scale must be at least 2x the previous 1.84x cap");
+        assertEquals(4.0f, org.agmas.pathsrole.content.block.FlowerDollBlockEntity.computePuffScale(99), 1e-5f);
+
+        // Squash animation matches PlayerDoll/SREPlush exponential rebound and is C0 continuous across ticks
+        double squash = 1.0;
+        for (int tick = 0; tick < 5; tick++) {
+            float startOfTick = org.agmas.pathsrole.content.block.FlowerDollBlockEntity.computeSquashFactor(squash, 0.0f);
+            float midOfTick = org.agmas.pathsrole.content.block.FlowerDollBlockEntity.computeSquashFactor(squash, 0.5f);
+            float endOfTick = org.agmas.pathsrole.content.block.FlowerDollBlockEntity.computeSquashFactor(squash, 1.0f);
+            assertTrue(startOfTick >= midOfTick && midOfTick >= endOfTick,
+                    "Squash must monotonically rebound within each tick without sawtooth reversal");
+
+            double nextSquash = org.agmas.pathsrole.content.block.FlowerDollBlockEntity.decaySquash(squash);
+            if (nextSquash > 0.0) {
+                float nextStart = org.agmas.pathsrole.content.block.FlowerDollBlockEntity.computeSquashFactor(nextSquash, 0.0f);
+                assertEquals(endOfTick, nextStart, 1e-5f,
+                        "End of tick " + tick + " must match start of tick " + (tick + 1) + " seamlessly");
+            }
+            squash = nextSquash;
+        }
+        assertEquals(0.0, squash, 1e-9, "Squash should decay to 0 cleanly");
+        assertEquals(0.0f, org.agmas.pathsrole.content.block.FlowerDollBlockEntity.computeSquashFactor(0.0, 0.5f), 1e-6f);
+        assertEquals(0.0f, org.agmas.pathsrole.content.block.FlowerDollBlockEntity.computeSquashFactor(Double.NaN, 0.5f), 1e-6f);
+    }
+
+    private static void verifyLocalSoundExists(Path resRoot, String soundId) {
+        if (soundId.startsWith("pathsrole:")) {
+            String relPath = soundId.substring("pathsrole:".length());
+            Path ogg = resRoot.resolve("assets/pathsrole/sounds/" + relPath + ".ogg");
+            assertTrue(Files.isRegularFile(ogg), "Missing local .ogg sound file: " + ogg);
+        }
+    }
+
+    private static List<String> extractConstantPoolUtf8(Path classFile) throws IOException {
+        List<String> strings = new ArrayList<>();
+        try (DataInputStream in = new DataInputStream(Files.newInputStream(classFile))) {
+            int magic = in.readInt();
+            assertEquals(0xCAFEBABE, magic, "Invalid class file magic: " + classFile);
+            in.readUnsignedShort(); // minor
+            in.readUnsignedShort(); // major
+            int cpCount = in.readUnsignedShort();
+            for (int i = 1; i < cpCount; i++) {
+                int tag = in.readUnsignedByte();
+                switch (tag) {
+                    case 1 -> strings.add(in.readUTF());
+                    case 3, 4 -> in.skipBytes(4);
+                    case 5, 6 -> {
+                        in.skipBytes(8);
+                        i++;
+                    }
+                    case 7, 8, 16, 19, 20 -> in.skipBytes(2);
+                    case 9, 10, 11, 12, 17, 18 -> in.skipBytes(4);
+                    case 15 -> in.skipBytes(3);
+                    default -> throw new IOException("Unknown constant pool tag " + tag + " in " + classFile);
+                }
+            }
+        }
+        return strings;
+    }
+}

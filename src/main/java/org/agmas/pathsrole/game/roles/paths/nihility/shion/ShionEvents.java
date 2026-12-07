@@ -58,7 +58,6 @@ import org.agmas.harpymodloader.component.WorldModifierComponent;
 import org.agmas.harpymodloader.events.*;
 import org.agmas.noellesroles.commands.BroadcastCommand;
 import org.agmas.noellesroles.game.modifier.NRModifiers;
-import org.agmas.noellesroles.game.roles.innocence.fool.ShrineSequence;
 import org.agmas.noellesroles.utils.RoleUtils;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.cca.PathsroleComponents;
@@ -148,7 +147,7 @@ public class ShionEvents {
                     wmc.addModifier(p.getUUID(), NRModifiers.TAXED, false);
                     // 上游的诅咒是 CursedComponent 驱动的，只写 WorldModifierComponent 是个空壳
                     try {
-                        var cursed = pro.fazeclan.river.stupid_express.modifier.cursed.cca.CursedComponent.KEY.getNullable(p);
+                        var cursed = pro.fazeclan.river.stupid_express.modifier.cursed.cca.CursedComponent.KEY.get(p);
                         if (cursed != null && !cursed.isCursed()) {
                             cursed.setCursed(p.getUUID());
                             cursed.sync();
@@ -179,12 +178,7 @@ public class ShionEvents {
             ServerPlayer sp = handler.getPlayer();
             ShionPlayerComponent comp = PathsroleComponents.getShionComponent(sp);
             if (comp != null && comp.isSitting()) {
-                BlockPos bowlPos = comp.getPlacedBowlPos();
-                comp.stopBowlSitting();
-                sp.removeEffect(MobEffects.GLOWING);
-                if (bowlPos != null) {
-                    sp.serverLevel().removeBlock(bowlPos, false);
-                }
+                comp.exitBowlSitting(true);
                 GameUtils.teleportBackToRoom(sp);
             }
         });
@@ -197,11 +191,7 @@ public class ShionEvents {
                 ShionPlayerComponent comp = PathsroleComponents.getShionComponent(sp);
                 if (comp == null) continue;
                 if (comp.isSitting()) {
-                    BlockPos bowlPos = comp.getPlacedBowlPos();
-                    if (bowlPos != null) {
-                        level.removeBlock(bowlPos, false);
-                    }
-                    sp.removeEffect(MobEffects.GLOWING);
+                    comp.exitBowlSitting(true);
                     GameUtils.teleportBackToRoom(sp);
                 }
             }
@@ -225,7 +215,7 @@ public class ShionEvents {
                 wmc.sync();
                 // 真正让诅咒生效的是 CursedComponent，光加修饰符没有任何效果
                 try {
-                    var cursed = pro.fazeclan.river.stupid_express.modifier.cursed.cca.CursedComponent.KEY.getNullable(sk);
+                    var cursed = pro.fazeclan.river.stupid_express.modifier.cursed.cca.CursedComponent.KEY.get(sk);
                     if (cursed != null && !cursed.isCursed()) {
                         cursed.setCursed(sk.getUUID());
                         cursed.sync();
@@ -276,10 +266,16 @@ public class ShionEvents {
             if (gameWorld == null || !gameWorld.isRunning()) return InteractionResult.PASS;
             if (!gameWorld.isRole(shion, ModRoles.SHION)) return InteractionResult.PASS;
 
+            if (!GameUtils.isPlayerAliveAndSurvival(shion)
+                    || shion.hasEffect(org.agmas.noellesroles.init.ModEffects.SKILL_BANED)) {
+                return InteractionResult.PASS;
+            }
+
             ShionPlayerComponent comp = PathsroleComponents.getShionComponent(shion);
             if (comp == null) return InteractionResult.PASS;
 
             if (!comp.isSitting() && !shion.getMainHandItem().is(ModItems.BEGGING_BOWL)) return InteractionResult.PASS;
+            if (comp.isSitting() && shion.distanceToSqr(target) > 64.0) return InteractionResult.PASS;
 
             if (shion == target) {
                 shion.displayClientMessage(
@@ -368,29 +364,6 @@ public class ShionEvents {
                 }
             }
             return InteractionResult.PASS;
-        });
-
-        // ============================================================
-        //  游戏结束允许 —— 紫菀不阻止游戏结束
-        // ============================================================
-        AllowGameEnd.EVENT.register((serverLevel, winStatus, isLooseEndsMode) -> {
-            if (ModRoles.SHION == null) return GameUtils.WinStatus.NOT_MODIFY;
-
-            SREGameWorldComponent game = SREGameWorldComponent.KEY.get(serverLevel);
-            if (game == null) return GameUtils.WinStatus.NOT_MODIFY;
-
-            boolean shionAlive = false;
-            for (ServerPlayer p : serverLevel.players()) {
-                if (GameUtils.isPlayerAliveAndSurvival(p) && game.isRole(p, ModRoles.SHION)) {
-                    shionAlive = true;
-                    break;
-                }
-            }
-
-            if (shionAlive) {
-                return GameUtils.WinStatus.NOT_MODIFY;
-            }
-            return GameUtils.WinStatus.NOT_MODIFY;
         });
 
         // ============================================================
@@ -568,6 +541,8 @@ public class ShionEvents {
 
         if (!GameUtils.isPlayerAliveAndSurvival(beggar)) return;
         if (!GameUtils.isPlayerAliveAndSurvival(donor)) return;
+        if (beggar.level() != donor.level()) return;
+        if (beggar.distanceToSqr(donor) > 256.0) return;
 
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(beggar.level());
         if (gameWorld == null || !gameWorld.isRunning()) return;
@@ -761,6 +736,25 @@ public class ShionEvents {
     //  施舍者随机效果
     // ============================================================
 
+    private static ItemStack createSpeedCookie() {
+        ItemStack cookie = new ItemStack(Items.COOKIE);
+        cookie.set(DataComponents.ITEM_NAME, Component.translatable("item.pathsrole.speed_cookie"));
+        cookie.set(DataComponents.FOOD,
+                new net.minecraft.world.food.FoodProperties.Builder()
+                        .nutrition(2)
+                        .saturationModifier(0.1F)
+                        .alwaysEdible()
+                        .effect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 200, 1), 1.0F)
+                        .build());
+        return cookie;
+    }
+
+    private static void giveOrDropDonorItem(ServerPlayer donor, ItemStack stack) {
+        if (!donor.getInventory().add(stack)) {
+            donor.drop(stack, false);
+        }
+    }
+
     private static void grantDonorEffect(ServerPlayer donor, ServerPlayer beggar, int amount) {
         int roll = donor.getRandom().nextInt(100);
 
@@ -769,8 +763,14 @@ public class ShionEvents {
                     Component.translatable("message.pathsrole.shion.donor_nothing")
                             .withStyle(ChatFormatting.GRAY),
                     true);
+        } else if (roll < 61) {
+            giveOrDropDonorItem(donor, createSpeedCookie());
+            donor.displayClientMessage(
+                    Component.translatable("message.pathsrole.shion.donor_speed")
+                            .withStyle(ChatFormatting.AQUA),
+                    true);
         } else if (roll < 71) {
-            donor.addItem(ModItems.CANE.getDefaultInstance());
+            giveOrDropDonorItem(donor, ModItems.CANE.getDefaultInstance());
             donor.displayClientMessage(
                     Component.translatable("message.pathsrole.shion.donor_cane")
                             .withStyle(ChatFormatting.GOLD),
@@ -790,20 +790,27 @@ public class ShionEvents {
                             Optional.empty(),
                             List.of(new MobEffectInstance(
                                     MobEffects.INVISIBILITY, 240, 0, false, false, true))));
-            donor.addItem(invisPotion);
+            giveOrDropDonorItem(donor, invisPotion);
             donor.displayClientMessage(
                     Component.translatable("message.pathsrole.shion.donor_invisibility")
                             .withStyle(ChatFormatting.DARK_PURPLE),
                     true);
-        } else if (amount >= 40) {
+        } else {
             ShionPlayerComponent shionComp = PathsroleComponents.getShionComponent(beggar);
-            if (shionComp != null) {
+            if (amount >= 40 && shionComp != null) {
                 shionComp.setShelteredPlayer(donor.getUUID());
                 shionComp.setShelterTicks(3000);
                 donor.addEffect(new MobEffectInstance(MobEffects.GLOWING, 3000, 0, true, false, false));
                 donor.displayClientMessage(
                         Component.translatable("message.pathsrole.shion.donor_shelter")
                                 .withStyle(ChatFormatting.LIGHT_PURPLE),
+                        true);
+            } else {
+                // 未满 40 金币无法触发 1% 庇护时，兜底给予加速曲奇，绝不静默轮空
+                giveOrDropDonorItem(donor, createSpeedCookie());
+                donor.displayClientMessage(
+                        Component.translatable("message.pathsrole.shion.donor_speed")
+                                .withStyle(ChatFormatting.AQUA),
                         true);
             }
         }

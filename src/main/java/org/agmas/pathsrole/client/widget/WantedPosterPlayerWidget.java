@@ -10,7 +10,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import org.agmas.pathsrole.client.screen.WantedPosterScreen;
 
-import java.awt.*;
 import java.util.UUID;
 
 public class WantedPosterPlayerWidget extends Button {
@@ -39,10 +38,10 @@ public class WantedPosterPlayerWidget extends Button {
 
     @Override
     protected void renderWidget(GuiGraphics context, int mouseX, int mouseY, float delta) {
-        int bgColor = this.isHovered() ? new Color(110, 75, 40, 210).getRGB() : new Color(65, 45, 25, 170).getRGB();
+        int bgColor = this.isHovered() ? 0xD26E4B28 : 0xAA412D19;
         context.fill(getX() - 2, getY() - 2, getX() + size + 2, getY() + size + 2, bgColor);
 
-        int borderColor = this.isHovered() ? new Color(220, 180, 120).getRGB() : new Color(155, 115, 70).getRGB();
+        int borderColor = this.isHovered() ? 0xFFDCD478 : 0xFF9B7346;
         context.renderOutline(getX() - 2, getY() - 2, size + 4, size + 4, borderColor);
 
         if (skinTexture != null) {
@@ -58,7 +57,7 @@ public class WantedPosterPlayerWidget extends Button {
     }
 
     private void drawHighlight(GuiGraphics context, int x, int y, int z) {
-        int color = new Color(255, 215, 120, 100).getRGB();
+        int color = 0x64FFD778;
         context.fillGradient(RenderType.guiOverlay(), x, y, x + size, y + size, color, color, z);
     }
 

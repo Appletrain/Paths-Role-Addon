@@ -1,7 +1,5 @@
 package org.agmas.pathsrole.content.item;
 
-import net.fabricmc.api.EnvType;
-import net.fabricmc.api.Environment;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.entity.player.Player;
@@ -11,8 +9,14 @@ import net.minecraft.world.level.Level;
 
 public class DollCraftTabletItem extends Item {
 
+    private static Runnable screenOpener;
+
     public DollCraftTabletItem(Item.Properties properties) {
         super(properties);
+    }
+
+    public static void setScreenOpener(Runnable opener) {
+        screenOpener = opener;
     }
 
     @Override
@@ -27,15 +31,9 @@ public class DollCraftTabletItem extends Item {
         if (user.isSpectator()) {
             return InteractionResultHolder.pass(stack);
         }
-        if (world.isClientSide()) {
-            openDollCraftScreen();
+        if (world.isClientSide() && screenOpener != null) {
+            screenOpener.run();
         }
         return InteractionResultHolder.consume(stack);
-    }
-
-    @Environment(EnvType.CLIENT)
-    private void openDollCraftScreen() {
-        net.minecraft.client.Minecraft.getInstance().setScreen(
-                new org.agmas.pathsrole.client.screen.DollCraftScreen());
     }
 }

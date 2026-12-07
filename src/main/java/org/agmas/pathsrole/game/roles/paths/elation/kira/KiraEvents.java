@@ -22,6 +22,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.player.Player;
 import org.agmas.pathsrole.cca.PathsroleComponents;
+import org.agmas.pathsrole.compat.HabiCoreTargetGuardCompat;
 import org.agmas.pathsrole.game.roles.paths.abundance.josuke.JosukeFistPunchHandler;
 import org.agmas.pathsrole.init.ModRoles;
 import org.agmas.pathsrole.init.ModSounds;
@@ -55,7 +56,10 @@ public class KiraEvents {
                 }
                 if (gameWorld.isRole(player, ModRoles.KIRA)) {
                     kiraAlive = true;
-                } else {
+                } else if (!gameWorld.isRole(player, ModRoles.REIMU)
+                        && !gameWorld.isRole(player, ModRoles.PIG)
+                        && !gameWorld.isRole(player, ModRoles.SHION)
+                        && !gameWorld.isKillerTeam(player)) {
                     otherAlive = true;
                 }
             }
@@ -69,13 +73,26 @@ public class KiraEvents {
         UseEntityCallback.EVENT.register((player, level, hand, entity, hitResult) -> {
             if (!(player instanceof ServerPlayer serverPlayer)) return net.minecraft.world.InteractionResult.PASS;
             if (level.isClientSide()) return net.minecraft.world.InteractionResult.PASS;
+            if (hand != net.minecraft.world.InteractionHand.MAIN_HAND || !player.getMainHandItem().isEmpty()) {
+                return net.minecraft.world.InteractionResult.PASS;
+            }
 
-            if (!GameUtils.isPlayerAliveAndSurvival(player)) return net.minecraft.world.InteractionResult.PASS;
+            if (!GameUtils.isPlayerAliveAndSurvival(player) || player.hasEffect(ModEffects.SKILL_BANED)) {
+                return net.minecraft.world.InteractionResult.PASS;
+            }
             if (!(entity instanceof Player targetPlayer)) return net.minecraft.world.InteractionResult.PASS;
             if (!GameUtils.isPlayerAliveAndSurvival(targetPlayer)) return net.minecraft.world.InteractionResult.PASS;
 
             SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level);
             if (gameWorld == null || !gameWorld.isRunning() || !gameWorld.isRole(player, ModRoles.KIRA)) return net.minecraft.world.InteractionResult.PASS;
+
+            if (HabiCoreTargetGuardCompat.isHarmfulTargetBlocked(serverPlayer, targetPlayer)) {
+                player.displayClientMessage(
+                    Component.translatable("message.pathsrole.kira.cannot_mark_target").withStyle(ChatFormatting.RED),
+                    true
+                );
+                return net.minecraft.world.InteractionResult.FAIL;
+            }
 
             if (player.hasEffect(ModEffects.SAFE_TIME)) {
                 player.displayClientMessage(

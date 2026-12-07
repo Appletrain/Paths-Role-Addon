@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 import net.minecraft.resources.ResourceLocation;
 
+import java.io.InputStream;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -15,6 +16,7 @@ import java.util.concurrent.CompletableFuture;
 public class PlayerSkinUtil {
     private static final Gson GSON = new Gson();
     private static final HttpClient HTTP_CLIENT = HttpClient.newBuilder()
+            .followRedirects(HttpClient.Redirect.NEVER)
             .connectTimeout(java.time.Duration.ofSeconds(5))
             .build();
 
@@ -27,18 +29,29 @@ public class PlayerSkinUtil {
 
     public static CompletableFuture<UUID> getUUIDFromName(String name) {
         return CompletableFuture.supplyAsync(() -> {
-            if (name == null || name.isEmpty()) return null;
+            if (!SkinUrlValidator.isValidPlayerName(name)) {
+                return null;
+            }
+            String url = MOJANG_API + "/users/profiles/minecraft/" + name;
+            if (!SkinUrlValidator.isValidMojangApiUrl(url)) {
+                return getOfflineUUID(name);
+            }
             try {
                 HttpRequest req = HttpRequest.newBuilder()
-                        .uri(URI.create(MOJANG_API + "/users/profiles/minecraft/" + name))
+                        .uri(URI.create(url))
                         .timeout(java.time.Duration.ofSeconds(5))
                         .GET().build();
-                HttpResponse<String> resp = HTTP_CLIENT.send(req, HttpResponse.BodyHandlers.ofString());
+                HttpResponse<InputStream> resp = HTTP_CLIENT.send(req, HttpResponse.BodyHandlers.ofInputStream());
                 if (resp.statusCode() == 200) {
-                    JsonObject json = GSON.fromJson(resp.body(), JsonObject.class);
-                    if (json.has("id")) {
-                        return uuidFromString(json.get("id").getAsString());
+                    byte[] bodyBytes = SkinUrlValidator.readBoundedBytes(resp.body(), SkinUrlValidator.MAX_JSON_BYTES);
+                    if (bodyBytes != null && bodyBytes.length > 0) {
+                        JsonObject json = GSON.fromJson(new String(bodyBytes, StandardCharsets.UTF_8), JsonObject.class);
+                        if (json != null && json.has("id")) {
+                            return uuidFromString(json.get("id").getAsString());
+                        }
                     }
+                } else if (resp.body() != null) {
+                    resp.body().close();
                 }
             } catch (Exception ignored) {
             }
@@ -55,28 +68,45 @@ public class PlayerSkinUtil {
 
     public static CompletableFuture<String> getSkinUrl(UUID uuid) {
         return CompletableFuture.supplyAsync(() -> {
+            if (uuid == null) {
+                return null;
+            }
+            String url = SESSION_SERVER + "/session/minecraft/profile/" + uuid.toString().replace("-", "");
+            if (!SkinUrlValidator.isValidMojangApiUrl(url)) {
+                return null;
+            }
             try {
                 HttpRequest req = HttpRequest.newBuilder()
-                        .uri(URI.create(SESSION_SERVER + "/session/minecraft/profile/" + uuid.toString().replace("-", "")))
+                        .uri(URI.create(url))
                         .timeout(java.time.Duration.ofSeconds(5))
                         .GET().build();
-                HttpResponse<String> resp = HTTP_CLIENT.send(req, HttpResponse.BodyHandlers.ofString());
+                HttpResponse<InputStream> resp = HTTP_CLIENT.send(req, HttpResponse.BodyHandlers.ofInputStream());
                 if (resp.statusCode() == 200) {
-                    JsonObject json = GSON.fromJson(resp.body(), JsonObject.class);
+                    byte[] bodyBytes = SkinUrlValidator.readBoundedBytes(resp.body(), SkinUrlValidator.MAX_JSON_BYTES);
+                    if (bodyBytes == null || bodyBytes.length == 0) {
+                        return null;
+                    }
+                    JsonObject json = GSON.fromJson(new String(bodyBytes, StandardCharsets.UTF_8), JsonObject.class);
+                    if (json == null || !json.has("properties")) {
+                        return null;
+                    }
                     var props = json.getAsJsonArray("properties");
                     for (int i = 0; i < props.size(); i++) {
                         JsonObject prop = props.get(i).getAsJsonObject();
                         if ("textures".equals(prop.get("name").getAsString())) {
                             String value = prop.get("value").getAsString();
                             byte[] decoded = java.util.Base64.getDecoder().decode(value);
-                            String decodedJson = new String(decoded);
+                            String decodedJson = new String(decoded, StandardCharsets.UTF_8);
                             JsonObject textures = GSON.fromJson(decodedJson, JsonObject.class);
                             JsonObject texObj = textures.getAsJsonObject("textures");
-                            if (texObj.has("SKIN")) {
-                                return texObj.getAsJsonObject("SKIN").get("url").getAsString();
+                            if (texObj != null && texObj.has("SKIN")) {
+                                String skinUrl = texObj.getAsJsonObject("SKIN").get("url").getAsString();
+                                return SkinUrlValidator.isValidMojangTextureUrl(skinUrl) ? skinUrl : null;
                             }
                         }
                     }
+                } else if (resp.body() != null) {
+                    resp.body().close();
                 }
             } catch (Exception ignored) {
             }
@@ -85,15 +115,20 @@ public class PlayerSkinUtil {
     }
 
     public static CompletableFuture<byte[]> downloadSkinBytes(String url) {
+        if (!SkinUrlValidator.isValidMojangTextureUrl(url)) {
+            return CompletableFuture.completedFuture(null);
+        }
         return CompletableFuture.supplyAsync(() -> {
             try {
                 HttpRequest req = HttpRequest.newBuilder()
-                        .uri(URI.create(url))
+                        .uri(URI.create(url.trim()))
                         .timeout(java.time.Duration.ofSeconds(10))
                         .GET().build();
-                HttpResponse<byte[]> resp = HTTP_CLIENT.send(req, HttpResponse.BodyHandlers.ofByteArray());
+                HttpResponse<InputStream> resp = HTTP_CLIENT.send(req, HttpResponse.BodyHandlers.ofInputStream());
                 if (resp.statusCode() == 200) {
-                    return resp.body();
+                    return SkinUrlValidator.readBoundedBytes(resp.body(), SkinUrlValidator.MAX_SKIN_BYTES);
+                } else if (resp.body() != null) {
+                    resp.body().close();
                 }
             } catch (Exception ignored) {
             }
