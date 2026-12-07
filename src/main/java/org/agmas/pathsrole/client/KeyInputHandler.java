@@ -32,6 +32,16 @@ public class KeyInputHandler {
                     }
                 }
             }
+
+            // F6：重新读取枯萎穿心的模型配置（config/pathsrole/sheer_heart_model.json）
+            while (KeyBindings.RELOAD_SHEER_HEART_MODEL.consumeClick()) {
+                org.agmas.pathsrole.client.model.SheerHeartModelConfig.reload();
+                if (client.player != null) {
+                    client.player.displayClientMessage(
+                            net.minecraft.network.chat.Component.literal("§a[枯萎穿心] 模型配置已重载")
+                                    .withStyle(net.minecraft.ChatFormatting.GREEN), true);
+                }
+            }
         });
     }
 }

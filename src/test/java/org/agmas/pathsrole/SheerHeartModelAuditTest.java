@@ -72,7 +72,7 @@ class SheerHeartModelAuditTest {
         Model model = loadModel();
         Bone[] bones = model.minecraftGeometry()[0].bones();
         assertNotNull(bones);
-        assertEquals(18, bones.length, "应为 root + 17 个分组");
+        assertEquals(52, bones.length, "应为 root + 17 个分组 + 34 个网格近似骨骼");
 
         Set<String> names = new HashSet<>();
         for (Bone bone : bones) {
