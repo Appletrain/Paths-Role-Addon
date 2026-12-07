@@ -133,3 +133,10 @@ cd C:\Users\yuan\Desktop\work\Paths-Role-1.1.0-src
 3. 声称"修好了"必须有证据：构建成功、测试通过、服务端日志或 RCON 实测结果。
 4. 提交信息用 `类型(范围): 说明`，例如 `fix(pig): ...`、`feat(sheerheart): ...`。
 5. 只改本模组；上游与其他模组一律只读。
+
+## 10. 分支与上传规则（2026-12-07 起）
+
+- **只用 `main` 一个分支**：本地就在 `main` 上开发，`git push origin main` 直接上线。
+- **不要再建功能分支**、不要往远端推新分支。
+- 需要回滚点时用**标签**（`git tag rollback-YYYYMMDD`）或直接记提交哈希，不用分支。
+- 仓库默认分支就是 `main`；GitHub 上应当只有 `main` 一个分支。
