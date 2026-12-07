@@ -63,17 +63,42 @@ public class BanListScreen extends Screen {
         requestTick = 0;
     }
 
+    private float guiScale() {
+        float availW = Math.max(this.width - 16.0f, 1.0f);
+        float availH = Math.max(this.height - 16.0f, 1.0f);
+        return Math.min(1.0f, Math.min(availW / GUI_WIDTH, availH / GUI_HEIGHT));
+    }
+
+    private float panelOriginX(float scale) {
+        return (this.width - GUI_WIDTH * scale) / 2.0f;
+    }
+
+    private float panelOriginY(float scale) {
+        return (this.height - GUI_HEIGHT * scale) / 2.0f;
+    }
+
     @Override
     public void render(GuiGraphics guiGraphics, int mouseX, int mouseY, float partialTick) {
-        int startX = (this.width - GUI_WIDTH) / 2;
-        int startY = (this.height - GUI_HEIGHT) / 2;
-
         this.renderBackground(guiGraphics, mouseX, mouseY, partialTick);
 
-        renderMainBackground(guiGraphics, startX, startY);
-        renderTopDecoration(guiGraphics, startX, startY);
-        renderLeftCard(guiGraphics, startX, startY);
-        renderPlayerList(guiGraphics, startX, startY, mouseX, mouseY);
+        float scale = guiScale();
+        float originX = panelOriginX(scale);
+        float originY = panelOriginY(scale);
+        int adjMouseX = (int) ((mouseX - originX) / scale);
+        int adjMouseY = (int) ((mouseY - originY) / scale);
+
+        guiGraphics.pose().pushPose();
+        try {
+            guiGraphics.pose().translate(originX, originY, 0.0f);
+            guiGraphics.pose().scale(scale, scale, 1.0f);
+
+            renderMainBackground(guiGraphics, 0, 0);
+            renderTopDecoration(guiGraphics, 0, 0);
+            renderLeftCard(guiGraphics, 0, 0);
+            renderPlayerList(guiGraphics, 0, 0, adjMouseX, adjMouseY);
+        } finally {
+            guiGraphics.pose().popPose();
+        }
 
         requestTick++;
         if (requested && BanListResponsePayload.hasData()) {
@@ -270,16 +295,19 @@ public class BanListScreen extends Screen {
     }
 
     private int x() {
-        return (this.width - GUI_WIDTH) / 2;
+        return 0;
     }
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        int listX = x() + LIST_X;
-        int listY = (this.height - GUI_HEIGHT) / 2 + LIST_Y;
+        float scale = guiScale();
+        double adjMouseX = (mouseX - panelOriginX(scale)) / scale;
+        double adjMouseY = (mouseY - panelOriginY(scale)) / scale;
+        int listX = LIST_X;
+        int listY = LIST_Y;
 
-        if (mouseX >= listX && mouseX <= listX + LIST_WIDTH
-                && mouseY >= listY && mouseY <= listY + LIST_HEIGHT) {
+        if (adjMouseX >= listX && adjMouseX <= listX + LIST_WIDTH
+                && adjMouseY >= listY && adjMouseY <= listY + LIST_HEIGHT) {
             scrollOffset -= (int) scrollY;
             int maxScroll = Math.max(0, displayUuids.size() - VISIBLE_ROWS);
             scrollOffset = Math.max(0, Math.min(scrollOffset, maxScroll));
@@ -290,20 +318,21 @@ public class BanListScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        int startX = (this.width - GUI_WIDTH) / 2;
-        int startY = (this.height - GUI_HEIGHT) / 2;
-
         if (!BanListResponsePayload.hasData() || displayUuids.isEmpty()) {
             return super.mouseClicked(mouseX, mouseY, button);
         }
 
-        int listX = startX + LIST_X;
-        int listY = startY + LIST_Y;
+        float scale = guiScale();
+        double adjMouseX = (mouseX - panelOriginX(scale)) / scale;
+        double adjMouseY = (mouseY - panelOriginY(scale)) / scale;
 
-        if (mouseX >= listX && mouseX <= listX + LIST_WIDTH
-                && mouseY >= listY + 30 && mouseY <= listY + LIST_HEIGHT) {
+        int listX = LIST_X;
+        int listY = LIST_Y;
 
-            int relativeRow = (int) ((mouseY - listY - 30) / ROW_HEIGHT);
+        if (adjMouseX >= listX && adjMouseX <= listX + LIST_WIDTH
+                && adjMouseY >= listY + 30 && adjMouseY <= listY + LIST_HEIGHT) {
+
+            int relativeRow = (int) ((adjMouseY - listY - 30) / ROW_HEIGHT);
             int actualIndex = relativeRow + scrollOffset;
 
             if (relativeRow >= 0 && relativeRow < VISIBLE_ROWS
@@ -313,8 +342,8 @@ public class BanListScreen extends Screen {
                 int toggleY = listY + 30 + relativeRow * ROW_HEIGHT
                         + (ROW_HEIGHT - TOGGLE_BTN_HEIGHT) / 2;
 
-                if (mouseX >= toggleX && mouseX <= toggleX + TOGGLE_BTN_WIDTH
-                        && mouseY >= toggleY && mouseY <= toggleY + TOGGLE_BTN_HEIGHT) {
+                if (adjMouseX >= toggleX && adjMouseX <= toggleX + TOGGLE_BTN_WIDTH
+                        && adjMouseY >= toggleY && adjMouseY <= toggleY + TOGGLE_BTN_HEIGHT) {
 
                     UUID targetUuid = displayUuids.get(actualIndex);
                     ClientPlayNetworking.send(new BanTogglePayload(targetUuid));

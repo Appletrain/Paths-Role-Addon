@@ -182,7 +182,6 @@
   "commands.pathsrole.forceSpawnPos.cleared": "已清除强制返回大厅位置，恢复为地图默认设置",
   "commands.pathsrole.forceSpawnPos.status.forced": "当前强制返回大厅位置: [%.1f, %.1f, %.1f] 朝向(%.1f, %.1f)",
   "commands.pathsrole.forceSpawnPos.status.default": "未设置强制返回大厅位置，使用地图默认位置",
-
   "==================== 依神紫菀 ====================": "",
   "role.pathsrole.shion": "依神紫菀",
   "role.pathsrole.shion.description": "让人不幸的贫穷神，靠乞讨和负债值获胜。\n无法通过正常途径赚钱，无法捡起掉落物，但乞讨获得的金币正常保留。\n自带诅咒（击杀者继承）与轻灵，头顶始终显示蝴蝶结帽子。\n身边玩家会不时丢失金币，被无辜者击杀后全体杀手获得100金币。\n获胜后游戏继续，紫菀不阻碍其他玩家获胜。",
@@ -192,16 +191,13 @@
   "announcement.star.goals.shion": "你是在列车上乞讨的贫穷神。向其他玩家乞讨施舍，不幸会自动从身边玩家吸走金币。\n负债值达到目标（总人数 × 50 ÷ 3）即可获胜，获胜不影响其他玩家。\n\n乞讨冷却：施舍 60 秒，拒绝 10 秒。\n碗大招：你需要在商店里购买指定的碗，然后蹲下按技能键，放置碗坐下，远程乞讨仅对单个目标有 20 秒冷却，最长 300 秒，冷却 300 秒。",
   "announcement.star.win.shion": "依神紫菀 负债偿尽 归隐虚无",
   "game.win.star.shion": "负债累累的贫穷神依神紫菀，以乞讨与不幸之力偿清债务。她为列车众人降下虚无的庇护，随即隐入虚空之中。",
-
   "item.pathsrole.begging_bowl": "乞讨之碗",
   "item.pathsrole.bowl": "碗",
   "item.pathsrole.cane": "拐杖",
   "item.pathsrole.speed_cookie": "加速曲奇",
   "block.pathsrole.bowl_block": "碗",
   "block.pathsrole.cane_block": "拐杖",
-
   "skill.pathsrole.shion_bowl_sit": "坐碗乞讨",
-
   "message.pathsrole.shion.win": "§5负债累累的贫穷神，为众人降下虚无的庇护后悄然隐退……依神紫菀获胜！",
   "message.pathsrole.shion.no_self_beg": "§c不能对自己乞讨！",
   "message.pathsrole.shion.beg_already_waiting": "§c还在等待上一个乞讨对象的回应...",
@@ -244,20 +240,16 @@
   "message.pathsrole.shion.cannot_place_bowl": "§c无法在此处放置碗！",
   "message.pathsrole.shion.already_sitting": "§c你已经在坐碗中了！",
   "message.pathsrole.shion.no_ground_nearby": "§c碗周围没有合适的空地坐下！",
-
   "hud.pathsrole.shion.debt": "负债值",
   "hud.pathsrole.shion.sitting": "坐碗计时",
-
   "gui.pathsrole.begging.title": "乞讨请求",
   "gui.pathsrole.begging.donate": "施舍",
   "gui.pathsrole.begging.reject": "拒绝",
   "gui.pathsrole.begging.info": "%s 正在向你乞讨...",
-
   "modifier.pathsrole.shion_curse": "贫穷神的诅咒",
   "modifier.pathsrole.shion_curse.description": "你杀死了贫穷神依神紫菀，被贫穷缠身！",
   "announcement.star.modifier.shion_curse": "贫穷神的诅咒",
   "info.screen.modifier.shion_curse": "贫穷神的诅咒\n\n你击杀了贫穷神依神紫菀，不幸降临了！\n\n【效果】\n■ 你感受到了贫穷的力量...\n\n该诅咒在游戏结束时自动清除。",
-
   "==================== 依神紫菀 - 死亡信息 ====================": "",
   "death_reason.pathsrole.shion_misfortune": "被贫穷神的不幸拖垮了",
   "death_reason.pathsrole.shion_curse": "死于贫穷神的诅咒",
@@ -271,26 +263,20 @@
   "star.role.pathsrole.kira.desc": "杀手阵营，空手右键标记玩家（10金币/人，最多3人），标记后目标被静音；背包内点击被标记玩家的头像（会有皇后的头像标志）引爆，花费90金币/人，爆炸击杀，奖励40金币/人，冷却5秒；按G键标记当前位置发动败者食尘，死亡时回溯到标记位置并恢复满血，同时将所有玩家传回房间出生点、游戏时间倒退30秒（3/7/12/15杀解锁1/2/3/4次）；商店购买枯萎穿心攻击125金币，自动追踪20格内目标，3格内膨胀爆炸，半径5格，蹲下按G键回收（该按键是独立按键需要在设置中自行定义，默认G键）",
   "star.role.pathsrole.josuke": "东方仗助",
   "star.role.pathsrole.josuke.desc": "警长阵营，使用疯狂钻石空手连续打击玩家3次即可击杀；开局拥有护盾；护盾破碎时释放冲击波。",
-
   "role.pathsrole.kira": "吉良吉影",
   "role.pathsrole.josuke": "东方仗助",
-
   "announcement.star.role.pathsrole.kira": "吉良吉影",
   "announcement.star.goals.pathsrole.kira": "使用杀手皇后的能力消灭所有敌人。空手右键标记 | 背包被标记头像引爆 | 按G标记败者食尘位置 | 蹲下按G键收回枯萎穿心",
   "info.screen.roleid.pathsrole.kira": "吉良吉影 - 杀手阵营\n\n【标记】空手右键玩家花费10金币标记，最多同时3人，标记后目标静音+背包引爆\n【引爆】背包内点击被标记玩家的头像（会有皇后的头像标志）引爆，花费90金币/人，爆炸击杀，奖励40金币/人，冷却5秒\n【败者食尘】按G键标记当前位置，死亡时回溯并恢复满血，所有玩家传回房间出生点，游戏时间倒退30秒。3杀→1次，7杀→2次，12杀→3次，15杀→4次\n【枯萎穿心攻击】商店购买125金币，自动追踪20格内目标，3格内膨胀爆炸，半径5格，蹲下按G键回收（该按键是独立按键需在设置中自行定义默认G键）\n【商店】假枪10金 | 关灯100金 | 撬锁器80金 | 小刀105金 | 枯萎穿心125金",
-
   "announcement.star.role.kira": "吉良吉影",
   "announcement.star.goals.kira": "使用杀手皇后的能力消灭所有敌人。空手右键标记 | 背包被标记头像引爆 | 按技能键标记败者食尘位置 | 蹲下按G键收回枯萎穿心",
   "info.screen.roleid.kira": "吉良吉影 - 杀手阵营\n\n【标记】空手右键玩家花费10金币标记，最多同时3人，标记后目标静音+背包引爆\n【引爆】背包内点击被标记玩家的头像（会有皇后的头像标志）引爆，花费90金币/人，爆炸击杀，奖励40金币/人，冷却5秒\n【败者食尘】按技能键标记当前位置，死亡时回溯并恢复满血，所有玩家传回房间出生点，游戏时间倒退30秒。3杀→1次，7杀→2次，12杀→3次，15杀→4次\n【枯萎穿心攻击】商店购买125金币，自动追踪20格内目标，3格内膨胀爆炸，半径5格，蹲下按G键收回（该按键是独立按键需在设置中自行定义默认G键）\n【商店】假枪10金 | 关灯100金 | 撬锁器80金 | 小刀105金 | 枯萎穿心125金",
-
   "announcement.star.role.pathsrole.josuke": "东方仗助",
   "announcement.star.goals.pathsrole.josuke": "作为警长阵营成员，使用疯狂钻石空手连击击败敌人。",
   "info.screen.roleid.pathsrole.josuke": "东方仗助 - 警长阵营 - 占用一个警长职位；开局拥有防护药剂护盾（1层）；使用疯狂钻石空手连续打击同一玩家3次即可击杀；技能键可清除吉良吉影标记和状态；右键尸体可复活原职业玩家。",
-
   "announcement.star.role.josuke": "东方仗助",
   "announcement.star.goals.josuke": "作为警长阵营成员，使用疯狂钻石空手连击击败敌人。",
   "info.screen.roleid.josuke": "东方仗助 - 警长阵营 - 占用一个警长职位；开局拥有防护药剂护盾（1层）；使用疯狂钻石空手连续打击同一玩家3次即可击杀；技能键可清除吉良吉影标记和状态；右键尸体可复活原职业玩家。",
-
   "message.pathsrole.kira.already_marked": "目标已被标记",
   "message.pathsrole.kira.cannot_mark_target": "§c该目标免疫标记！",
   "message.pathsrole.kira.max_marks_reached": "已达到最大标记数量 (%d/%d)",
@@ -320,11 +306,9 @@
   "message.pathsrole.kira.cannot_toggle_jeb": "只能对自己或杀手同伙开关静音",
   "message.pathsrole.kira.backpack_cannot_mark": "背包中无法标记玩家，请空手对准玩家右键进行标记",
   "message.pathsrole.kira.recalled_sheer_heart": "已收回枯萎穿心！",
-
   "message.pathsrole.sheer_heart.cooldown": "枯萎穿心冷却中，剩余 %d 秒",
   "message.pathsrole.sheer_heart.already_active": "枯萎穿心已经处于激活状态",
   "message.pathsrole.sheer_heart.cannot_spawn": "无法在此位置生成枯萎穿心！",
-
   "message.pathsrole.josuke.clear_kira": "已清除吉良吉影施加的所有状态",
   "message.pathsrole.josuke.self_cleared": "已清除自身的吉良吉影状态",
   "message.pathsrole.josuke.self_nothing": "自身没有吉良吉影的状态需要清除",
@@ -337,9 +321,7 @@
   "message.pathsrole.josuke.no_target": "没有可用的目标",
   "message.pathsrole.josuke.attack.3": "连续打击致命！",
   "message.pathsrole.josuke.attack.general": "打击 %s",
-
   "death_reason.pathsrole.kira_bomb": "被吉良吉影的炸弹炸死",
-
   "hud.pathsrole.kira.marked_player": "已标记: %s",
   "hud.pathsrole.kira.player_selection": "选择玩家进行标记或引爆",
   "hud.pathsrole.money_debt": "负债 -%s",
@@ -352,14 +334,11 @@
   "hud.pathsrole.kira.mark_count": "标记数: %d/%d",
   "hud.pathsrole.kira.mark_cooldown": "标记冷却: %ds",
   "hud.pathsrole.kira.mark_ready": "标记: 就绪",
-
   "hud.pathsrole.josuke.skill_hint": "按 %s 清除自身静音/JEB | 对准玩家清除标记",
   "hud.pathsrole.josuke.revive_cooldown": "复活冷却：%ss",
   "hud.pathsrole.josuke.revive_ready": "复活：就绪",
-
   "hud.pathsrole.general.dead": "已死亡",
   "hud.pathsrole.general.killer_friend": "杀手同伴",
-
   "=========== 丰饶猪 ============": "",
   "star.role.pathsrole.pig": "丰饶猪",
   "star.role.pathsrole.pig.desc": "丰饶纯中立，拥有五层护盾，无法使用/捡起物品，技能键1飞猪，技能键2向前冲撞。",
@@ -376,5 +355,7 @@
   "skill.pathsrole.pig.fly": "飞猪",
   "skill.pathsrole.pig.charge": "丰饶猪冲撞",
   "block.pathsrole.shrine_donation_box.hint": "右键打开巫女的小商店",
-  "gui.pathsrole.shrine_faction_select.title": "选择阵营发放赛钱箱"
+  "gui.pathsrole.shrine_faction_select.title": "选择阵营发放赛钱箱",
+  "entity.pathsrole.sheer_heart": "枯萎穿心",
+  "block.pathsrole.donation_box.hint": "破坏赛钱箱会激怒巫女哦"
 }

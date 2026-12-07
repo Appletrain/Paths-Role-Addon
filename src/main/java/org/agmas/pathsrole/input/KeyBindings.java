@@ -10,7 +10,7 @@ public class KeyBindings {
     public static void init() {
         RECALL_SHEER_HEART = KeyBindingHelper.registerKeyBinding(new KeyMapping(
                 "key.pathsrole.recall_sheer_heart",
-                GLFW.GLFW_KEY_V,
+                GLFW.GLFW_KEY_G,
                 "key.categories.pathsrole"
         ));
     }

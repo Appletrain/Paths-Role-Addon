@@ -36,10 +36,12 @@ public class SkinLayers3DIntegration {
         try {
             if (FabricLoader.getInstance().isModLoaded("skinlayers3d")) {
                 Class<?> apiClass = Class.forName("dev.tr7zw.skinlayers.api.SkinLayersAPI");
-                Object helperInstance = apiClass.getMethod("getMeshHelper").invoke(null);
+                Method getMeshHelperMethod = apiClass.getMethod("getMeshHelper");
+                Object helperInstance = getMeshHelperMethod.invoke(null);
                 meshHelper = helperInstance;
 
-                create3DMeshMethod = helperInstance.getClass().getMethod("create3DMesh",
+                Class<?> meshHelperInterface = getMeshHelperMethod.getReturnType();
+                create3DMeshMethod = meshHelperInterface.getMethod("create3DMesh",
                         NativeImage.class, int.class, int.class, int.class, int.class, int.class,
                         boolean.class, float.class, boolean.class);
 

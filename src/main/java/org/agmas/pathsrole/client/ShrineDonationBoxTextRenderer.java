@@ -36,8 +36,8 @@ import java.util.Set;
 @Environment(value = EnvType.CLIENT)
 public final class ShrineDonationBoxTextRenderer {
 
-    private static final Component SHRINE_HINT_TEXT = Component.literal("右键打开巫女的小商店");
-    private static final Component DONATION_HINT_TEXT = Component.literal("破坏塞钱箱会激怒巫女哦");
+    private static final Component SHRINE_HINT_TEXT = Component.translatable("block.pathsrole.shrine_donation_box.hint");
+    private static final Component DONATION_HINT_TEXT = Component.translatable("block.pathsrole.donation_box.hint");
 
     private static final Direction[] HORIZONTAL_DIRS = {
             Direction.NORTH, Direction.SOUTH, Direction.EAST, Direction.WEST
@@ -95,8 +95,8 @@ public final class ShrineDonationBoxTextRenderer {
             String text = hint.getString();
             int textWidth = font.width(text);
 
-            float scale = label.large() ? 0.05f : 0.025f;
-            double yOffset = label.large() ? 1.65 : 1.35;
+            float scale = label.large() ? 0.032f : 0.025f;
+            double yOffset = label.large() ? 1.48 : 1.35;
 
             matrices.pushPose();
             try {

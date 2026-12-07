@@ -477,8 +477,8 @@ public class DollCraftScreen extends Screen {
         renderBg(g);
         renderBubbles(g);
 
-        // 方案A：强制覆盖外部mod注入的错误scissor
-        g.enableScissor(0, 0, Math.max(this.width, 1), Math.max(this.height, 1));
+        // 覆盖外部mod注入的错误scissor：enableScissor使用GUI缩放坐标而非pose缩放后的虚拟尺寸
+        g.enableScissor(0, 0, Math.max(mc.getWindow().getGuiScaledWidth(), 1), Math.max(mc.getWindow().getGuiScaledHeight(), 1));
 
         try {
             // 渲染固定在顶部的关闭按钮（不受滚动影响）
@@ -764,13 +764,13 @@ public class DollCraftScreen extends Screen {
 
     @Override
     public boolean keyPressed(int kc, int sc, int mod) {
-        for (var w : children())
-            if (w instanceof EditBox eb && eb.isFocused())
-                return eb.keyPressed(kc, sc, mod);
         if (kc == 256) {
             onClose();
             return true;
         }
+        for (var w : children())
+            if (w instanceof EditBox eb && eb.isFocused())
+                return eb.keyPressed(kc, sc, mod);
         return super.keyPressed(kc, sc, mod);
     }
 
@@ -851,12 +851,16 @@ public class DollCraftScreen extends Screen {
         return mx >= RIGHT_X && mx <= RIGHT_X + rw && my >= TOP - 4 && my <= TOP - 4 + rh;
     }
 
+    private static final double MIN_VIRTUAL_W = 540.0;
+    private static final double MIN_VIRTUAL_H = 300.0;
+
     private void forceScale4() {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) return;
         var window = mc.getWindow();
-        this.width = Math.max(window.getWidth() / 4, 1);
-        this.height = Math.max(window.getHeight() / 4, 1);
+        double es = extraScale();
+        this.width = Math.max((int) Math.ceil(window.getGuiScaledWidth() / es), 1);
+        this.height = Math.max((int) Math.ceil(window.getGuiScaledHeight() / es), 1);
     }
 
     @Override
@@ -868,8 +872,11 @@ public class DollCraftScreen extends Screen {
     private double extraScale() {
         Minecraft mc = Minecraft.getInstance();
         if (mc == null || mc.getWindow() == null) return 1.0;
-        double gs = mc.getWindow().getGuiScale();
-        return gs > 0.0 ? 4.0 / gs : 1.0;
+        var window = mc.getWindow();
+        int guiW = Math.max(window.getGuiScaledWidth(), 1);
+        int guiH = Math.max(window.getGuiScaledHeight(), 1);
+        double fitScale = Math.min(1.0, Math.min(guiW / MIN_VIRTUAL_W, guiH / MIN_VIRTUAL_H));
+        return Math.max(fitScale, 0.25);
     }
 
     @Override
