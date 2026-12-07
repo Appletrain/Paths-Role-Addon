@@ -114,7 +114,7 @@ cd C:\Users\yuan\Desktop\work\Paths-Role-1.1.0-src
 | 神社语音（Simple Voice Chat 插件） | 已删除，`voicechat` entrypoint 已移除 |
 | 迷迷后台（界面 + `/mimi` 指令 + 状态文件） | 已删除 |
 | 阿哈赐福（修饰符 + 头部缩放 Mixin + 转移逻辑） | 已删除 |
-| 磕学家（shipper）观察隐身 + 剧情章节 | 已删除 |
+| shipper（观察隐身 + 剧情章节） | 已删除 |
 | 旧的 Java 手写穿心模型（13 方块 LayerDefinition） | 已替换为 GeckoLib geo 模型 |
 
 ## 8. 已知坑
