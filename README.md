@@ -89,7 +89,6 @@ gradlew.bat test
 | `/forceSpawnPos set\|clear\|status` | OP | 强制出生点 |
 | `/forceReadyArea set\|clear\|status` | OP | 强制准备区 |
 | `/clear_donation_boxes` | OP | 清理地图上的赛钱箱 |
-| `/shrineexport ...` | OP | 导出神社（选区内方块）为 JSON，有体积上限 |
 | `/shionDebt` `/shionBowl` `/pigForm` `/qr_force` | OP | 调试用 |
 
 ---
@@ -99,7 +98,6 @@ gradlew.bat test
 | 文件 | 内容 |
 |---|---|
 | `config/pathsrole/flower_doll.json` | 花花玩偶爆炸开关（默认 `false`） |
-| `config/pathsrole/sheer_heart_model.json` | 枯萎穿心模型调节（缩放/位移/旋转/逐骨骼微调，F6 热重载） |
 
 ---
 

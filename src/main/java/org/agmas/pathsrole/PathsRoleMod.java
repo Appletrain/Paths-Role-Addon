@@ -35,7 +35,6 @@ import org.agmas.pathsrole.command.HiddenRoleCommand;
 import org.agmas.pathsrole.command.PigFormCommand;
 import org.agmas.pathsrole.command.ShionBowlCommand;
 import org.agmas.pathsrole.command.ShionDebtCommand;
-import org.agmas.pathsrole.command.ShrineExportCommand;
 import org.agmas.pathsrole.content.block.DonationBoxTickHandler;
 import org.agmas.pathsrole.content.entity.FlowerDollExplosionManager;
 import org.agmas.harpymodloader.Harpymodloader;
@@ -300,7 +299,6 @@ implements ModInitializer {
         PigFormCommand.register();
         ShionBowlCommand.register();
         ShionDebtCommand.register();
-        ShrineExportCommand.register();
         
         DonationBoxTickHandler.register();
         PeepingEyeEvents.init();

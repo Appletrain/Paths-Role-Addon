@@ -256,14 +256,6 @@ implements ClientModInitializer {
         KeyBindings.init();
 
         // 枯萎穿心模型的手动调节配置（config/pathsrole/sheer_heart_model.json）
-        // 枯萎穿心模型的手动调节配置：config/pathsrole/sheer_heart_model.json
-        org.agmas.pathsrole.client.model.SheerHeartModelConfig.load();
-        final int[] modelConfigTicks = {0};
-        net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents.END_CLIENT_TICK.register(client -> {
-            if (++modelConfigTicks[0] % 20 == 0) {
-                org.agmas.pathsrole.client.model.SheerHeartModelConfig.tick();
-            }
-        });
         KeyInputHandler.init();
         
         KiraHudRenderer.init();

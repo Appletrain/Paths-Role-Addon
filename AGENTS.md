@@ -47,7 +47,6 @@ src/main/java/org/agmas/pathsrole/
 ├── content/                     方块 / 实体 / 物品
 ├── client/                      客户端渲染、界面、HUD
 │   ├── renderer/                实体/方块渲染（含 SheerHeartEntityRenderer）
-│   └── model/                   SheerHeartModelConfig（模型手动调节）
 ├── network/                     网络包（C2S / S2C）
 ├── mixin/                       Mixin（client 子目录仅客户端）
 ├── command/                     命令
@@ -104,7 +103,6 @@ cd C:\Users\yuan\Desktop\work\Paths-Role-1.1.0-src
 1. 用 Blockbench 打开 `..\模型调节器\sheer_heart_ingame.bbmodel` 编辑
 2. 双击 `..\模型调节器\重新导入并构建.bat`：调用 `tools/bbmodel2geo.py` 转成 `geo/sheer_heart.geo.json` + 覆盖贴图，然后自动 build
 3. 转换规则：分组 → 骨骼（origin 作 pivot）；普通方块逐面 UV 原样保留；自由网格 → 包围盒方块（骨骼名加 `approx_` 前缀）
-4. 游戏内还能微调：`config/pathsrole/sheer_heart_model.json`（缩放/位移/旋转/逐骨骼显隐，改完 1 秒生效，F6 强制重载）
 
 ## 7. 已删除的功能（不要再去代码里找）
 
