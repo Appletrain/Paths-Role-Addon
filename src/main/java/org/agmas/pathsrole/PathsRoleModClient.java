@@ -280,19 +280,6 @@ implements ClientModInitializer {
                 if (isPlayerHidden(targetPlayer.getUUID())) {
                     return TrueFalseAndCustomResult.disallow();
                 }
-                // [磕学家已移除] 观察隐身模块保留作参考
-                // if (SREClient.gameComponent != null && SREClient.gameComponent.isRole(targetPlayer, ModRoles.SHIPPER)) {
-                //     SRERole selfRole = SREClient.gameComponent.getRole(self);
-                //     boolean isKiller = selfRole != null && selfRole.isKillerTeam();
-                //     ShipperPlayerComponent shipperComp = ShipperPlayerComponent.KEY.get(targetPlayer);
-                //     if (shipperComp != null && shipperComp.isObservationActive() && shipperComp.getInvisibilityAlpha() <= 0.01f) {
-                //         return TrueFalseAndCustomResult.disallow();
-                //     }
-                //     if (!isKiller) {
-                //         return TrueFalseAndCustomResult.disallow();
-                //     }
-                //     return TrueFalseAndCustomResult.pass();
-                // }
                 if (SREClient.gameComponent != null && SREClient.gameComponent.isRole(targetPlayer, ModRoles.REIMU)) {
                     SRERole selfRole = SREClient.gameComponent.getRole(self);
                     if (selfRole != null && (selfRole.isKillerTeam() || selfRole.isNeutralForKiller() || selfRole.isNeutrals())) {
