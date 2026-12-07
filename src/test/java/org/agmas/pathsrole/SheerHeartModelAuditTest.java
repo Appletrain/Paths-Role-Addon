@@ -117,4 +117,40 @@ class SheerHeartModelAuditTest {
         // 90 个原方块 + 34 个网格近似块
         assertEquals(124, cubes, "cube 总数应为 124");
     }
+
+    /** 客户端资源与类是否对得上（无 GL 环境下的“虚拟客户端”静态校验） */
+    @Test
+    void testClientResourcesAndRendererWiring() throws Exception {
+        Path assets = projectDir().resolve("src/main/resources/assets/pathsrole");
+        Path geo = assets.resolve("geo/sheer_heart.geo.json");
+        Path texture = assets.resolve("textures/entity/sheer_heart.png");
+        assertTrue(Files.exists(geo), "缺少 geo 文件");
+        assertTrue(Files.exists(texture), "缺少贴图");
+
+        java.awt.image.BufferedImage image = javax.imageio.ImageIO.read(texture.toFile());
+        assertNotNull(image, "贴图无法读取");
+        assertEquals(128, image.getWidth(), "贴图宽应为 128");
+        assertEquals(128, image.getHeight(), "贴图高应为 128");
+
+        // 加载实体类会触发 minecraft registry 静态初始化，测试里必须手动 bootstrap
+        net.minecraft.SharedConstants.tryDetectVersion();
+        net.minecraft.server.Bootstrap.bootStrap();
+
+        Class<?> model = Class.forName("org.agmas.pathsrole.client.renderer.SheerHeartEntityModel");
+        assertTrue(software.bernie.geckolib.model.GeoModel.class.isAssignableFrom(model),
+                "模型类应继承 GeoModel");
+
+        Class<?> renderer = Class.forName("org.agmas.pathsrole.client.renderer.SheerHeartEntityRenderer");
+        assertTrue(software.bernie.geckolib.renderer.GeoEntityRenderer.class.isAssignableFrom(renderer),
+                "渲染器应继承 GeoEntityRenderer");
+
+        Class<?> entity = Class.forName("org.agmas.pathsrole.content.entity.SheerHeartEntity");
+        assertTrue(software.bernie.geckolib.animatable.GeoEntity.class.isAssignableFrom(entity),
+                "实体应实现 GeoEntity");
+        assertNotNull(entity.getMethod("getAnimatableInstanceCache"),
+                "实体缺少 getAnimatableInstanceCache");
+        assertNotNull(entity.getMethod("registerControllers",
+                software.bernie.geckolib.animation.AnimatableManager.ControllerRegistrar.class),
+                "实体缺少 registerControllers");
+    }
 }
