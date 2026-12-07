@@ -10,7 +10,6 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
-import net.fabricmc.fabric.api.client.rendering.v1.EntityModelLayerRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry;
 
@@ -45,7 +44,6 @@ import org.agmas.pathsrole.client.renderer.DollBlockRenderer;
 import org.agmas.pathsrole.client.renderer.DollItemRenderer;
 import org.agmas.pathsrole.client.renderer.YinYangOrbRenderer;
 import org.agmas.pathsrole.client.renderer.ThrownFlowerDollRenderer;
-import org.agmas.pathsrole.client.renderer.SheerHeartEntityModel;
 import org.agmas.pathsrole.client.renderer.SheerHeartEntityRenderer;
 import org.agmas.pathsrole.client.KiraHudRenderer;
 import org.agmas.pathsrole.client.JosukeHudRenderer;
@@ -252,7 +250,7 @@ implements ClientModInitializer {
         BlockEntityRendererRegistry.register(ModBlockEntities.PLAYER_DOLL, DollBlockRenderer::new);
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.PLAYER_DOLL, new DollItemRenderer());
         
-        EntityModelLayerRegistry.registerModelLayer(SheerHeartEntityModel.LAYER_LOCATION, SheerHeartEntityModel::createBodyLayer);
+        // 枯萎穿心改用 GeckoLib：由 SheerHeartEntityModel 直接加载 geo 模型，不再注册原版模型层
         EntityRendererRegistry.register(ModEntities.SHEER_HEART, SheerHeartEntityRenderer::new);
         
         KeyBindings.init();

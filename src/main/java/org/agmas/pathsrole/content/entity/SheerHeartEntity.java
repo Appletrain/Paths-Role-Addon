@@ -25,15 +25,22 @@ import net.minecraft.world.phys.Vec3;
 import org.agmas.pathsrole.init.ModEntities;
 import org.agmas.pathsrole.init.ModSounds;
 import org.jetbrains.annotations.Nullable;
+import software.bernie.geckolib.animatable.GeoEntity;
+import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
+import software.bernie.geckolib.animation.AnimatableManager;
+import software.bernie.geckolib.util.GeckoLibUtil;
 
 import java.util.List;
 import java.util.UUID;
 import java.util.Optional;
 
-public class SheerHeartEntity extends Mob {
+public class SheerHeartEntity extends Mob implements GeoEntity {
     public static final int SCAN_RANGE = 20;
     public static final int DENSITY_CHECK_RANGE = 5;
     public static final double TARGET_REACH_DISTANCE = 3.0;
+
+    /** GeckoLib 动画缓存（当前没有动画，仅满足接口） */
+    private final AnimatableInstanceCache geoCache = GeckoLibUtil.createInstanceCache(this);
     
     private static final EntityDataAccessor<Optional<UUID>> OWNER_UUID = SynchedEntityData.defineId(SheerHeartEntity.class, EntityDataSerializers.OPTIONAL_UUID);
     private static final EntityDataAccessor<Integer> DATA_SWELL_DIR = SynchedEntityData.defineId(SheerHeartEntity.class, EntityDataSerializers.INT);
@@ -65,6 +72,16 @@ public class SheerHeartEntity extends Mob {
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 10.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.3D);
+    }
+
+    @Override
+    public void registerControllers(AnimatableManager.ControllerRegistrar controllers) {
+        // 模型没有动画，先不注册控制器
+    }
+
+    @Override
+    public AnimatableInstanceCache getAnimatableInstanceCache() {
+        return this.geoCache;
     }
     
     @Override

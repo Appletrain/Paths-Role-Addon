@@ -1,57 +1,38 @@
 package org.agmas.pathsrole.client.renderer;
 
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.client.model.EntityModel;
-import net.minecraft.client.model.geom.ModelLayerLocation;
-import net.minecraft.client.model.geom.ModelPart;
-import net.minecraft.client.model.geom.PartPose;
-import net.minecraft.client.model.geom.builders.*;
 import net.minecraft.resources.ResourceLocation;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.content.entity.SheerHeartEntity;
+import software.bernie.geckolib.model.GeoModel;
 
-public class SheerHeartEntityModel extends EntityModel<SheerHeartEntity> {
-    public static final ModelLayerLocation LAYER_LOCATION = new ModelLayerLocation(
-        ResourceLocation.fromNamespaceAndPath(PathsRoleMod.MOD_ID, "sheer_heart"), "main");
+/**
+ * 枯萎穿心（Sheer Heart Attack）的 GeckoLib 模型。
+ *
+ * <p>模型由 {@code 素材\第二版.bbmodel} 转换而来：
+ * 17 个分组对应 17 个骨骼，90 个方块 1:1 保留（含逐面 UV 与旋转），
+ * 34 个自由网格（圆柱轮子/滚轮、楔形挡泥板）用包围盒方块近似。
+ * 贴图为模型自带的 128×128。
+ */
+public class SheerHeartEntityModel extends GeoModel<SheerHeartEntity> {
 
-    private final ModelPart bb_main;
+    private static final ResourceLocation MODEL =
+            ResourceLocation.fromNamespaceAndPath(PathsRoleMod.MOD_ID, "geo/sheer_heart.geo.json");
+    private static final ResourceLocation TEXTURE =
+            ResourceLocation.fromNamespaceAndPath(PathsRoleMod.MOD_ID, "textures/entity/sheer_heart.png");
 
-    public SheerHeartEntityModel(ModelPart root) {
-        this.bb_main = root.getChild("bb_main");
-    }
-
-    public static LayerDefinition createBodyLayer() {
-        MeshDefinition meshdefinition = new MeshDefinition();
-        PartDefinition partdefinition = meshdefinition.getRoot();
-
-        PartDefinition bb_main = partdefinition.addOrReplaceChild("bb_main",
-            CubeListBuilder.create()
-                .texOffs(0, 13).addBox(-4.0F, -5.0F, -4.0F, 8.0F, 4.0F, 8.0F)
-                .texOffs(22, 25).addBox(-2.0F, -7.0F, -2.0F, 4.0F, 1.0F, 4.0F)
-                .texOffs(24, 13).addBox(-3.0F, -6.0F, -3.0F, 6.0F, 1.0F, 6.0F)
-                .texOffs(0, 0).addBox(-3.0F, -4.0F, -5.0F, 6.0F, 3.0F, 10.0F)
-                .texOffs(8, 25).addBox(-2.0F, -3.0F, 4.0F, 4.0F, 2.0F, 2.0F)
-                .texOffs(22, 0).addBox(-5.0F, -4.0F, -3.0F, 10.0F, 3.0F, 6.0F)
-                .texOffs(0, 0).addBox(-2.0F, -5.0F, -6.0F, 4.0F, 3.0F, 1.0F)
-                .texOffs(0, 4).addBox(-1.0F, -2.0F, -6.0F, 2.0F, 1.0F, 1.0F)
-                .texOffs(0, 6).addBox(-1.5F, -6.0F, -6.0F, 1.0F, 1.0F, 1.0F)
-                .texOffs(5, 5).addBox(0.5F, -6.0F, -6.0F, 1.0F, 1.0F, 1.0F)
-                .texOffs(14, 25).addBox(5.0F, -3.0F, -3.0F, 1.0F, 3.0F, 6.0F)
-                .texOffs(0, 25).addBox(-6.0F, -3.0F, -3.0F, 1.0F, 3.0F, 6.0F)
-                .texOffs(56, 0).addBox(-1.0F, -7.5F, -1.0F, 2.0F, 2.0F, 2.0F),
-            PartPose.offset(0.0F, 24.0F, 0.0F));
-
-        return LayerDefinition.create(meshdefinition, 64, 64);
+    @Override
+    public ResourceLocation getModelResource(SheerHeartEntity animatable) {
+        return MODEL;
     }
 
     @Override
-    public void setupAnim(SheerHeartEntity entity, float limbSwing, float limbSwingAmount,
-                          float ageInTicks, float netHeadYaw, float headPitch) {
+    public ResourceLocation getTextureResource(SheerHeartEntity animatable) {
+        return TEXTURE;
     }
 
     @Override
-    public void renderToBuffer(PoseStack poseStack, VertexConsumer vertexConsumer, int packedLight, int packedOverlay, int color) {
-        bb_main.render(poseStack, vertexConsumer, packedLight, packedOverlay, color);
+    public ResourceLocation getAnimationResource(SheerHeartEntity animatable) {
+        // 模型没有动画；与玩偶模型一致，返回 null 即可
+        return null;
     }
 }
