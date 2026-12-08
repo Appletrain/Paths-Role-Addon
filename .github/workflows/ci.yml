@@ -1,0 +1,138 @@
+name: CI & Workspace Trigger
+
+on:
+  push:
+    branches: [ "main" ]
+    tags: [ "v*" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+concurrency:
+  group: paths-role-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  trigger-workspace-build:
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger Appletrain workspace topological build (Plan A)
+        env:
+          CI_TOKEN: ${{ secrets.APPLETRAIN_CI_TOKEN }}
+        run: |
+          if [ -z "$CI_TOKEN" ]; then
+            echo "::warning::APPLETRAIN_CI_TOKEN secret is not configured; skipping automatic dispatch to Appletrain/appletrain-workspace. Add an Organization/Repo PAT secret named APPLETRAIN_CI_TOKEN (contents: write) to enable auto-trigger."
+            exit 0
+          fi
+          curl -fsSL -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $CI_TOKEN" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/Appletrain/appletrain-workspace/dispatches" \
+            -d "{\"event_type\":\"mod-updated\",\"client_payload\":{\"mod_id\":\"paths-role\",\"repo\":\"${GITHUB_REPOSITORY}\",\"sha\":\"${GITHUB_SHA}\",\"ref\":\"${GITHUB_REF}\",\"actor\":\"${GITHUB_ACTOR}\"}}"
+
+  pr-verify:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout paths-role
+        uses: actions/checkout@v4
+        with:
+          path: mods/paths-role
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: "temurin"
+
+      - name: Set up official Gradle & cache
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Download shared vendor libraries (vendor-libs-v1)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p shared-libs dist
+          gh release download vendor-libs-v1 -R Appletrain/appletrain-workspace -D shared-libs --clobber
+
+      - name: Check placeholder L3 dependencies
+        id: deps
+        run: |
+          if [ ! -f shared-libs/habi_role_port-1.1.0.jar ] || [ ! -f shared-libs/western_cowboy-3.5.0.jar ]; then
+            echo "::warning::Placeholder L3 JARs (habi_role_port-1.1.0.jar / western_cowboy-3.5.0.jar) are not yet published in vendor-libs-v1; skipping cloud compile."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build upstream L1 & L2 to Maven Local
+        if: steps.deps.outputs.ready == 'true'
+        run: |
+          git clone --depth 1 --branch main https://github.com/Appletrain/star-rail-express.git mods/star-rail-express
+          (cd mods/star-rail-express && chmod +x ./gradlew && ./gradlew build publishToMavenLocal --no-daemon -Ponline)
+          git clone --depth 1 --branch main https://github.com/Appletrain/StarRail-Express-Further-modifications.git mods/habitrain-core
+          (cd mods/habitrain-core && chmod +x ./gradlew && ./gradlew build publishToMavenLocal --no-daemon -Ponline)
+
+      - name: Build and verify paths-role
+        if: steps.deps.outputs.ready == 'true'
+        working-directory: mods/paths-role
+        run: |
+          chmod +x ./gradlew
+          ./gradlew build --no-daemon
+
+      - name: Upload PR Build Artifact
+        if: steps.deps.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: paths-role-pr
+          path: mods/paths-role/build/libs/*.jar
+          retention-days: 7
+
+  release-on-tag:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout paths-role
+        uses: actions/checkout@v4
+        with:
+          path: mods/paths-role
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: "21"
+          distribution: "temurin"
+
+      - name: Set up official Gradle & cache
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Download shared vendor libraries (vendor-libs-v1)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p shared-libs dist
+          gh release download vendor-libs-v1 -R Appletrain/appletrain-workspace -D shared-libs --clobber
+
+      - name: Build upstream L1 & L2 to Maven Local
+        run: |
+          git clone --depth 1 --branch main https://github.com/Appletrain/star-rail-express.git mods/star-rail-express
+          (cd mods/star-rail-express && chmod +x ./gradlew && ./gradlew build publishToMavenLocal --no-daemon -Ponline)
+          git clone --depth 1 --branch main https://github.com/Appletrain/StarRail-Express-Further-modifications.git mods/habitrain-core
+          (cd mods/habitrain-core && chmod +x ./gradlew && ./gradlew build publishToMavenLocal --no-daemon -Ponline)
+
+      - name: Build paths-role
+        working-directory: mods/paths-role
+        run: |
+          chmod +x ./gradlew
+          ./gradlew build --no-daemon
+
+      - name: Create or update GitHub Release
+        uses: softprops/action-gh-release@v3
+        with:
+          overwrite_files: true
+          files: mods/paths-role/build/libs/*.jar
