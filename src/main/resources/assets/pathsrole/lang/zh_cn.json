@@ -323,6 +323,7 @@
   "message.pathsrole.josuke.attack.3": "连续打击致命！",
   "message.pathsrole.josuke.attack.general": "打击 %s",
   "death_reason.pathsrole.kira_bomb": "被吉良吉影的炸弹炸死",
+  "death_reason.pathsrole.sheer_heart": "被枯萎穿心攻击炸死",
   "hud.pathsrole.kira.marked_player": "已标记: %s",
   "hud.pathsrole.kira.player_selection": "选择玩家进行标记或引爆",
   "hud.pathsrole.money_debt": "负债 -%s",

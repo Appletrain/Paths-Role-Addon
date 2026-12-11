@@ -71,6 +71,14 @@ public class TargetRevolverItem extends Item {
             }
             return io.wifi.starrailexpress.util.TrueFalseResult.PASS;
         });
+        io.wifi.starrailexpress.event.OnRevolverUsed.EVENT.register((shooter, target) -> {
+            if (shooter instanceof net.minecraft.server.level.ServerPlayer sp && !sp.isCreative()) {
+                ItemStack stack = sp.getMainHandItem();
+                if (stack.is(org.agmas.pathsrole.init.ModItems.TARGET_REVOLVER)) {
+                    stack.hurtAndBreak(1, sp, net.minecraft.world.entity.EquipmentSlot.MAINHAND);
+                }
+            }
+        });
     }
 
     @Override
@@ -79,6 +87,9 @@ public class TargetRevolverItem extends Item {
 
         if (user.isSpectator()) {
             return InteractionResultHolder.pass(stack);
+        }
+        if (stack.isDamageableItem() && stack.getDamageValue() >= stack.getMaxDamage()) {
+            return InteractionResultHolder.fail(stack);
         }
 
         if (world.isClientSide) {

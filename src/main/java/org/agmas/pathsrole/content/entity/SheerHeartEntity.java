@@ -35,6 +35,8 @@ import java.util.UUID;
 import java.util.Optional;
 
 public class SheerHeartEntity extends Mob implements GeoEntity {
+    public static final net.minecraft.resources.ResourceLocation SHEER_HEART_DEATH_REASON =
+            org.agmas.pathsrole.PathsRoleMod.id("sheer_heart");
     public static final int SCAN_RANGE = 20;
     public static final int DENSITY_CHECK_RANGE = 5;
     public static final double TARGET_REACH_DISTANCE = 3.0;
@@ -249,7 +251,7 @@ public class SheerHeartEntity extends Mob implements GeoEntity {
 
             // 只有真的死了才算吉良的击杀数（原来不管有没有被护盾挡下都先 +1）
             boolean wasAlive = GameUtils.isPlayerAliveAndSurvival(player);
-            GameUtils.killPlayer(player, true, owner, GameConstants.DeathReasons.GRENADE);
+            GameUtils.killPlayer(player, true, owner, SHEER_HEART_DEATH_REASON);
             if (wasAlive && !GameUtils.isPlayerAliveAndSurvival(player) && kiraComp != null) {
                 kiraComp.incrementKillCount();
             }

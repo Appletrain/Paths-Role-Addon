@@ -38,9 +38,16 @@ public class TargetRevolverGunShootMixin {
             ci.cancel();
             return;
         }
+        if (mainHandStack.isDamageableItem() && mainHandStack.getDamageValue() >= mainHandStack.getMaxDamage()) {
+            ci.cancel();
+            return;
+        }
+        if (payload.target() == -1) {
+            return;
+        }
 
         Entity hitEntity = player.serverLevel().getEntity(payload.target());
-        if (!(hitEntity instanceof ServerPlayer targetPlayer) || !targetPlayer.getUUID().equals(hunterUUID)) {
+        if (hitEntity instanceof ServerPlayer targetPlayer && !targetPlayer.getUUID().equals(hunterUUID)) {
             player.displayClientMessage(
                     Component.translatable("message.pathsrole.target_revolver.wrong_target")
                             .withStyle(ChatFormatting.RED),

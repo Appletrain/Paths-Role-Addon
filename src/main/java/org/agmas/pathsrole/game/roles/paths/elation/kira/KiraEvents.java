@@ -155,7 +155,7 @@ public class KiraEvents {
             return net.minecraft.world.InteractionResult.SUCCESS;
         });
 
-        OnPlayerKilledPlayer.EVENT.register((victim, killer, reason) -> {
+        io.wifi.starrailexpress.event.OnPlayerKilledPlayerIdentifier.EVENT.register((victim, killer, reason) -> {
             if (killer == null || killer.level().isClientSide()) return;
             SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(killer.level());
             if (gameWorld != null && gameWorld.isRunning() && gameWorld.isRole(killer, ModRoles.KIRA)) {
@@ -274,7 +274,7 @@ public class KiraEvents {
         });
     }
 
-    private static boolean isKiraExplosionReason(OnPlayerKilledPlayer.DeathReason reason) {
-        return reason == OnPlayerKilledPlayer.DeathReason.GRENADE;
+    private static boolean isKiraExplosionReason(net.minecraft.resources.ResourceLocation reason) {
+        return org.agmas.pathsrole.content.entity.SheerHeartEntity.SHEER_HEART_DEATH_REASON.equals(reason);
     }
 }

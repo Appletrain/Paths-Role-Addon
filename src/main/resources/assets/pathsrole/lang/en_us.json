@@ -362,6 +362,7 @@
   "message.pathsrole.josuke.attack.3": "💀 Consecutive strikes fatal!",
   "message.pathsrole.josuke.attack.general": "Strike %s",
   "death_reason.pathsrole.kira_bomb": "was blown up by Kira's bomb",
+  "death_reason.pathsrole.sheer_heart": "was blown up by Sheer Heart Attack",
   "hud.pathsrole.kira.marked_player": "Marked: %s",
   "hud.pathsrole.kira.player_selection": "Select player to mark or detonate",
   "hud.pathsrole.money_debt": "Debt -%s",

@@ -36,6 +36,12 @@ public final class JosukeSkillHandler {
             if (!isJosuke(josuke) || !GameUtils.isPlayerAliveAndSurvival(josuke)) {
                 return InteractionResult.PASS;
             }
+            if (josuke.hasEffect(org.agmas.noellesroles.init.ModEffects.SKILL_BANED)
+                    || josuke.hasEffect(org.agmas.noellesroles.init.ModEffects.SKILL_FREEZED)
+                    || (josuke.hasEffect(org.agmas.noellesroles.init.ModEffects.TIME_STOP)
+                        && !org.agmas.noellesroles.content.effects.TimeStopEffect.canMovePlayers.contains(josuke.getUUID()))) {
+                return InteractionResult.PASS;
+            }
             if (!(level instanceof ServerLevel serverLevel)) {
                 return InteractionResult.PASS;
             }
