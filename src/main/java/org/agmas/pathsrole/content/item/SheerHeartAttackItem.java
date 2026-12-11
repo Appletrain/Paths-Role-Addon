@@ -47,9 +47,15 @@ public class SheerHeartAttackItem extends Item {
         }
 
         if (player.getCooldowns().isOnCooldown(this)) {
-            // getCooldownPercent 返回 0.0~1.0，剩余秒数 = 百分比 * 总冷却 / 20
-            int remainingSeconds = (int) Math.ceil(
-                    player.getCooldowns().getCooldownPercent(this, 0) * COOLDOWN_TICKS / 20.0);
+            var kiraComp = org.agmas.pathsrole.cca.PathsroleComponents.KIRA_PLAYER_KEY.getNullable(player);
+            int remainingSeconds;
+            if (kiraComp != null && kiraComp.getSheerHeartCooldownEndTick() > level.getGameTime()) {
+                long remTicks = kiraComp.getSheerHeartCooldownEndTick() - level.getGameTime();
+                remainingSeconds = (int) Math.max(1L, (remTicks + 19L) / 20L);
+            } else {
+                remainingSeconds = (int) Math.ceil(
+                        player.getCooldowns().getCooldownPercent(this, 0) * COOLDOWN_TICKS / 20.0);
+            }
             player.displayClientMessage(
                 Component.translatable("message.pathsrole.sheer_heart.cooldown", remainingSeconds),
                 true
@@ -87,6 +93,10 @@ public class SheerHeartAttackItem extends Item {
                     SoundEvents.ENDER_EYE_DEATH, net.minecraft.sounds.SoundSource.PLAYERS, 1.0f, 1.0f);
 
                 player.getCooldowns().addCooldown(this, COOLDOWN_TICKS);
+                var kiraComp = org.agmas.pathsrole.cca.PathsroleComponents.KIRA_PLAYER_KEY.getNullable(player);
+                if (kiraComp != null) {
+                    kiraComp.setSheerHeartCooldownEndTick(level.getGameTime() + COOLDOWN_TICKS);
+                }
             } else {
                 PathsRoleMod.LOGGER.error("Failed to spawn SheerHeart entity! Level may not allow entity spawning.");
                 stack.grow(1);

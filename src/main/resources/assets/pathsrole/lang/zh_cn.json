@@ -91,6 +91,7 @@
   "role.pathsrole.bounty_hunter.detail": "■ 巡猎 · 杀手方中立\n■ 核心机制：通缉令\n■ 假心情（不会疯狂）\n■ 可使用杀手直觉\n■ 开局获得左轮手枪\n■ 购买通缉令(75g)交给杀手阵营玩家\n■ 悬赏人选目标后赏金猎人右键接受，目标获得左轮手枪\n■ 只能攻击通缉目标\n■ 击杀目标后进入90秒冷却\n■ 可购买临时护盾(120g)，悬赏结束消失\n■ 胜利条件：杀手胜利",
   "announcement.star.role.bounty_hunter": "赏金猎人",
   "announcement.star.goals.bounty_hunter": "购买通缉令(75g)交给杀手阵营玩家，悬赏人选目标后右键接受开始狩猎。击杀目标完成通缉，进入90秒冷却。只能攻击当前通缉目标。\n\n杀手胜利即可获胜。",
+  "info.screen.roleid.bounty_hunter": "杀手方中立。购买通缉令(75g)交给杀手阵营玩家指定目标，右键接受开始狩猎（目标获得左轮手枪）。只能攻击当前通缉目标，击杀后进入90秒冷却。杀手胜利即获胜。",
   "item.pathsrole.wanted_poster": "通缉令",
   "item.pathsrole.target_revolver": "目标左轮",
   "item.pathsrole.hunt_temp_shield": "临时护盾",

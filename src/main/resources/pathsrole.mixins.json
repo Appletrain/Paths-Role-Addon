@@ -19,7 +19,6 @@
     "client.ShionBowlSitLegPoseMixin",
     "client.PlayerRendererHatLayerMixin",
     "client.MoneyRendererHudMixin",
-    "client.MoneyRendererStoreMixin",
     "client.KiraScreenMixin",
     "client.PlayerBodyEntityClientMixin",
     "client.PlayerBodyEntityRendererMixin",

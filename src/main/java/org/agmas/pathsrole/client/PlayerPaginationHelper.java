@@ -42,6 +42,9 @@ public class PlayerPaginationHelper<T> {
     }
     
     public void drawPagination(GuiGraphics context, Screen screen, int centerY) {
+        if (HabiCoreInventoryCompat.isStripManaged(screen)) {
+            return;
+        }
         int totalPages = getTotalPages();
         if (totalPages > 1) {
             net.minecraft.client.gui.Font font = Minecraft.getInstance().font;
@@ -50,22 +53,36 @@ public class PlayerPaginationHelper<T> {
             int pageTextWidth = font.width(pageText);
             context.drawString(font, pageText,
                     screen.width / 2 - pageTextWidth / 2,
-                    centerY + 120, 0xFFFFFFFF);
+                    HabiCoreInventoryCompat.centerY(screen) + 120, 0xFFFFFFFF);
         }
     }
     
     public void addPageWidgets(Screen screen) {
-        int totalPages = getTotalPages();
-        if (totalPages == 0) {
+        HabiCoreInventoryCompat.reserveRoleSelection(screen);
+        if (playerEntries.isEmpty()) {
             return;
         }
-        
+        if (HabiCoreInventoryCompat.isStripManaged(screen)) {
+            int y = HabiCoreInventoryCompat.playerStripTop(screen) + 12;
+            int x = screen.width / 2;
+            for (int i = 0; i < playerEntries.size(); i++) {
+                Button playerWidget = widgetCreator.createWidget(x, y, playerEntries.get(i), i);
+                if (playerWidget != null) {
+                    playerWidget.visible = false;
+                    managedPlayerWidgets.add(playerWidget);
+                }
+            }
+            HabiCoreInventoryCompat.trackRoleWidgets(screen, managedPlayerWidgets);
+            return;
+        }
+
+        int totalPages = getTotalPages();
         int apart = 36;
         int startIndex = currentPage * PLAYERS_PER_PAGE;
         int endIndex = Math.min(startIndex + PLAYERS_PER_PAGE, playerEntries.size());
         int visibleCount = endIndex - startIndex;
         int x = screen.width / 2 - visibleCount * apart / 2 + 9;
-        int centerY = (screen.height - 32) / 2;
+        int centerY = HabiCoreInventoryCompat.centerY(screen);
         int y = centerY + 80;
 
         for (int i = startIndex; i < endIndex; ++i) {
@@ -99,18 +116,29 @@ public class PlayerPaginationHelper<T> {
             ((ScreenWithChildren) screen).addDrawableChild(prevButton);
             ((ScreenWithChildren) screen).addDrawableChild(nextButton);
         }
+        HabiCoreInventoryCompat.trackRoleWidgets(screen, managedPlayerWidgets);
+        HabiCoreInventoryCompat.trackRoleWidgets(screen, managedButtons);
     }
     
     public void clearManagedWidgets(ScreenWithChildren screen) {
+        if (screen instanceof Screen targetScreen) {
+            HabiCoreInventoryCompat.untrackRoleWidgets(targetScreen, managedButtons);
+            HabiCoreInventoryCompat.untrackRoleWidgets(targetScreen, managedPlayerWidgets);
+        }
         for (Button button : managedButtons) {
             screen.removeDrawableChild(button);
         }
         managedButtons.clear();
         
         for (Button widget : managedPlayerWidgets) {
+            HabiCoreInventoryCompat.clearSeatState(widget);
             screen.removeDrawableChild(widget);
         }
         managedPlayerWidgets.clear();
+    }
+
+    public List<Button> getManagedPlayerWidgets() {
+        return managedPlayerWidgets;
     }
     
     public void refreshPage(Screen screen) {

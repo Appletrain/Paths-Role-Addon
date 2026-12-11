@@ -72,7 +72,11 @@ public final class JosukeSkillHandler {
                 p.displayClientMessage(Component.translatable("message.pathsrole.josuke.revived", revived.getDisplayName())
                         .withStyle(ChatFormatting.GREEN), true);
             });
-            SRE.REPLAY_MANAGER.recordPlayerRevival(revived.getUUID(), SREGameWorldComponent.KEY.get(serverLevel).getRole(revived));
+            if (SRE.REPLAY_MANAGER != null) {
+                var replayGameWorld = SREGameWorldComponent.KEY.get(serverLevel);
+                SRE.REPLAY_MANAGER.recordPlayerRevival(revived.getUUID(),
+                        replayGameWorld != null ? replayGameWorld.getRole(revived) : null);
+            }
             return InteractionResult.CONSUME;
         });
     }

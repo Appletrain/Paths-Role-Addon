@@ -8,6 +8,8 @@ import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.InventoryMenu;
+import net.minecraft.client.gui.components.Button;
+import org.agmas.pathsrole.client.HabiCoreInventoryCompat;
 import org.agmas.pathsrole.client.PlayerPaginationHelper;
 import org.agmas.pathsrole.client.RoleScreenHelper;
 import org.agmas.pathsrole.client.widget.KiraPlayerWidget;
@@ -83,9 +85,13 @@ public abstract class KiraScreenMixin
 
     @Unique
     private void drawKiraSelectionHint(GuiGraphics context, int centerX, int centerY) {
+        Component text = Component.translatable("hud.pathsrole.kira.player_selection");
+        if (HabiCoreInventoryCompat.isStripManaged(this)) {
+            HabiCoreInventoryCompat.registerSelectionHint(this, text, 0xFF5AD2E6);
+            return;
+        }
         Minecraft client = Minecraft.getInstance();
         if (client == null || client.font == null) return;
-        Component text = Component.translatable("hud.pathsrole.kira.player_selection");
         int textWidth = client.font.width(text);
         context.drawString(client.font, text, centerX - textWidth / 2, centerY + 40, 0xFF00FFFF);
     }
@@ -102,17 +108,35 @@ public abstract class KiraScreenMixin
                 .collect(Collectors.toList());
     }
 
-    @Inject(method = "render", at = @At("TAIL"))
+    @Inject(method = "render", at = @At("HEAD"))
     private void kiraaddon$onRender(GuiGraphics context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+        kiraaddon$syncSeatStates();
         getRoleScreenHelper().onRender(context, this);
     }
 
-    @Inject(method = "init", at = @At("HEAD"))
+    @Unique
+    private void kiraaddon$syncSeatStates() {
+        if (roleScreenHelper != null && roleScreenHelper.isRoleActive()) {
+            for (Button btn : roleScreenHelper.getPaginationHelper().getManagedPlayerWidgets()) {
+                if (btn instanceof KiraPlayerWidget kpw) {
+                    kpw.syncCustomSeatState();
+                }
+            }
+        }
+    }
+
+    @Inject(method = "init", at = @At("TAIL"))
     private void kiraaddon$onInit(CallbackInfo ci) {
         if (roleScreenHelper != null) {
             roleScreenHelper.getPaginationHelper().clearManagedWidgets(this);
         }
         roleScreenHelper = null;
-        getRoleScreenHelper().onInit(this);
+        RoleScreenHelper<PlayerInfo> helper = getRoleScreenHelper();
+        helper.onInit(this);
+        if (helper.isRoleActive() && HabiCoreInventoryCompat.isStripManaged(this)) {
+            HabiCoreInventoryCompat.registerSelectionHint(
+                    this, Component.translatable("hud.pathsrole.kira.player_selection"), 0xFF5AD2E6);
+            kiraaddon$syncSeatStates();
+        }
     }
 }

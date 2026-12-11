@@ -19,6 +19,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.GameType;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.cca.PathsroleComponents;
+import org.agmas.pathsrole.client.HabiCoreInventoryCompat;
 import org.agmas.pathsrole.game.roles.paths.elation.kira.KiraPlayerComponent;
 import org.agmas.pathsrole.init.ModRoles;
 import org.agmas.pathsrole.network.KiraC2SPacket;
@@ -57,6 +58,22 @@ public class KiraPlayerWidget extends Button {
         this.screen = screen;
         this.displayTarget = displayTarget;
         updateDisplayText();
+        syncCustomSeatState();
+    }
+
+    public void syncCustomSeatState() {
+        AbstractClientPlayer player = Minecraft.getInstance().player;
+        if (player == null) {
+            return;
+        }
+        KiraPlayerComponent kiraComponent = PathsroleComponents.KIRA_PLAYER_KEY.getNullable(player);
+        boolean marked = kiraComponent != null && kiraComponent.isMarked(displayTarget.getProfile().getId());
+        Component extra = marked
+                ? Component.translatable("hud.pathsrole.kira.marked_player", displayTarget.getProfile().getName())
+                        .withStyle(ChatFormatting.RED)
+                : null;
+        boolean dead = displayTarget.getGameMode() != GameType.ADVENTURE;
+        HabiCoreInventoryCompat.setKiraSeatState(this, marked, extra, dead);
     }
     
     private void updateDisplayText() {

@@ -200,8 +200,14 @@ public record ShrinePurchasePayload(ItemStack item, int price, ShrineShopType sh
             shop.sync();
 
             ItemStack toGive = item.copy();
-            if (buyer.getInventory() != null && !buyer.getInventory().add(toGive)) {
-                buyer.drop(toGive, false);
+            if (toGive.is(io.wifi.starrailexpress.index.TMMItems.KNIFE)
+                    && io.wifi.starrailexpress.game.KillerKnifeDurability.isDurabilityModeEnabled(buyer.level())) {
+                if (!io.wifi.starrailexpress.game.KillerKnifeDurability.refreshDepletedKnives(buyer)) {
+                    io.wifi.starrailexpress.game.KillerKnifeDurability.applyFreshDurability(toGive);
+                    org.agmas.noellesroles.utils.RoleUtils.giveOrDropItem(buyer, toGive);
+                }
+            } else {
+                org.agmas.noellesroles.utils.RoleUtils.giveOrDropItem(buyer, toGive);
             }
 
             buyer.level().playSound(null, buyer.getX(), buyer.getY(), buyer.getZ(),

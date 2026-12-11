@@ -50,6 +50,15 @@ public class KiraPlayerComponent implements ServerTickingComponent, ClientTickin
     private boolean hasMarkedPosition = false;
     
     private int detonateCooldown = 0;
+    private long sheerHeartCooldownEndTick = 0L;
+
+    public long getSheerHeartCooldownEndTick() {
+        return sheerHeartCooldownEndTick;
+    }
+
+    public void setSheerHeartCooldownEndTick(long endTick) {
+        this.sheerHeartCooldownEndTick = endTick;
+    }
 
     public KiraPlayerComponent(Player player) {
         this.player = player;
@@ -88,6 +97,7 @@ public class KiraPlayerComponent implements ServerTickingComponent, ClientTickin
         bitesTheDustCharges = 0;
         bitesTheDustUsedCount = 0;
         detonateCooldown = 0;
+        sheerHeartCooldownEndTick = 0L;
         markCooldown = 0;
         hasMarkedPosition = false;
         bitesTheDustSnapshot = false;

@@ -259,6 +259,9 @@ public class SheerHeartEntity extends Mob implements GeoEntity {
                 && org.agmas.pathsrole.init.ModItems.KIRA_SHEER_HEART_ATTACK != null) {
             owner.getCooldowns().addCooldown(
                     org.agmas.pathsrole.init.ModItems.KIRA_SHEER_HEART_ATTACK, 90 * 20);
+            if (kiraComp != null) {
+                kiraComp.setSheerHeartCooldownEndTick(owner.level().getGameTime() + 90L * 20L);
+            }
         }
         
         discard();

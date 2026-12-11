@@ -39,7 +39,7 @@ public final class ShrineShopCatalog {
         // 绳索 100
         entries.add(new ShopEntry(org.agmas.noellesroles.init.ModItems.ROPE.getDefaultInstance(), 100, ShopEntry.Type.TOOL));
         // 刀 80
-        entries.add(new ShopEntry(io.wifi.starrailexpress.index.TMMItems.KNIFE.getDefaultInstance(), 80, ShopEntry.Type.TOOL));
+        entries.add(new io.wifi.starrailexpress.game.KillerKnifeShopEntry(80));
         // 撬梶 10
         entries.add(new ShopEntry(io.wifi.starrailexpress.index.TMMItems.CROWBAR.getDefaultInstance(), 10, ShopEntry.Type.TOOL));
         // 手榴弹 300

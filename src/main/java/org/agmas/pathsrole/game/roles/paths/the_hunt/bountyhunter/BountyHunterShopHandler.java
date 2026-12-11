@@ -1,5 +1,6 @@
 package org.agmas.pathsrole.game.roles.paths.the_hunt.bountyhunter;
 
+import io.wifi.starrailexpress.game.KillerKnifeShopEntry;
 import io.wifi.starrailexpress.game.ShopContent;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.util.ShopEntry;
@@ -15,7 +16,7 @@ public class BountyHunterShopHandler {
         shop.add(new ShopEntry(TMMItems.LOCKPICK.getDefaultInstance(), 50, ShopEntry.Type.TOOL));
         shop.add(new ShopEntry(TMMItems.REVOLVER.getDefaultInstance(), 150, ShopEntry.Type.TOOL));
         shop.add(new ShopEntry(TMMItems.DERRINGER.getDefaultInstance(), 220, ShopEntry.Type.TOOL));
-        shop.add(new ShopEntry(TMMItems.KNIFE.getDefaultInstance(), 80, ShopEntry.Type.TOOL));
+        shop.add(new KillerKnifeShopEntry(80));
         return shop;
     }
 

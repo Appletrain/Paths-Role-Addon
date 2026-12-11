@@ -175,6 +175,7 @@
   "role.pathsrole.bounty_hunter.detail": "■ The Hunt · Neutral Killer\n■ Core Mechanic: Wanted Poster\n■ Fake Mood (Won't go crazy)\n■ Can Use Killer Instinct\n■ Start with Revolver\n■ Buy Wanted Poster (75g) and give to a killer player\n■ After suspender picks target, right-click to accept, target gets a Revolver\n■ Can only attack bounty targets\n■ 90s cooldown after killing target\n■ Can buy Temp Shield (120g), removed when hunt ends\n■ Win Condition: Killer Victory",
   "announcement.star.role.bounty_hunter": "Bounty Hunter",
   "announcement.star.goals.bounty_hunter": "Buy Wanted Poster (75g) and give to a killer player. After suspender picks target, right-click to accept. Kill target to complete bounty, 90s cooldown. Can only attack current bounty target.\n\nKiller victory wins the game.",
+  "info.screen.roleid.bounty_hunter": "Neutral Killer. Buy Wanted Poster (75g) and hand it to a killer to designate a target, then right-click to start the hunt (target receives a revolver). Can only attack the current bounty target; 90s cooldown after each kill. Wins with killers.",
   "item.pathsrole.wanted_poster": "Wanted Poster",
   "item.pathsrole.target_revolver": "Target Revolver",
   "item.pathsrole.hunt_temp_shield": "Temp Shield",

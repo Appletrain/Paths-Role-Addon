@@ -1,11 +1,15 @@
 package org.agmas.pathsrole.game.roles.paths.elation.kira;
 
+import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
+import io.wifi.starrailexpress.game.KillerKnifeShopEntry;
 import io.wifi.starrailexpress.game.ShopContent;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.util.ShopEntry;
+import net.minecraft.world.entity.player.Player;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.init.ModItems;
 import org.agmas.pathsrole.init.ModRoles;
+import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
 
@@ -18,9 +22,14 @@ public class KiraShopHandler {
             10,
             ShopEntry.Type.WEAPON));
 
-        kiraShop.add(new ShopEntry(TMMItems.BLACKOUT.getDefaultInstance(), 100, ShopEntry.Type.TOOL));
+        kiraShop.add(new ShopEntry(TMMItems.BLACKOUT.getDefaultInstance(), 100, ShopEntry.Type.TOOL) {
+            @Override
+            public boolean onBuy(@NotNull Player player) {
+                return SREPlayerShopComponent.useBlackout(player);
+            }
+        });
         kiraShop.add(new ShopEntry(TMMItems.LOCKPICK.getDefaultInstance(), 80, ShopEntry.Type.TOOL));
-        kiraShop.add(new ShopEntry(TMMItems.KNIFE.getDefaultInstance(), 105, ShopEntry.Type.WEAPON));
+        kiraShop.add(new KillerKnifeShopEntry(105));
         kiraShop.add(new SheerHeartShopEntry(
             ModItems.KIRA_SHEER_HEART_ATTACK.getDefaultInstance(), 125, ShopEntry.Type.WEAPON));
         return kiraShop;

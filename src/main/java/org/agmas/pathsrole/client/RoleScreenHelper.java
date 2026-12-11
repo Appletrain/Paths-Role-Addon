@@ -44,7 +44,7 @@ public class RoleScreenHelper<T> {
             return;
         }
         Screen screenAsScreen = (Screen) screen;
-        int y = (screenAsScreen.height - 32) / 2;
+        int y = HabiCoreInventoryCompat.centerY(screenAsScreen);
         int x = screenAsScreen.width / 2;
         if (extraDrawer != null) {
             extraDrawer.draw(context, x, y);

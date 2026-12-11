@@ -237,11 +237,6 @@ public class PacketHandler {
 
         shopComponent.addToBalance(-90);
 
-        WorldModifierComponent worldModifierComponent = WorldModifierComponent.KEY.get(player.level());
-        if (worldModifierComponent != null) {
-            worldModifierComponent.removeModifier(targetUuid, SEModifiers.JEB_);
-        }
-
         if (targetPlayer instanceof ServerPlayer serverTarget) {
             serverTarget.level().playSound(
                 null,
@@ -329,11 +324,6 @@ public class PacketHandler {
         shopComponent.addToBalance(-totalCost);
 
         int kills = 0;
-        WorldModifierComponent worldModifierComponent = WorldModifierComponent.KEY.get(player.level());
-        if (worldModifierComponent == null) {
-            shopComponent.addToBalance(totalCost);
-            return;
-        }
 
         for (UUID targetUuid : markedUuids) {
             Player targetPlayer = player.level().getPlayerByUUID(targetUuid);
@@ -345,8 +335,6 @@ public class PacketHandler {
             if (targetPlayer.hasEffect(ModEffects.SAFE_TIME)) {
                 continue;
             }
-
-            worldModifierComponent.removeModifier(targetUuid, SEModifiers.JEB_);
 
             serverTarget.level().playSound(
                 null,
