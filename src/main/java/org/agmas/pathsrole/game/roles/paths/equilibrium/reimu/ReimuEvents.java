@@ -11,6 +11,7 @@ import io.wifi.starrailexpress.event.AllowGameEnd;
 import io.wifi.starrailexpress.event.AllowPlayerDeath;
 import io.wifi.starrailexpress.event.AllowPlayerDeathWithKiller;
 import io.wifi.starrailexpress.event.OnGameEnd;
+import io.wifi.starrailexpress.event.OnGameStarted;
 import io.wifi.starrailexpress.event.OnGameTrueStarted;
 import io.wifi.starrailexpress.event.OnPlayerDeath;
 import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
@@ -21,7 +22,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
@@ -80,6 +83,50 @@ import pro.fazeclan.river.stupid_express.utils.StupidRoleUtils;
 
 public class ReimuEvents {
     private static final Random DONATION_RANDOM = new Random();
+    /** 本局已经发过灵梦固定修饰符的玩家（避免 OnGameStarted 与 OnGameTrueStarted 重复掷 40% 富豪）。 */
+    private static final Set<UUID> STARTING_MODIFIERS_GRANTED = ConcurrentHashMap.newKeySet();
+
+    private static void grantStartingModifiers(ServerLevel serverLevel, SREGameWorldComponent gameWorld) {
+        if (serverLevel == null || gameWorld == null) {
+            return;
+        }
+        for (ServerPlayer p : serverLevel.players()) {
+            if (!gameWorld.isRole((Player) p, ModRoles.REIMU)) {
+                continue;
+            }
+            if (!STARTING_MODIFIERS_GRANTED.add(p.getUUID())) {
+                continue;
+            }
+            WorldModifierComponent wmc = WorldModifierComponent.KEY.get(p.level());
+            if (wmc == null) {
+                STARTING_MODIFIERS_GRANTED.remove(p.getUUID());
+                continue;
+            }
+            List<MutableComponent> grantedNames = new ArrayList<>(2);
+            if (!wmc.isModifier(p.getUUID(), SEModifiers.FEATHER)) {
+                wmc.addModifier(p.getUUID(), SEModifiers.FEATHER);
+                grantedNames.add(SEModifiers.FEATHER.getName(false).copy());
+            }
+            if (p.getRandom().nextInt(100) < 40 && !wmc.isModifier(p.getUUID(), SEModifiers.MAGNATE)) {
+                wmc.addModifier(p.getUUID(), SEModifiers.MAGNATE);
+                grantedNames.add(SEModifiers.MAGNATE.getName(false).copy());
+            }
+            if (!grantedNames.isEmpty()) {
+                MutableComponent joined = Component.empty();
+                for (int i = 0; i < grantedNames.size(); i++) {
+                    if (i > 0) {
+                        joined.append(Component.literal("、").withStyle(ChatFormatting.GRAY));
+                    }
+                    joined.append(grantedNames.get(i));
+                }
+                p.displayClientMessage(
+                        Component.translatable("message.pathsrole.reimu.starting_modifiers", joined)
+                                .withStyle(ChatFormatting.LIGHT_PURPLE),
+                        false
+                );
+            }
+        }
+    }
 
     public static void registerEvents() {
         ReimuEvents.registerSkills();
@@ -97,6 +144,7 @@ public class ReimuEvents {
             }
         });
         GameInitializeEvent.EVENT.register((level, gameWorldComponent, readyPlayerList) -> {
+            STARTING_MODIFIERS_GRANTED.clear();
             ShrinePurchaseTracker.reset();
             DonationBoxDataManager.clearMarks();
             for (ServerPlayer sp : level.players()) {
@@ -104,6 +152,15 @@ public class ReimuEvents {
                 if (comp == null) continue;
                 comp.init();
             }
+        });
+        // 普通/赌徒模式：OnGameStarted 在 assignModifiers 之后触发，可以在开局就发放并播报。
+        // 选角/轮换模式：OnGameStarted 早于角色分配，这里找不到灵梦，由 OnGameTrueStarted 兜底。
+        OnGameStarted.EVENT.register((serverLevel) -> {
+            SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(serverLevel);
+            if (gameWorld == null || !gameWorld.isRunning()) {
+                return;
+            }
+            grantStartingModifiers(serverLevel, gameWorld);
         });
         OnGameTrueStarted.EVENT.register((serverLevel) -> {
             SREGameWorldComponent gameWorld = (SREGameWorldComponent)SREGameWorldComponent.KEY.get(serverLevel);
@@ -124,28 +181,19 @@ public class ReimuEvents {
                             .translatable("message.pathsrole.reimu.entry").withStyle(ChatFormatting.YELLOW));
                 });
             }
-            // 开局修饰符：必须在对局真正开始后才发，否则会被上游 assignModifiers() 的 clear() 抹掉
-            for (ServerPlayer p : allPlayers) {
-                if (!gameWorld.isRole((Player) p, ModRoles.REIMU)) {
-                    continue;
-                }
-                WorldModifierComponent wmc = WorldModifierComponent.KEY.get(p.level());
-                if (wmc == null) {
-                    continue;
-                }
-                wmc.addModifier(p.getUUID(), SEModifiers.FEATHER);
-                if (p.getRandom().nextInt(100) < 40) {
-                    wmc.addModifier(p.getUUID(), SEModifiers.MAGNATE);
-                }
-            }
+            // 开局修饰符兜底：选角/轮换模式下 OnGameStarted 时角色尚未分配，这里在对局真正开始后补发；
+            // 已发放过的玩家会被 STARTING_MODIFIERS_GRANTED 跳过，不会重复掷 40% 富豪。
+            grantStartingModifiers(serverLevel, gameWorld);
         });
         ResetPlayerEvent.EVENT.register(player -> {
+            STARTING_MODIFIERS_GRANTED.remove(player.getUUID());
             ReimuPlayerComponent comp = PathsroleComponents.getReimuComponent((Player)player);
             if (comp != null) {
                 comp.clear();
             }
         });
         OnGameEnd.EVENT.register((level, gameWorldComponent) -> {
+            STARTING_MODIFIERS_GRANTED.clear();
             for (Entity entity : level.getAllEntities()) {
                 if (entity instanceof YinYangOrbEntity orb) {
                     try {

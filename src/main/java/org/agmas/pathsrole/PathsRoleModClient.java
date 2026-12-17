@@ -214,6 +214,13 @@ implements ClientModInitializer {
             });
         });
 
+        ClientPlayNetworking.registerGlobalReceiver(org.agmas.pathsrole.network.BowlAlmsOpenPayload.ID, (payload, context) -> {
+            context.client().execute(() -> {
+                Minecraft.getInstance().setScreen(new org.agmas.pathsrole.client.screen.BowlAlmsScreen(
+                        payload.shionUuid(), payload.shionName(), payload.bowlPos()));
+            });
+        });
+
         AllowItemShowInHand.EVENT.register((player, itemStack, mainHand) -> {
             if (itemStack.is(ModItems.PEEPING_EYE)) {
                 return ItemStack.EMPTY;
@@ -317,16 +324,24 @@ implements ClientModInitializer {
             if (SREClient.gameComponent == null || !SREClient.gameComponent.isRole((Player)client.player, ModRoles.REIMU)) {
                 return;
             }
+            var connection = client.getConnection();
+            if (connection == null) {
+                return;
+            }
             int civilianCount = 0;
             int killerCount = 0;
-            for (Player player : client.level.players()) {
-                SRERole role;
-                if (!player.isAlive() || player.isSpectator() || player.isCreative() || (role = SREClient.gameComponent.getRole(player)) == null || role == ModRoles.REIMU) continue;
+            // 用全量在线玩家列表（而不是 client.level.players()，后者只有实体追踪范围内的玩家），
+            // 存活判定用冒险模式，计数口径与服务端 ReimuPlayerComponent 胜利条件保持一致。
+            for (net.minecraft.client.multiplayer.PlayerInfo info : connection.getOnlinePlayers()) {
+                if (info == null || info.getProfile() == null) continue;
+                if (info.getGameMode() != net.minecraft.world.level.GameType.ADVENTURE) continue;
+                SRERole role = SREClient.gameComponent.getRole(info.getProfile().getId());
+                if (role == null || (ModRoles.REIMU_ID.equals(role.identifier()))) continue;
                 if (role.isInnocent()) {
                     ++civilianCount;
                     continue;
                 }
-                if (!role.canUseKiller() || role.isNeutralForKiller()) continue;
+                if (!role.canUseKiller()) continue;
                 ++killerCount;
             }
             Font font = Minecraft.getInstance().font;

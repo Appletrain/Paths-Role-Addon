@@ -14,11 +14,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameUtils;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.chat.Component;
 import net.minecraft.ChatFormatting;
 import org.agmas.pathsrole.cca.PathsroleComponents;
+import org.agmas.pathsrole.game.roles.paths.nihility.shion.ShionEvents;
 import org.agmas.pathsrole.game.roles.paths.nihility.shion.ShionPlayerComponent;
 import org.agmas.pathsrole.init.ModRoles;
+import org.agmas.pathsrole.network.BowlAlmsOpenPayload;
 
 public class BowlBlock extends Block {
 
@@ -38,7 +41,33 @@ public class BowlBlock extends Block {
         }
 
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(sp.serverLevel());
-        if (gameWorld == null || !gameWorld.isRunning() || (!gameWorld.isRole(sp, ModRoles.SHION) && !sp.isCreative())) {
+        if (gameWorld == null || !gameWorld.isRunning()) {
+            return InteractionResult.SUCCESS;
+        }
+
+        // 非紫苑（且非创造）的玩家右键碗：打开施舍界面
+        if (!gameWorld.isRole(sp, ModRoles.SHION) && !sp.isCreative()) {
+            ServerPlayer owner = ShionEvents.findSittingBowlOwner(sp.serverLevel(), pos);
+            if (owner == null || owner == sp) {
+                return InteractionResult.SUCCESS;
+            }
+            ShionPlayerComponent ownerComp = PathsroleComponents.getShionComponent(owner);
+            if (ownerComp == null || !ownerComp.isSitting() || !pos.equals(ownerComp.getPlacedBowlPos())) {
+                return InteractionResult.SUCCESS;
+            }
+            if (!GameUtils.isPlayerAliveAndSurvival(sp) || !GameUtils.isPlayerAliveAndSurvival(owner)) {
+                return InteractionResult.SUCCESS;
+            }
+            if (!ownerComp.canBegTarget(sp.getUUID())) {
+                int perPlayerCd = ownerComp.getPerPlayerBegCooldown(sp.getUUID());
+                int remaining = (perPlayerCd > 0 ? perPlayerCd : ownerComp.getBegCooldown()) / 20;
+                sp.displayClientMessage(
+                        Component.translatable("message.pathsrole.shion.beg_cooldown", remaining)
+                                .withStyle(ChatFormatting.RED),
+                        true);
+                return InteractionResult.SUCCESS;
+            }
+            ServerPlayNetworking.send(sp, new BowlAlmsOpenPayload(owner.getUUID(), owner.getName().getString(), pos));
             return InteractionResult.SUCCESS;
         }
 

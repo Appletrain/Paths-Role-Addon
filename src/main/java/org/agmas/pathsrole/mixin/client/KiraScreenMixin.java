@@ -103,9 +103,16 @@ public abstract class KiraScreenMixin
             return List.of();
         }
 
-        return client.getConnection().getListedOnlinePlayers().stream()
-                .filter(a -> !Objects.equals(a.getProfile().getId(), player.getUUID()))
-                .collect(Collectors.toList());
+        // 吉良吉影可以对自己切换静音（JEB），所以自己的头像也要显示，并排在第一页首位。
+        java.util.UUID selfId = player.getUUID();
+        List<PlayerInfo> eligible = new java.util.ArrayList<>(client.getConnection().getListedOnlinePlayers());
+        PlayerInfo selfInfo = client.getConnection().getPlayerInfo(selfId);
+        if (selfInfo != null && eligible.stream().noneMatch(a -> Objects.equals(a.getProfile().getId(), selfId))) {
+            eligible.add(selfInfo);
+        }
+        eligible.sort(java.util.Comparator.comparingInt(
+                (PlayerInfo a) -> Objects.equals(a.getProfile().getId(), selfId) ? 0 : 1));
+        return eligible;
     }
 
     @Inject(method = "render", at = @At("HEAD"))
