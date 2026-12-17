@@ -68,6 +68,9 @@ ServerTickingComponent {
     private int stabilizationTimer = -1;
     private boolean winTriggered = false;
     private int deadPlayerCount = 0;
+    /** 服务端按上游 getAlivePlayerRoleTeamInfo() 统计的存活平民/杀手数量（仅同步给灵梦本人用于 HUD 与胜负判定）。 */
+    private int aliveCivilianCount = 0;
+    private int aliveKillerCount = 0;
     private int donationBoxCount = 0;
     private int flyingDuration = 0;
     private int jumpAllowedTicks = 0;
@@ -93,6 +96,8 @@ ServerTickingComponent {
         this.stabilizationTimer = -1;
         this.winTriggered = false;
         this.deadPlayerCount = 0;
+        this.aliveCivilianCount = 0;
+        this.aliveKillerCount = 0;
         this.donationBoxCount = 0;
         this.flyingDuration = 0;
         this.jumpAllowedTicks = 0;
@@ -134,6 +139,8 @@ ServerTickingComponent {
         if (recipient != null && recipient == this.player) {
             tag.putBoolean("Private", true);
             tag.putBoolean("WinTriggered", this.winTriggered);
+            tag.putInt("AliveCivilianCount", this.aliveCivilianCount);
+            tag.putInt("AliveKillerCount", this.aliveKillerCount);
             tag.putInt("DonationBoxCount", this.donationBoxCount);
             tag.putInt("FlyingDuration", this.flyingDuration);
             tag.putInt("JumpAllowedTicks", this.jumpAllowedTicks);
@@ -166,6 +173,8 @@ ServerTickingComponent {
             return;
         }
         this.winTriggered = tag.getBoolean("WinTriggered");
+        this.aliveCivilianCount = tag.getInt("AliveCivilianCount");
+        this.aliveKillerCount = tag.getInt("AliveKillerCount");
         this.donationBoxCount = tag.getInt("DonationBoxCount");
         this.flyingDuration = tag.getInt("FlyingDuration");
         this.jumpAllowedTicks = tag.getInt("JumpAllowedTicks");
@@ -374,6 +383,33 @@ ServerTickingComponent {
         return false;
     }
 
+    public int getAliveCivilianCount() {
+        return this.aliveCivilianCount;
+    }
+
+    public int getAliveKillerCount() {
+        return this.aliveKillerCount;
+    }
+
+    /**
+     * 按上游存活/阵营判定统计存活平民与杀手数量（排除灵梦自身与中立角色），
+     * HUD 显示与胜负判定共用同一份数据，避免客户端自行按在线列表统计产生偏差。
+     */
+    private boolean refreshAliveCounts(SREGameWorldComponent gameWorld) {
+        if (gameWorld == null) {
+            return false;
+        }
+        SREGameWorldComponent.AlivePlayerRoleTeamInfo info = gameWorld.getAlivePlayerRoleTeamInfo();
+        int civilians = info.innocent + info.vigilante;
+        int killers = info.killer;
+        if (civilians != this.aliveCivilianCount || killers != this.aliveKillerCount) {
+            this.aliveCivilianCount = civilians;
+            this.aliveKillerCount = killers;
+            return true;
+        }
+        return false;
+    }
+
     private void checkWinCondition() {
         boolean balanced;
         SREGameWorldComponent gameWorld = (SREGameWorldComponent)SREGameWorldComponent.KEY.get(this.player.level());
@@ -393,18 +429,8 @@ ServerTickingComponent {
         }
         int target = this.getTargetCoins();
         boolean coinsEnough = shop.balance >= target;
-        int civilianCount = 0;
-        int killerCount = 0;
-        for (ServerPlayer sp : ((ServerLevel)this.player.level()).players()) {
-            if (!GameUtils.isPlayerAliveAndSurvival((Player)sp) || gameWorld.isRole((Player)sp, ModRoles.REIMU)) continue;
-            if (gameWorld.isInnocent((Player)sp)) {
-                ++civilianCount;
-                continue;
-            }
-            if (gameWorld.getRole((Player)sp) == null || !gameWorld.getRole((Player)sp).canUseKiller()) continue;
-            ++killerCount;
-        }
-        boolean bl = balanced = civilianCount == killerCount && civilianCount > 0;
+        this.refreshAliveCounts(gameWorld);
+        boolean bl = balanced = this.aliveCivilianCount == this.aliveKillerCount && this.aliveCivilianCount > 0;
         if (coinsEnough && balanced) {
             if (this.stabilizationTimer == -1) {
                 this.stabilizationTimer = 500;
@@ -433,18 +459,8 @@ ServerTickingComponent {
             return;
         }
         this.applyStabilizationEffects();
-        int civilianCount = 0;
-        int killerCount = 0;
-        for (ServerPlayer sp : ((ServerLevel)this.player.level()).players()) {
-            if (!GameUtils.isPlayerAliveAndSurvival((Player)sp) || gameWorld.isRole((Player)sp, ModRoles.REIMU)) continue;
-            if (gameWorld.isInnocent((Player)sp)) {
-                ++civilianCount;
-                continue;
-            }
-            if (gameWorld.getRole((Player)sp) == null || !gameWorld.getRole((Player)sp).canUseKiller()) continue;
-            ++killerCount;
-        }
-        if (civilianCount != killerCount || civilianCount == 0) {
+        this.refreshAliveCounts(gameWorld);
+        if (this.aliveCivilianCount != this.aliveKillerCount || this.aliveCivilianCount == 0) {
             this.stabilizeCancel();
             return;
         }
@@ -622,6 +638,9 @@ ServerTickingComponent {
             if (this.barrierActive == 0 || this.barrierActive % 5 == 0) {
                 this.sync();
             }
+        }
+        if (this.refreshAliveCounts(gameWorldComponent)) {
+            this.sync();
         }
         this.checkWinCondition();
         this.tickStabilization();

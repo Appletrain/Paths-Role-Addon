@@ -324,26 +324,14 @@ implements ClientModInitializer {
             if (SREClient.gameComponent == null || !SREClient.gameComponent.isRole((Player)client.player, ModRoles.REIMU)) {
                 return;
             }
-            var connection = client.getConnection();
-            if (connection == null) {
+            // 数量由服务端按上游 SREGameWorldComponent.getAlivePlayerRoleTeamInfo()（真正存活玩家）
+            // 统计后同步过来，客户端不自行遍历在线列表，避免休息区/维度/追踪距离造成偏差。
+            var reimuComp = PathsroleComponents.getReimuComponent((Player) client.player);
+            if (reimuComp == null) {
                 return;
             }
-            int civilianCount = 0;
-            int killerCount = 0;
-            // 用全量在线玩家列表（而不是 client.level.players()，后者只有实体追踪范围内的玩家），
-            // 存活判定用冒险模式，计数口径与服务端 ReimuPlayerComponent 胜利条件保持一致。
-            for (net.minecraft.client.multiplayer.PlayerInfo info : connection.getOnlinePlayers()) {
-                if (info == null || info.getProfile() == null) continue;
-                if (info.getGameMode() != net.minecraft.world.level.GameType.ADVENTURE) continue;
-                SRERole role = SREClient.gameComponent.getRole(info.getProfile().getId());
-                if (role == null || (ModRoles.REIMU_ID.equals(role.identifier()))) continue;
-                if (role.isInnocent()) {
-                    ++civilianCount;
-                    continue;
-                }
-                if (!role.canUseKiller()) continue;
-                ++killerCount;
-            }
+            int civilianCount = reimuComp.getAliveCivilianCount();
+            int killerCount = reimuComp.getAliveKillerCount();
             Font font = Minecraft.getInstance().font;
             if (font == null) {
                 return;
