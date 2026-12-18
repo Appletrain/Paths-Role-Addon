@@ -1,7 +1,7 @@
 package org.agmas.pathsrole.network;
 
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.chat.Component;
@@ -72,7 +72,7 @@ public record ShrineFactionSelectPayload(Faction faction) implements CustomPacke
             if (game == null || !game.isRunning() || !game.isRole(player, ModRoles.REIMU)) {
                 return;
             }
-            if (!GameUtils.isPlayerAliveAndSurvival(player)) {
+            if (!PlayerParticipation.isActive(player)) {
                 return;
             }
             if (player.hasEffect(org.agmas.noellesroles.init.ModEffects.SKILL_BANED)
@@ -103,7 +103,7 @@ public record ShrineFactionSelectPayload(Faction faction) implements CustomPacke
             int removedCount = 0;
 
             for (ServerPlayer target : server.getPlayerList().getPlayers()) {
-                if (target == null || !GameUtils.isPlayerAliveAndSurvival(target)) continue;
+                if (target == null || !PlayerParticipation.isActive(target)) continue;
 
                 SREGameWorldComponent targetGame = SREGameWorldComponent.KEY.get(target.level());
                 var role = targetGame != null ? targetGame.getRole(target) : null;

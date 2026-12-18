@@ -1,6 +1,6 @@
 package org.agmas.pathsrole.client;
 
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
@@ -16,10 +16,10 @@ public class BountyHunterClientHandler {
             if (client.player == null || client.font == null) {
                 return;
             }
-            if (SREClient.gameComponent == null || !SREClient.gameComponent.isRole(player, ModRoles.BOUNTY_HUNTER)) {
+            if (RoleClient.game() == null || !RoleClient.game().isRole(player, ModRoles.BOUNTY_HUNTER)) {
                 return;
             }
-            if (SREClient.isPlayerSpectatingOrCreative()) {
+            if (RoleClient.isPlayerSpectatingOrCreative()) {
                 return;
             }
             BountyHunterPlayerComponent comp = BountyHunterPlayerComponent.KEY.peek(player);

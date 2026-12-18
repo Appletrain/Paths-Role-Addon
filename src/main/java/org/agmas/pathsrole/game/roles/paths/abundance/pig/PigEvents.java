@@ -1,8 +1,8 @@
 package org.agmas.pathsrole.game.roles.paths.abundance.pig;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 
-import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.RoleMethodDispatcher;
 import io.wifi.starrailexpress.rules.ArmorRules;
 import io.wifi.starrailexpress.api.SRERole;
@@ -175,7 +175,7 @@ public final class PigEvents {
                 return InteractionResultHolder.pass(ItemStack.EMPTY);
             if (world.isClientSide() || !isPig(player))
                 return InteractionResultHolder.pass(ItemStack.EMPTY);
-            if (!GameUtils.isPlayerAliveAndSurvival(player) || !GameUtils.isGameRunning(player))
+            if (!PlayerParticipation.isActive(player) || !GameUtils.isGameRunning(player))
                 return InteractionResultHolder.pass(ItemStack.EMPTY);
             ItemStack held = player.getItemInHand(hand);
             return InteractionResultHolder.consume(held != null ? held : ItemStack.EMPTY);
@@ -187,7 +187,7 @@ public final class PigEvents {
                 return InteractionResult.PASS;
             if (world.isClientSide() || !isPig(player))
                 return InteractionResult.PASS;
-            if (!GameUtils.isPlayerAliveAndSurvival(player) || !GameUtils.isGameRunning(player))
+            if (!PlayerParticipation.isActive(player) || !GameUtils.isGameRunning(player))
                 return InteractionResult.PASS;
             if (world.getBlockState(hitResult.getBlockPos()).getBlock() instanceof net.minecraft.world.level.block.BedBlock)
                 return InteractionResult.PASS;
@@ -200,7 +200,7 @@ public final class PigEvents {
                 return InteractionResult.PASS;
             if (world.isClientSide() || !isPig(player))
                 return InteractionResult.PASS;
-            if (!GameUtils.isPlayerAliveAndSurvival(player) || !GameUtils.isGameRunning(player))
+            if (!PlayerParticipation.isActive(player) || !GameUtils.isGameRunning(player))
                 return InteractionResult.PASS;
             return InteractionResult.FAIL;
         });
@@ -211,7 +211,7 @@ public final class PigEvents {
                 return InteractionResult.PASS;
             if (world.isClientSide() || !isPig(player))
                 return InteractionResult.PASS;
-            if (!GameUtils.isPlayerAliveAndSurvival(player) || !GameUtils.isGameRunning(player))
+            if (!PlayerParticipation.isActive(player) || !GameUtils.isGameRunning(player))
                 return InteractionResult.PASS;
             return InteractionResult.FAIL;
         });
@@ -222,7 +222,7 @@ public final class PigEvents {
                 return InteractionResult.PASS;
             // 猪猪自己右键任何实体都拦截（死后/局外不再拦截，否则旁观会被锁死）
             if (isPig(player) && !world.isClientSide()) {
-                if (!GameUtils.isPlayerAliveAndSurvival(player) || !GameUtils.isGameRunning(player))
+                if (!PlayerParticipation.isActive(player) || !GameUtils.isGameRunning(player))
                     return InteractionResult.PASS;
                 return InteractionResult.FAIL;
             }
@@ -235,9 +235,9 @@ public final class PigEvents {
                 return InteractionResult.PASS;
             if (feeder == pigPlayer)
                 return InteractionResult.PASS;
-            if (!GameUtils.isPlayerAliveAndSurvival(pigPlayer))
+            if (!PlayerParticipation.isActive(pigPlayer))
                 return InteractionResult.PASS;
-            if (!GameUtils.isPlayerAliveAndSurvival(feeder))
+            if (!PlayerParticipation.isActive(feeder))
                 return InteractionResult.PASS;
             if (!GameUtils.isGameRunning(feeder))
                 return InteractionResult.PASS;
@@ -390,7 +390,7 @@ public final class PigEvents {
 
             // 只有「死亡后被亡灵法师复活」这种场景才该返还次数；
             // 平时被 /changerole / 职业书换角色时不能凭空给亡灵法师加一次复活。
-            if (!GameUtils.isPlayerAliveAndSurvival(sp)) {
+            if (!PlayerParticipation.isActive(sp)) {
                 refundNecromancerRevive(sp, gameWorld);
             }
 
@@ -457,7 +457,7 @@ public final class PigEvents {
             return false;
         }
         return gameWorld.getGameStatus() == SREGameWorldComponent.GameStatus.INITIATING
-                || GameUtils.isPlayerAliveAndSurvival(sp);
+                || PlayerParticipation.isActive(sp);
     }
 
     private static void cleanupRejectedRoleAllSlots(ServerPlayer sp, SRERole rejectedRole) {
@@ -654,7 +654,7 @@ public final class PigEvents {
         for (Player onlinePlayer : players) {
             if (!(onlinePlayer instanceof ServerPlayer necroSp))
                 continue;
-            if (!GameUtils.isPlayerAliveAndSurvival(necroSp))
+            if (!PlayerParticipation.isActive(necroSp))
                 continue;
             SRERole role = gameWorld.getRole(necroSp);
             if (role == null || role.identifier() == null)

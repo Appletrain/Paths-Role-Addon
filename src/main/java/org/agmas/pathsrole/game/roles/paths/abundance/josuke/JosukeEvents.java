@@ -1,5 +1,6 @@
 package org.agmas.pathsrole.game.roles.paths.abundance.josuke;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.event.OnPlayerDeath;
 import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
@@ -41,7 +42,7 @@ public class JosukeEvents {
 
         boolean josukeAlive = false;
         for (Player p : victim.level().players()) {
-            if (GameUtils.isPlayerAliveAndSurvival(p) && gameWorld.isRole(p, ModRoles.JOSUKE)) {
+            if (PlayerParticipation.isActive(p) && gameWorld.isRole(p, ModRoles.JOSUKE)) {
                 josukeAlive = true;
                 break;
             }

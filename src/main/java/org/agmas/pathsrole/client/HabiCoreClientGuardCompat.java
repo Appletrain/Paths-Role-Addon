@@ -1,7 +1,7 @@
 package org.agmas.pathsrole.client;
 
 import com.habitrain.core.api.role.v2.SkillTargetGuardApi;
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -29,18 +29,18 @@ public final class HabiCoreClientGuardCompat {
     private static final class Impl {
         private static void register() {
             SkillTargetGuardApi.registerClientUuidGuard(targetUuid -> {
-                if (targetUuid == null || SREClient.gameComponent == null || !SREClient.gameComponent.isRunning()) {
+                if (targetUuid == null || RoleClient.game() == null || !RoleClient.game().isRunning()) {
                     return false;
                 }
-                var role = SREClient.gameComponent.getRole(targetUuid);
+                var role = RoleClient.game().getRole(targetUuid);
                 return role != null && ModRoles.REIMU != null && role.identifier().equals(ModRoles.REIMU.identifier());
             });
             SkillTargetGuardApi.registerClientEntityGuard((Entity entity) -> {
                 if (!(entity instanceof Player player)) {
                     return false;
                 }
-                if (SREClient.gameComponent != null && SREClient.gameComponent.isRunning()
-                        && ModRoles.REIMU != null && SREClient.gameComponent.isRole(player, ModRoles.REIMU)) {
+                if (RoleClient.game() != null && RoleClient.game().isRunning()
+                        && ModRoles.REIMU != null && RoleClient.game().isRole(player, ModRoles.REIMU)) {
                     return true;
                 }
                 ShionPlayerComponent shionComp = PathsroleComponents.getShionComponent(player);

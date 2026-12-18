@@ -5,7 +5,7 @@ import java.util.UUID;
 
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -173,7 +173,7 @@ public class WantedPosterItem extends Item {
             if (target == user) {
                 return InteractionResultHolder.fail(stack);
             }
-            if (target == null || !GameUtils.isPlayerAliveAndSurvival(target)
+            if (target == null || !PlayerParticipation.isActive(target)
                     || target.hasEffect(org.agmas.noellesroles.init.ModEffects.SAFE_TIME)) {
                 user.displayClientMessage(
                     Component.translatable("message.pathsrole.bounty_hunter.target_dead").withStyle(ChatFormatting.RED),

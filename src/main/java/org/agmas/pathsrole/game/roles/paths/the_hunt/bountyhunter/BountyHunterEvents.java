@@ -10,7 +10,7 @@ import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnPlayerDeath;
 import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
 import io.wifi.starrailexpress.event.OnShieldBroken;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.rules.ArmorRules;
 import java.util.UUID;
@@ -57,7 +57,7 @@ public class BountyHunterEvents {
             if (!gameWorld.isRole(victim, ModRoles.BOUNTY_HUNTER)) {
                 return;
             }
-            if (!GameUtils.isPlayerAliveAndSurvival(victim)) {
+            if (!PlayerParticipation.isActive(victim)) {
                 return;
             }
             BountyHunterPlayerComponent comp = PathsroleComponents.getBountyHunterComponent(victim);

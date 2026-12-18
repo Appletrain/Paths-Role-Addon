@@ -1,5 +1,6 @@
 package org.agmas.pathsrole.content.block;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -85,7 +86,7 @@ public class DonationBoxTickHandler {
                 return;
             }
             // 死掉的灵梦不该继续印钞（原来只校验角色，尸体也在每秒产金币）
-            if (!io.wifi.starrailexpress.game.GameUtils.isPlayerAliveAndSurvival(owner)) {
+            if (!PlayerParticipation.isActive(owner)) {
                 return;
             }
             SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(owner);

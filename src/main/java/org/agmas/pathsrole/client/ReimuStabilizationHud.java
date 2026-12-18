@@ -1,6 +1,6 @@
 package org.agmas.pathsrole.client;
 
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -35,12 +35,12 @@ public class ReimuStabilizationHud {
         CommonHudRenderCallback.EVENT.register((graphics, deltaTracker) -> {
             Minecraft client = Minecraft.getInstance();
             if (client.player == null || client.level == null) return;
-            if (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning()) return;
+            if (RoleClient.game() == null || !RoleClient.game().isRunning()) return;
             if (client.player.isSpectator() || !client.player.isAlive()) return;
             if (client.font == null) return;
 
             for (Player player : client.level.players()) {
-                if (!SREClient.gameComponent.isRole(player, ModRoles.REIMU)) continue;
+                if (!RoleClient.game().isRole(player, ModRoles.REIMU)) continue;
                 ReimuPlayerComponent comp = PathsroleComponents.getReimuComponent(player);
                 if (comp == null || comp.getStabilizationTimer() <= 0) continue;
 

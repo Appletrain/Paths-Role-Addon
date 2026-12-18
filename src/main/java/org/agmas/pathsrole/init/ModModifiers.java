@@ -4,7 +4,7 @@ import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -54,7 +54,7 @@ public class ModModifiers {
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             long nowTick = server.getTickCount();
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                if (!GameUtils.isPlayerAliveAndSurvival(player)) {
+                if (!PlayerParticipation.isActive(player)) {
                     continue;
                 }
                 SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.serverLevel());

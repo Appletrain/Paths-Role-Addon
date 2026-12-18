@@ -1,6 +1,6 @@
 package org.agmas.pathsrole.client.screen;
 
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
@@ -57,10 +57,10 @@ public class WantedPosterScreen extends Screen {
         candidates.sort(Comparator.comparing(p -> p.getName().getString(), String.CASE_INSENSITIVE_ORDER));
         candidates.removeIf(p -> p.getUUID().equals(minecraft.player.getUUID()));
 
-        if (SREClient.gameComponent != null) {
+        if (RoleClient.game() != null) {
             candidates.removeIf(p -> {
-                var role = SREClient.gameComponent.getRole(p);
-                return SREClient.gameComponent.isRole(p, ModRoles.BOUNTY_HUNTER)
+                var role = RoleClient.game().getRole(p);
+                return RoleClient.game().isRole(p, ModRoles.BOUNTY_HUNTER)
                     || (role != null && role.isKillerTeam());
             });
         }

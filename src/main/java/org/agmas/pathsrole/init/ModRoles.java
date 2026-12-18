@@ -1,5 +1,6 @@
 package org.agmas.pathsrole.init;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import static io.wifi.starrailexpress.api.SparseRoleSlotKey.registered;
 
 import io.wifi.starrailexpress.api.CustomWinnerRole;
@@ -234,7 +235,7 @@ public class ModRoles {
                         if (caster == null) return false;
                         if (caster.isRemoved()) return false;
                         if (caster.level() == null || caster.level().isClientSide()) return false;
-                        if (!GameUtils.isPlayerAliveAndSurvival(caster))
+                        if (!PlayerParticipation.isActive(caster))
                             return false;
                         ServerLevel serverLevel = caster.serverLevel();
                         if (serverLevel == null || !serverLevel.getServer().isRunning())
@@ -267,7 +268,7 @@ public class ModRoles {
                         if (caster == null) return false;
                         if (caster.isRemoved()) return false;
                         if (caster.level() == null || caster.level().isClientSide()) return false;
-                        if (!GameUtils.isPlayerAliveAndSurvival(caster))
+                        if (!PlayerParticipation.isActive(caster))
                             return false;
                         ServerLevel serverLevel = caster.serverLevel();
                         if (serverLevel == null || !serverLevel.getServer().isRunning())

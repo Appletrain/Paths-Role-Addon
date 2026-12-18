@@ -1,5 +1,6 @@
 package org.agmas.pathsrole.game.roles.paths.the_hunt.bountyhunter;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 
 import static io.wifi.starrailexpress.api.SparseRoleSlotKey.registered;
@@ -171,7 +172,7 @@ ClientTickingComponent {
         if (gameWorld == null || !gameWorld.isRole(player, ModRoles.BOUNTY_HUNTER)) {
             return;
         }
-        if (!GameUtils.isPlayerAliveAndSurvival(player)) {
+        if (!PlayerParticipation.isActive(player)) {
             return;
         }
         try {

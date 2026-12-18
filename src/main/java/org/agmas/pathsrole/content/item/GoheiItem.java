@@ -1,5 +1,6 @@
 package org.agmas.pathsrole.content.item;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.InteractionHand;
@@ -41,7 +42,7 @@ extends Item {
         if (!gameWorld.isSkillAvailable) {
             return InteractionResultHolder.pass(stack);
         }
-        if (!io.wifi.starrailexpress.game.GameUtils.isPlayerAliveAndSurvival(user)
+        if (!PlayerParticipation.isActive(user)
                 || user.hasEffect(org.agmas.noellesroles.init.ModEffects.SAFE_TIME)) {
             return InteractionResultHolder.pass(stack);
         }

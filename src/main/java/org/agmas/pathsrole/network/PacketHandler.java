@@ -1,5 +1,6 @@
 package org.agmas.pathsrole.network;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -45,7 +46,7 @@ public class PacketHandler {
                 if (player == null || player.level().isClientSide() || !player.isCrouching()) {
                     return;
                 }
-                if (!GameUtils.isPlayerAliveAndSurvival(player) || player.hasEffect(ModEffects.SKILL_BANED)) {
+                if (!PlayerParticipation.isActive(player) || player.hasEffect(ModEffects.SKILL_BANED)) {
                     return;
                 }
                 SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());
@@ -82,7 +83,7 @@ public class PacketHandler {
                     return;
                 }
                 // 死亡/旁观后角色仍然挂在身上，必须显式拦掉，否则死后照样能标记和点杀
-                if (!GameUtils.isPlayerAliveAndSurvival(player) || player.hasEffect(ModEffects.SKILL_BANED)) {
+                if (!PlayerParticipation.isActive(player) || player.hasEffect(ModEffects.SKILL_BANED)) {
                     return;
                 }
                 SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.get(player.level());
@@ -145,7 +146,7 @@ public class PacketHandler {
 
     private static void handleKiraMark(ServerPlayer player, Player targetPlayer, UUID targetUuid,
                                       KiraPlayerComponent kiraComponent, SREPlayerShopComponent shopComponent) {
-        if (!GameUtils.isPlayerAliveAndSurvival(targetPlayer)) {
+        if (!PlayerParticipation.isActive(targetPlayer)) {
             return;
         }
 
@@ -207,7 +208,7 @@ public class PacketHandler {
 
     private static void handleKiraDetonate(ServerPlayer player, Player targetPlayer, UUID targetUuid,
                                           KiraPlayerComponent kiraComponent, SREPlayerShopComponent shopComponent) {
-        if (!GameUtils.isPlayerAliveAndSurvival(targetPlayer)) {
+        if (!PlayerParticipation.isActive(targetPlayer)) {
             return;
         }
 
@@ -261,9 +262,9 @@ public class PacketHandler {
                 0
             );
 
-            boolean wasAlive = GameUtils.isPlayerAliveAndSurvival(serverTarget);
+            boolean wasAlive = PlayerParticipation.isActive(serverTarget);
             GameUtils.killPlayer(serverTarget, true, player, PathsRoleMod.id("kira_bomb"));
-            boolean killed = wasAlive && !GameUtils.isPlayerAliveAndSurvival(serverTarget);
+            boolean killed = wasAlive && !PlayerParticipation.isActive(serverTarget);
 
             kiraComponent.setDetonateCooldown(200);
 
@@ -308,7 +309,7 @@ public class PacketHandler {
         for (UUID targetUuid : markedUuids) {
             Player targetPlayer = player.level().getPlayerByUUID(targetUuid);
             if (targetPlayer instanceof ServerPlayer
-                    && GameUtils.isPlayerAliveAndSurvival(targetPlayer)
+                    && PlayerParticipation.isActive(targetPlayer)
                     && !targetPlayer.hasEffect(ModEffects.SAFE_TIME)) {
                 validTargets++;
             }
@@ -330,7 +331,7 @@ public class PacketHandler {
         for (UUID targetUuid : markedUuids) {
             Player targetPlayer = player.level().getPlayerByUUID(targetUuid);
             if (!(targetPlayer instanceof ServerPlayer serverTarget)
-                    || !GameUtils.isPlayerAliveAndSurvival(targetPlayer)) {
+                    || !PlayerParticipation.isActive(targetPlayer)) {
                 continue;
             }
             // 安全时间内的人不炸，标记保留
@@ -359,10 +360,10 @@ public class PacketHandler {
                 0
             );
 
-            boolean wasAlive = GameUtils.isPlayerAliveAndSurvival(serverTarget);
+            boolean wasAlive = PlayerParticipation.isActive(serverTarget);
             GameUtils.killPlayer(serverTarget, true, player, PathsRoleMod.id("kira_bomb"));
 
-            if (wasAlive && !GameUtils.isPlayerAliveAndSurvival(serverTarget)) {
+            if (wasAlive && !PlayerParticipation.isActive(serverTarget)) {
                 kills++;
                 kiraComponent.removeMark(targetUuid);
             }
@@ -429,7 +430,7 @@ public class PacketHandler {
     }
 
     private static void handleJosukeSkill(ServerPlayer player, UUID targetUuid) {
-        if (!GameUtils.isPlayerAliveAndSurvival(player) || player.hasEffect(ModEffects.SKILL_BANED)) {
+        if (!PlayerParticipation.isActive(player) || player.hasEffect(ModEffects.SKILL_BANED)) {
             return;
         }
 
@@ -459,7 +460,7 @@ public class PacketHandler {
         Player target = player.serverLevel().getServer().getPlayerList().getPlayer(targetUuid);
         if (target == null || target == player
                 || target.level() != player.level()
-                || !GameUtils.isPlayerAliveAndSurvival(target)
+                || !PlayerParticipation.isActive(target)
                 || player.distanceToSqr(target) > 36.0) {
             player.displayClientMessage(
                 Component.translatable("message.pathsrole.josuke.no_target").withStyle(ChatFormatting.RED),

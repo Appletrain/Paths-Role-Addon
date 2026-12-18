@@ -13,7 +13,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
 import io.wifi.starrailexpress.api.SRERole;
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import org.agmas.pathsrole.init.ModRoles;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
@@ -41,12 +41,12 @@ public class ShionButterflyHatLayer extends RenderLayer<AbstractClientPlayer, Pl
 
         if (player == null || poseStack == null || bufferSource == null) return;
         if (this.model == null || this.model.head == null) return;
-        if (SREClient.gameComponent == null) return;
+        if (RoleClient.game() == null) return;
         // 隐身/被隐藏的玩家不画蝴蝶结，否则隐身时帽子会悬空暴露位置
         if (net.minecraft.client.Minecraft.getInstance().player != null
                 && player.isInvisibleTo(net.minecraft.client.Minecraft.getInstance().player)) return;
 
-        SRERole role = SREClient.gameComponent.getRole(player.getUUID());
+        SRERole role = RoleClient.game().getRole(player.getUUID());
         if (role == null || !role.identifier().equals(ModRoles.SHION_ID)) return;
 
         poseStack.pushPose();

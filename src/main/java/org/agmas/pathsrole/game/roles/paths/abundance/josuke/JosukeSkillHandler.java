@@ -1,9 +1,9 @@
 package org.agmas.pathsrole.game.roles.paths.abundance.josuke;
 
-import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.api.role.RoleRuntime;
 import io.wifi.starrailexpress.compat.TrainVoicePlugin;
 import net.fabricmc.loader.api.FabricLoader;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import net.minecraft.world.level.GameType;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
@@ -33,7 +33,7 @@ public final class JosukeSkillHandler {
             if (!(player instanceof ServerPlayer josuke) || !(entity instanceof PlayerBodyEntity body)) {
                 return InteractionResult.PASS;
             }
-            if (!isJosuke(josuke) || !GameUtils.isPlayerAliveAndSurvival(josuke)) {
+            if (!isJosuke(josuke) || !PlayerParticipation.isActive(josuke)) {
                 return InteractionResult.PASS;
             }
             if (josuke.hasEffect(org.agmas.noellesroles.init.ModEffects.SKILL_BANED)
@@ -80,9 +80,9 @@ public final class JosukeSkillHandler {
                 p.displayClientMessage(Component.translatable("message.pathsrole.josuke.revived", revived.getDisplayName())
                         .withStyle(ChatFormatting.GREEN), true);
             });
-            if (SRE.REPLAY_MANAGER != null) {
+            if (RoleRuntime.replay() != null) {
                 var replayGameWorld = SREGameWorldComponent.KEY.get(serverLevel);
-                SRE.REPLAY_MANAGER.recordPlayerRevival(revived.getUUID(),
+                RoleRuntime.replay().recordPlayerRevival(revived.getUUID(),
                         replayGameWorld != null ? replayGameWorld.getRole(revived) : null);
             }
             return InteractionResult.CONSUME;

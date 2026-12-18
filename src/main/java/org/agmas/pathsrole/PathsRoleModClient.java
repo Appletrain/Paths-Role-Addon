@@ -2,7 +2,7 @@ package org.agmas.pathsrole;
 
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import io.wifi.starrailexpress.event.AllowItemShowInHand;
 import io.wifi.starrailexpress.event.client.CommonInstinctEvents;
 import io.wifi.starrailexpress.util.TrueFalseAndCustomResult;
@@ -274,8 +274,8 @@ implements ClientModInitializer {
                 if (isPlayerHidden(targetPlayer.getUUID())) {
                     return TrueFalseAndCustomResult.disallow();
                 }
-                if (SREClient.gameComponent != null && SREClient.gameComponent.isRole(targetPlayer, ModRoles.REIMU)) {
-                    SRERole selfRole = SREClient.gameComponent.getRole(self);
+                if (RoleClient.game() != null && RoleClient.game().isRole(targetPlayer, ModRoles.REIMU)) {
+                    SRERole selfRole = RoleClient.game().getRole(self);
                     if (selfRole != null && (selfRole.isKillerTeam() || selfRole.isNeutralForKiller() || selfRole.isNeutrals())) {
                         return TrueFalseAndCustomResult.pass();
                     }
@@ -291,10 +291,10 @@ implements ClientModInitializer {
             if (!(self instanceof Player selfPlayer)) {
                 return TrueFalseAndCustomResult.pass();
             }
-            if (SREClient.gameComponent == null) {
+            if (RoleClient.game() == null) {
                 return TrueFalseAndCustomResult.pass();
             }
-            if (!SREClient.gameComponent.isRole(selfPlayer, ModRoles.BOUNTY_HUNTER)) {
+            if (!RoleClient.game().isRole(selfPlayer, ModRoles.BOUNTY_HUNTER)) {
                 return TrueFalseAndCustomResult.pass();
             }
             if (!hasInstinct) {
@@ -305,7 +305,7 @@ implements ClientModInitializer {
                     && bhComp.getTargetUUID().equals(targetPlayer.getUUID())) {
                 return TrueFalseAndCustomResult.custom(BOUNTY_HUNTER_COLOR);
             }
-            SRERole targetRole = SREClient.gameComponent.getRole(targetPlayer);
+            SRERole targetRole = RoleClient.game().getRole(targetPlayer);
             if (targetRole != null && targetRole.isKillerTeam()) {
                 return TrueFalseAndCustomResult.custom(KILLER_TEAM_COLOR);
             }
@@ -316,7 +316,7 @@ implements ClientModInitializer {
             if (client == null || client.player == null || client.level == null) {
                 return;
             }
-            if (SREClient.gameComponent == null || !SREClient.gameComponent.isRole((Player)client.player, ModRoles.REIMU)) {
+            if (RoleClient.game() == null || !RoleClient.game().isRole((Player)client.player, ModRoles.REIMU)) {
                 return;
             }
             var reimu = ReimuPlayerComponent.KEY.peek(client.player);

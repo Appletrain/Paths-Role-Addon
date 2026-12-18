@@ -1,7 +1,7 @@
 package org.agmas.pathsrole.content.item;
 
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.InteractionResultHolder;
@@ -42,7 +42,7 @@ public class SheerHeartAttackItem extends Item {
         if (!gameWorld.isRole(player, ModRoles.KIRA) || !gameWorld.isSkillAvailable) {
             return InteractionResultHolder.pass(stack);
         }
-        if (!GameUtils.isPlayerAliveAndSurvival(player) || player.hasEffect(ModEffects.SAFE_TIME)) {
+        if (!PlayerParticipation.isActive(player) || player.hasEffect(ModEffects.SAFE_TIME)) {
             return InteractionResultHolder.pass(stack);
         }
 

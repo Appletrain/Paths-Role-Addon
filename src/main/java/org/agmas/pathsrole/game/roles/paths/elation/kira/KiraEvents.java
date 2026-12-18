@@ -1,5 +1,6 @@
 package org.agmas.pathsrole.game.roles.paths.elation.kira;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 
 import io.wifi.starrailexpress.cca.AreasWorldComponent;
@@ -53,7 +54,7 @@ public class KiraEvents {
             boolean kiraAlive = false;
             boolean otherAlive = false;
             for (ServerPlayer player : serverLevel.players()) {
-                if (!GameUtils.isPlayerAliveAndSurvival(player)) {
+                if (!PlayerParticipation.isActive(player)) {
                     continue;
                 }
                 if (gameWorld.isRole(player, ModRoles.KIRA)) {
@@ -79,11 +80,11 @@ public class KiraEvents {
                 return net.minecraft.world.InteractionResult.PASS;
             }
 
-            if (!GameUtils.isPlayerAliveAndSurvival(player) || player.hasEffect(ModEffects.SKILL_BANED)) {
+            if (!PlayerParticipation.isActive(player) || player.hasEffect(ModEffects.SKILL_BANED)) {
                 return net.minecraft.world.InteractionResult.PASS;
             }
             if (!(entity instanceof Player targetPlayer)) return net.minecraft.world.InteractionResult.PASS;
-            if (!GameUtils.isPlayerAliveAndSurvival(targetPlayer)) return net.minecraft.world.InteractionResult.PASS;
+            if (!PlayerParticipation.isActive(targetPlayer)) return net.minecraft.world.InteractionResult.PASS;
 
             SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level);
             if (gameWorld == null || !gameWorld.isRunning() || !gameWorld.isRole(player, ModRoles.KIRA)) return net.minecraft.world.InteractionResult.PASS;
@@ -249,7 +250,7 @@ public class KiraEvents {
                     AreasWorldComponent areas = AreasWorldComponent.KEY.get(level);
                     if (areas != null) {
                         for (ServerPlayer player : level.players()) {
-                            if (player != sp && GameUtils.isPlayerAliveAndSurvival(player)) {
+                            if (player != sp && PlayerParticipation.isActive(player)) {
                                 net.minecraft.world.phys.Vec3 spawnPos = GameUtils.getSpawnPos(
                                     areas,
                                     GameUtils.roomToPlayer.getOrDefault(player.getUUID(), 1)

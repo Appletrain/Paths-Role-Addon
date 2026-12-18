@@ -1,6 +1,6 @@
 package org.agmas.pathsrole.client;
 
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import io.wifi.starrailexpress.client.particle.HandParticle;
 import io.wifi.starrailexpress.client.render.TMMRenderLayers;
 import io.wifi.starrailexpress.compat.CrosshairaddonsCompat;
@@ -34,7 +34,7 @@ public final class TargetRevolverClient {
     }
 
     public static InteractionResultHolder<ItemStack> use(Level world, Player user, ItemStack stack) {
-        final var gameComponent = SREClient.gameComponent;
+        final var gameComponent = RoleClient.game();
         if (gameComponent != null) {
             final var role = gameComponent.getRole(user);
             if (role != null && !role.onUseGun(user)) {
@@ -64,7 +64,7 @@ public final class TargetRevolverClient {
                 .setLight(15, 15)
                 .setAlpha(1f, 0.1f)
                 .setRenderLayer(TMMRenderLayers::additive);
-        SREClient.handParticleManager.spawn(handParticle);
+        RoleClient.spawn(handParticle);
     }
 
     private static HitResult getGunTarget(Player user) {

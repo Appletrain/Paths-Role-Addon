@@ -5,7 +5,7 @@ import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.ChatFormatting;
@@ -66,7 +66,7 @@ public record ShrinePurchasePayload(ItemStack item, int price, ShrineShopType sh
         if (context.server() == null || !context.server().isRunning()) return;
 
         context.server().execute(() -> {
-            if (!GameUtils.isPlayerAliveAndSurvival(buyer)) return;
+            if (!PlayerParticipation.isActive(buyer)) return;
 
             // 神社在开局安全时间内不营业，避免一开局就拿到刀/枪
             if (buyer.hasEffect(ModEffects.SAFE_TIME)) {

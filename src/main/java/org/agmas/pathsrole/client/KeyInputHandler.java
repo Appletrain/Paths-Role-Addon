@@ -17,7 +17,7 @@ public class KeyInputHandler {
                 }
                 // G 键同时承载「吉良蹲下收回穿心」和「仗助净化」，必须先确认自己是对应角色再发包，
                 // 否则任何角色按一下都会往服务端发无效包（也会暴露按键行为）
-                var gameComponent = io.wifi.starrailexpress.client.SREClient.gameComponent;
+                var gameComponent = io.wifi.starrailexpress.api.role.RoleClient.game();
                 if (gameComponent == null) {
                     continue;
                 }

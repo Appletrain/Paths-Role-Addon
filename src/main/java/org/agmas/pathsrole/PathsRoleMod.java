@@ -1,5 +1,6 @@
 package org.agmas.pathsrole;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameTrueStarted;
 import io.wifi.starrailexpress.index.TMMItems;
@@ -409,7 +410,7 @@ implements ModInitializer {
             if (broomGame == null || !broomGame.isRunning()) {
                 return InteractionResult.PASS;
             }
-            if (!io.wifi.starrailexpress.game.GameUtils.isPlayerAliveAndSurvival(player)) {
+            if (!PlayerParticipation.isActive(player)) {
                 return InteractionResult.PASS;
             }
             if (player.hasEffect(org.agmas.noellesroles.init.ModEffects.SAFE_TIME)) {

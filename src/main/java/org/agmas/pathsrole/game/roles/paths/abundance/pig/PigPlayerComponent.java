@@ -6,7 +6,7 @@ import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.contract.state.SafeSparseRoleSlotKey;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.util.PlayerStaminaGetter;
 import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
@@ -166,7 +166,7 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
     public boolean useChargeSkill() {
         if (player.level() == null)
             return false;
-        if (!(player instanceof ServerPlayer sp) || !GameUtils.isPlayerAliveAndSurvival(player))
+        if (!(player instanceof ServerPlayer sp) || !PlayerParticipation.isActive(player))
             return false;
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(player.level());
         if (gameWorld == null || !gameWorld.isRole(player, ModRoles.PIG) || !gameWorld.isSkillAvailable)
@@ -209,7 +209,7 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
             SREGameWorldComponent gw = SREGameWorldComponent.KEY.getNullable(sp.level());
             if (gw != null && gw.isRole(sp, ModRoles.PIG)) {
                 boolean expectedPigForm = gw.getGameStatus() == SREGameWorldComponent.GameStatus.INITIATING
-                        || (gw.isRunning() && GameUtils.isPlayerAliveAndSurvival(sp));
+                        || (gw.isRunning() && PlayerParticipation.isActive(sp));
                 if (expectedPigForm != isInPigForm) {
                     setPigForm(expectedPigForm, expectedPigForm ? sp.getUUID() : Util.NIL_UUID);
                 }
@@ -244,7 +244,7 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
 
         if (dashTicks <= 0)
             return;
-        if (!(player instanceof ServerPlayer sp) || !GameUtils.isPlayerAliveAndSurvival(player)) {
+        if (!(player instanceof ServerPlayer sp) || !PlayerParticipation.isActive(player)) {
             dashTicks = 0;
             return;
         }
@@ -325,7 +325,7 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         Player best = null;
         double bestDist = Double.MAX_VALUE;
         for (Player p : sp.level().players()) {
-            if (p == sp || !GameUtils.isPlayerAliveAndSurvival(p))
+            if (p == sp || !PlayerParticipation.isActive(p))
                 continue;
             Vec3 to = flatten(p.position().subtract(selfPos));
             double dist = to.length();

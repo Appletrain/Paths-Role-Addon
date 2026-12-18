@@ -1,5 +1,6 @@
 package org.agmas.pathsrole.network;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -64,7 +65,7 @@ public record WantedPosterSignC2SPacket(UUID targetUuid) implements CustomPacket
             }
 
             Player target = signer.level().getPlayerByUUID(payload.targetUuid());
-            if (target == null || target == signer || !GameUtils.isPlayerAliveAndSurvival(target)) {
+            if (target == null || target == signer || !PlayerParticipation.isActive(target)) {
                 return;
             }
 

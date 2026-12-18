@@ -1,6 +1,6 @@
 package org.agmas.pathsrole.client;
 
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import java.awt.Color;
 import net.fabricmc.api.EnvType;
 import net.fabricmc.api.Environment;
@@ -21,13 +21,13 @@ public final class DonationBoxRenderer {
         if (client.player == null || client.level == null) {
             return;
         }
-        if (SREClient.gameComponent == null || !SREClient.gameComponent.isRunning()) {
+        if (RoleClient.game() == null || !RoleClient.game().isRunning()) {
             return;
         }
-        if (!SREClient.gameComponent.isRole((Player)client.player, ModRoles.REIMU)) {
+        if (!RoleClient.game().isRole((Player)client.player, ModRoles.REIMU)) {
             return;
         }
-        if (!SREClient.isInstinctEnabled()) {
+        if (!RoleClient.isInstinctEnabled()) {
             return;
         }
         var boxes = DonationBoxDataManager.getClientOwnedBoxes();

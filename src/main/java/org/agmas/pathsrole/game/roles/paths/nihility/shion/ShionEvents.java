@@ -1,5 +1,6 @@
 package org.agmas.pathsrole.game.roles.paths.nihility.shion;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 
 import io.wifi.starrailexpress.api.RoleSkill;
@@ -268,7 +269,7 @@ public class ShionEvents {
             if (gameWorld == null || !gameWorld.isRunning()) return InteractionResult.PASS;
             if (!gameWorld.isRole(shion, ModRoles.SHION)) return InteractionResult.PASS;
 
-            if (!GameUtils.isPlayerAliveAndSurvival(shion)
+            if (!PlayerParticipation.isActive(shion)
                     || shion.hasEffect(org.agmas.noellesroles.init.ModEffects.SKILL_BANED)) {
                 return InteractionResult.PASS;
             }
@@ -324,7 +325,7 @@ public class ShionEvents {
                 return InteractionResult.FAIL;
             }
 
-            if (!GameUtils.isPlayerAliveAndSurvival(target)) return InteractionResult.PASS;
+            if (!PlayerParticipation.isActive(target)) return InteractionResult.PASS;
 
             comp.setBegPendingTarget(target.getUUID());
 
@@ -427,7 +428,7 @@ public class ShionEvents {
             }
             for (ServerPlayer shion : ((ServerLevel) player.level()).players()) {
                 if (!shelterWorld.isRole(shion, ModRoles.SHION)
-                        || !GameUtils.isPlayerAliveAndSurvival(shion)) {
+                        || !PlayerParticipation.isActive(shion)) {
                     continue;
                 }
                 ShionPlayerComponent comp = PathsroleComponents.getShionComponent(shion);
@@ -541,8 +542,8 @@ public class ShionEvents {
         ShionPlayerComponent comp = PathsroleComponents.getShionComponent(beggar);
         if (comp == null) return;
 
-        if (!GameUtils.isPlayerAliveAndSurvival(beggar)) return;
-        if (!GameUtils.isPlayerAliveAndSurvival(donor)) return;
+        if (!PlayerParticipation.isActive(beggar)) return;
+        if (!PlayerParticipation.isActive(donor)) return;
         if (beggar.level() != donor.level()) return;
         if (beggar.distanceToSqr(donor) > 256.0) return;
 
@@ -651,7 +652,7 @@ public class ShionEvents {
         SREGameWorldComponent bowlGame = SREGameWorldComponent.KEY.getNullable(player.level());
         if (bowlGame == null || !bowlGame.isRunning()
                 || !bowlGame.isRole(player, ModRoles.SHION)
-                || !GameUtils.isPlayerAliveAndSurvival(player)
+                || !PlayerParticipation.isActive(player)
                 || player.hasEffect(org.agmas.noellesroles.init.ModEffects.SAFE_TIME)) {
             return true;
         }

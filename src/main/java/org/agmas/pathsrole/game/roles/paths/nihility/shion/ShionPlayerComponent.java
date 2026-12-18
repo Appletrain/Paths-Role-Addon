@@ -8,7 +8,7 @@ import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.contract.state.SafeSparseRoleSlotKey;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.util.SRENetworkMessageUtils;
 import java.util.HashMap;
 import java.util.Map;
@@ -298,7 +298,7 @@ ServerTickingComponent {
 
     private void checkWinCondition() {
         if (this.winTriggered) return;
-        if (!GameUtils.isPlayerAliveAndSurvival(this.player)) return;
+        if (!PlayerParticipation.isActive(this.player)) return;
 
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(this.player.level());
         if (gameWorld == null || !gameWorld.isRunning() || !gameWorld.isRole(this.player, ModRoles.SHION)) return;
@@ -493,7 +493,7 @@ ServerTickingComponent {
             }
             return;
         }
-        if (!GameUtils.isPlayerAliveAndSurvival(this.player)) {
+        if (!PlayerParticipation.isActive(this.player)) {
             // 死亡/旁观：退出坐碗并复原姿态，否则强杀后旁观整局不能动
             if (this.isSitting) {
                 this.exitBowlSitting(true);
@@ -564,7 +564,7 @@ ServerTickingComponent {
                 }
             }
             Player target = ((ServerLevel) this.player.level()).getPlayerByUUID(this.begTarget);
-            if (target == null || !GameUtils.isPlayerAliveAndSurvival(target)) {
+            if (target == null || !PlayerParticipation.isActive(target)) {
                 this.begTarget = null;
                 this.sync();
             }
@@ -631,7 +631,7 @@ ServerTickingComponent {
         ServerLevel level = (ServerLevel) this.player.level();
         for (ServerPlayer sp : level.players()) {
             if (sp == this.player) continue;
-            if (!GameUtils.isPlayerAliveAndSurvival(sp)) continue;
+            if (!PlayerParticipation.isActive(sp)) continue;
             if (this.player.distanceTo(sp) > MISFORTUNE_RANGE) continue;
 
             this.drainGoldForMisfortune(sp);

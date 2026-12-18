@@ -2,7 +2,7 @@ package org.agmas.pathsrole.content.item;
 
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.content.item.api.SREItemProperties;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -33,7 +33,7 @@ public class CaneItem extends Item implements SREItemProperties.LeftClickHurtabl
         if (gameWorld == null || !gameWorld.isRunning()) {
             return InteractionResult.PASS;
         }
-        if (!GameUtils.isPlayerAliveAndSurvival(sp) || !GameUtils.isPlayerAliveAndSurvival(tgt)) {
+        if (!PlayerParticipation.isActive(sp) || !PlayerParticipation.isActive(tgt)) {
             return InteractionResult.PASS;
         }
         if (sp.hasEffect(ModEffects.SAFE_TIME) || tgt.hasEffect(ModEffects.SAFE_TIME)) {

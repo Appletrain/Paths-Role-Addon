@@ -1,7 +1,7 @@
 package org.agmas.pathsrole.client.widget;
 
 import io.wifi.starrailexpress.contract.client.PlayerSeat;
-import io.wifi.starrailexpress.client.SREClient;
+import io.wifi.starrailexpress.api.role.RoleClient;
 import io.wifi.starrailexpress.client.gui.screen.ingame.LimitedInventoryScreen;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.util.ShopEntry;
@@ -41,8 +41,8 @@ public class KiraPlayerWidget extends Button implements com.habitrain.core.api.r
                 boolean isSelfOrTeammate = false;
                 if (displayTarget.getProfile().getId().equals(player.getUUID())) {
                     isSelfOrTeammate = true;
-                } else if (SREClient.gameComponent != null && SREClient.gameComponent.isKillerTeam(displayTarget.getProfile().getId())) {
-                    var targetRole = SREClient.gameComponent.getRole(displayTarget.getProfile().getId());
+                } else if (RoleClient.game() != null && RoleClient.game().isKillerTeam(displayTarget.getProfile().getId())) {
+                    var targetRole = RoleClient.game().getRole(displayTarget.getProfile().getId());
                     // 角色可能已被移除，null 时会 NPE，直接按「不是队友」处理
                     if (targetRole != null && !ModRoles.LOST_KILLER_ID.equals(targetRole.identifier())) {
                         isSelfOrTeammate = true;
@@ -82,10 +82,10 @@ public class KiraPlayerWidget extends Button implements com.habitrain.core.api.r
         if (displayTarget.getGameMode() != GameType.ADVENTURE) {
             setDisplayText(Component.translatable("hud.general.dead").withStyle(ChatFormatting.DARK_RED));
         } else {
-            if (SREClient.gameComponent != null
-                    && SREClient.gameComponent.getRole(displayTarget.getProfile().getId()) != null
-                    && SREClient.gameComponent.isKillerTeam(displayTarget.getProfile().getId())) {
-                var targetRole = SREClient.gameComponent.getRole(displayTarget.getProfile().getId());
+            if (RoleClient.game() != null
+                    && RoleClient.game().getRole(displayTarget.getProfile().getId()) != null
+                    && RoleClient.game().isKillerTeam(displayTarget.getProfile().getId())) {
+                var targetRole = RoleClient.game().getRole(displayTarget.getProfile().getId());
                 if (!ModRoles.LOST_KILLER_ID.equals(targetRole.identifier())) {
                     setDisplayText(Component.translatable("hud.pathsrole.general.killer_friend").withStyle(ChatFormatting.GOLD));
                 }

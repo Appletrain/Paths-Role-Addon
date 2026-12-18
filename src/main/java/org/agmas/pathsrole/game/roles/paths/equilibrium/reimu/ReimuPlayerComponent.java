@@ -1,5 +1,6 @@
 package org.agmas.pathsrole.game.roles.paths.equilibrium.reimu;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 
 import static io.wifi.starrailexpress.api.SparseRoleSlotKey.registered;
@@ -392,7 +393,7 @@ ServerTickingComponent {
         int civilians = 0;
         int killers = 0;
         for (ServerPlayer other : ((ServerLevel) player.level()).players()) {
-            if (!GameUtils.isPlayerAliveAndSurvival(other) || gameWorld.isRole(other, ModRoles.REIMU)) continue;
+            if (!PlayerParticipation.isActive(other) || gameWorld.isRole(other, ModRoles.REIMU)) continue;
             var role = gameWorld.getRole(other);
             if (gameWorld.isInnocent(other)) civilians++;
             else if (role != null && role.canUseKiller()) killers++;
@@ -411,7 +412,7 @@ ServerTickingComponent {
         if (this.winTriggered) {
             return;
         }
-        if (!GameUtils.isPlayerAliveAndSurvival((Player)this.player)) {
+        if (!PlayerParticipation.isActive((Player)this.player)) {
             return;
         }
         SREPlayerShopComponent shop = (SREPlayerShopComponent)SREPlayerShopComponent.KEY.get(this.player);
@@ -440,7 +441,7 @@ ServerTickingComponent {
         if (gameWorld == null || !gameWorld.isRunning()) {
             return;
         }
-        if (!GameUtils.isPlayerAliveAndSurvival((Player)this.player)) {
+        if (!PlayerParticipation.isActive((Player)this.player)) {
             this.stabilizeCancel();
             return;
         }
@@ -529,7 +530,7 @@ ServerTickingComponent {
             }
             return;
         }
-        if (!GameUtils.isPlayerAliveAndSurvival((Player)this.player)) {
+        if (!PlayerParticipation.isActive((Player)this.player)) {
             // 死亡/旁观：结界必须关掉，否则「被 forceDeath / 掉车」之后整局留下永久无敌区
             this.deactivateBarrier();
             if (this.player.isSpectator() && !this.player.getAbilities().mayfly) {

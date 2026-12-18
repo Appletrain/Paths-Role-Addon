@@ -1,7 +1,7 @@
 package org.agmas.pathsrole.network;
 
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import org.agmas.noellesroles.init.ModEffects;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -39,7 +39,7 @@ public class ReimuPacketHandler {
                 return;
             }
             // 死后/旁观灵梦不能开结界；技能被封或安全时间内也不行
-            if (!GameUtils.isPlayerAliveAndSurvival(player)) {
+            if (!PlayerParticipation.isActive(player)) {
                 return;
             }
             if (player.hasEffect(ModEffects.SKILL_BANED) || player.hasEffect(ModEffects.SAFE_TIME)) {
@@ -65,7 +65,7 @@ public class ReimuPacketHandler {
             SREGameWorldComponent gameWorld = (SREGameWorldComponent) SREGameWorldComponent.KEY.get(player.level());
             if (gameWorld == null || !gameWorld.isRunning()
                     || !gameWorld.isRole((Player) player, ModRoles.REIMU)
-                    || !GameUtils.isPlayerAliveAndSurvival(player)) {
+                    || !PlayerParticipation.isActive(player)) {
                 return;
             }
             HashMap<UUID, String> playerNames = new HashMap<>();
@@ -90,7 +90,7 @@ public class ReimuPacketHandler {
             SREGameWorldComponent gameWorld = (SREGameWorldComponent) SREGameWorldComponent.KEY.get(player.level());
             if (gameWorld == null || !gameWorld.isRunning()
                     || !gameWorld.isRole((Player) player, ModRoles.REIMU)
-                    || !GameUtils.isPlayerAliveAndSurvival(player)) {
+                    || !PlayerParticipation.isActive(player)) {
                 return;
             }
             java.util.UUID targetUuid = payload.playerUuid();

@@ -1,5 +1,6 @@
 package org.agmas.pathsrole.content.entity;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.content.entity.GrenadeEntity;
@@ -250,9 +251,9 @@ public class SheerHeartEntity extends Mob implements GeoEntity {
             }
 
             // 只有真的死了才算吉良的击杀数（原来不管有没有被护盾挡下都先 +1）
-            boolean wasAlive = GameUtils.isPlayerAliveAndSurvival(player);
+            boolean wasAlive = PlayerParticipation.isActive(player);
             GameUtils.killPlayer(player, true, owner, SHEER_HEART_DEATH_REASON);
-            if (wasAlive && !GameUtils.isPlayerAliveAndSurvival(player) && kiraComp != null) {
+            if (wasAlive && !PlayerParticipation.isActive(player) && kiraComp != null) {
                 kiraComp.incrementKillCount();
             }
         }
@@ -393,7 +394,7 @@ public class SheerHeartEntity extends Mob implements GeoEntity {
             
             List<Player> players = level.getEntitiesOfClass(Player.class, scanBox, player -> {
                 if (player.getUUID().equals(entity.getOwnerUUID())) return false;
-                if (!GameUtils.isPlayerAliveAndSurvival(player)) return false;
+                if (!PlayerParticipation.isActive(player)) return false;
                 
                 SREGameWorldComponent gameComponent = SREGameWorldComponent.KEY.get(level);
                 if (gameComponent == null || !gameComponent.isRunning()) return false;
@@ -449,7 +450,7 @@ public class SheerHeartEntity extends Mob implements GeoEntity {
         
         private boolean isValidTarget(LivingEntity target) {
             if (!(target instanceof Player player)) return false;
-            if (!GameUtils.isPlayerAliveAndSurvival(player)) return false;
+            if (!PlayerParticipation.isActive(player)) return false;
             if (player.getUUID().equals(entity.getOwnerUUID())) return false;
             
             SREGameWorldComponent gameComponent = SREGameWorldComponent.KEY.get(entity.level());

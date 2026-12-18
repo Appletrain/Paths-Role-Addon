@@ -1,6 +1,7 @@
 package org.agmas.pathsrole.game.roles.paths.abundance.josuke;
 
-import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
+import io.wifi.starrailexpress.api.role.RoleRuntime;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.event.AllowPlayerPunching;
 import io.wifi.starrailexpress.event.OnShieldBroken;
@@ -45,7 +46,7 @@ public class JosukeFistPunchHandler {
         List<Player> nearby = epicenter.level().getEntitiesOfClass(
                 Player.class,
                 searchBox,
-                e -> e != epicenter && GameUtils.isPlayerAliveAndSurvival(e));
+                e -> e != epicenter && PlayerParticipation.isActive(e));
 
         for (Player target : nearby) {
             double dx = target.getX() - origin.x;
@@ -97,15 +98,15 @@ public class JosukeFistPunchHandler {
 
     public static InteractionResult onEntityDamaged(Player attacker, Level level, InteractionHand hand, Entity entity,
             EntityHitResult hitResult) {
-        if (SRE.isLobby)
+        if (RoleRuntime.inLobby())
             return InteractionResult.PASS;
         var gameWorldComponent = SREGameWorldComponent.KEY.get(level);
-        if (!GameUtils.isPlayerAliveAndSurvival(attacker))
+        if (!PlayerParticipation.isActive(attacker))
             return InteractionResult.PASS;
         if (!(entity instanceof Player victim)) {
             return InteractionResult.PASS;
         }
-        if (!GameUtils.isPlayerAliveAndSurvival(victim))
+        if (!PlayerParticipation.isActive(victim))
             return InteractionResult.PASS;
         if (gameWorldComponent == null || !gameWorldComponent.isRole(attacker, ModRoles.JOSUKE))
             return InteractionResult.PASS;

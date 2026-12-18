@@ -1,5 +1,6 @@
 package org.agmas.pathsrole.content.entity;
 
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.game.GameUtils;
 import java.util.HashMap;
 import java.util.Map;
@@ -175,7 +176,7 @@ extends Entity {
                     PathsRoleMod.LOGGER.warn("[阴阳玉] 计算距离时出错", e);
                     continue;
                 }
-                if (player.isSpectator() || !player.isAlive() || !GameUtils.isPlayerAliveAndSurvival((Player)player) || !(dist <= (double)radius + 1.0)) continue;
+                if (player.isSpectator() || !player.isAlive() || !PlayerParticipation.isActive((Player)player) || !(dist <= (double)radius + 1.0)) continue;
                 if (!player.getUUID().equals(shieldBreaker)) continue;
                 if (this.deathSchedule.isEmpty()) {
                     this.deathSchedule.put(player.getUUID(), this.tickCount + DEATH_DELAY_TICKS);
@@ -202,7 +203,7 @@ extends Entity {
                 try {
                     if (this.tickCount >= entry.getValue()) {
                         ServerPlayer player = serverLevel.getServer().getPlayerList().getPlayer(entry.getKey());
-                        if (player != null && GameUtils.isPlayerAliveAndSurvival((Player)player)) {
+                        if (player != null && PlayerParticipation.isActive((Player)player)) {
                             ServerPlayer owner = this.ownerUUID != null ? serverLevel.getServer().getPlayerList().getPlayer(this.ownerUUID) : null;
                             Player killer = owner != null ? owner : player;
                             GameUtils.killPlayer((Player)player, true, killer, PathsRoleMod.id("reimu_attack"));

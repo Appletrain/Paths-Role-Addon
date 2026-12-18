@@ -1,6 +1,6 @@
 package org.agmas.pathsrole.network;
 
-import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
@@ -38,11 +38,11 @@ public record BeggingResponsePayload(UUID beggarUuid, boolean accepted, int amou
         if (context.server() == null || !context.server().isRunning()) return;
 
         context.server().execute(() -> {
-            if (!GameUtils.isPlayerAliveAndSurvival(donor)) return;
+            if (!PlayerParticipation.isActive(donor)) return;
 
             Player target = donor.serverLevel().getPlayerByUUID(payload.beggarUuid());
             if (!(target instanceof ServerPlayer beggar)) return;
-            if (!GameUtils.isPlayerAliveAndSurvival(beggar)) return;
+            if (!PlayerParticipation.isActive(beggar)) return;
 
             ShionEvents.handleBegResponse(beggar, donor, payload.accepted(), payload.amount());
         });
