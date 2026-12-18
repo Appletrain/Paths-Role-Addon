@@ -1,7 +1,9 @@
 package org.agmas.pathsrole.game.roles.paths.nihility.shion;
 
+import static io.wifi.starrailexpress.api.SparseRoleSlotKey.registered;
+
 import io.wifi.starrailexpress.api.RoleComponent;
-import io.wifi.starrailexpress.api.SparseRoleSlotKey;
+import io.wifi.starrailexpress.contract.state.SafeSparseRoleSlotKey;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -30,7 +32,7 @@ public class ShionPlayerComponent
 implements RoleComponent,
 ServerTickingComponent {
 
-    public static final SparseRoleSlotKey<ShionPlayerComponent> KEY = PathsroleComponents.SHION_PLAYER_KEY;
+    public static final SafeSparseRoleSlotKey<ShionPlayerComponent> KEY = PathsroleComponents.SHION_PLAYER_KEY;
 
     // ============================================================
     //  常量
@@ -192,7 +194,7 @@ ServerTickingComponent {
     }
 
     public void sync() {
-        KEY.sync(this.player);
+        registered(KEY).sync(this.player);
     }
 
     // ============================================================

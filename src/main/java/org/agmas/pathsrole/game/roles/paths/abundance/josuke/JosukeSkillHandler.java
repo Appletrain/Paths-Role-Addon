@@ -1,6 +1,8 @@
 package org.agmas.pathsrole.game.roles.paths.abundance.josuke;
 
 import io.wifi.starrailexpress.SRE;
+import io.wifi.starrailexpress.compat.TrainVoicePlugin;
+import net.fabricmc.loader.api.FabricLoader;
 import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.world.level.GameType;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -18,8 +20,6 @@ import org.agmas.pathsrole.init.ModRoles;
 import org.agmas.pathsrole.init.ModSounds;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import net.minecraft.world.item.Items;
-
-import java.util.UUID;
 
 public final class JosukeSkillHandler {
     private static final int REVIVE_COOLDOWN = 120 * 20;
@@ -55,7 +55,7 @@ public final class JosukeSkillHandler {
             if (revived == null || !revived.isSpectator()) {
                 return InteractionResult.PASS;
             }
-            JosukePlayerComponent josukeState = PathsroleComponents.JOSUKE_PLAYER_KEY.getNullable(josuke);
+            JosukePlayerComponent josukeState = PathsroleComponents.JOSUKE_PLAYER_KEY.peek(josuke);
             if (josukeState == null || !josukeState.isReviveReady()) {
                 return InteractionResult.PASS;
             }
@@ -68,7 +68,9 @@ public final class JosukeSkillHandler {
             revived.getInventory().clearContent();
             revived.teleportTo(body.getX(), body.getY(), body.getZ());
             revived.setGameMode(GameType.ADVENTURE);
-            resetVoiceThroughMainMod(revived.getUUID());
+            if (FabricLoader.getInstance().isModLoaded("voicechat")) {
+                VoiceChat.reset(revived);
+            }
             body.remove(Entity.RemovalReason.DISCARDED);
             josukeState.startReviveCooldown();
             josuke.getCooldowns().addCooldown(Items.CLOCK, REVIVE_COOLDOWN);
@@ -87,11 +89,10 @@ public final class JosukeSkillHandler {
         });
     }
 
-    private static void resetVoiceThroughMainMod(UUID playerUuid) {
-        try {
-            Class<?> pluginClass = Class.forName("io.wifi.starrailexpress.compat.TrainVoicePlugin");
-            pluginClass.getMethod("resetPlayer", UUID.class).invoke(null, playerUuid);
-        } catch (ReflectiveOperationException ignored) {
+    // TrainVoicePlugin implements the optional voicechat API. Resolve it only after the loader check.
+    private static final class VoiceChat {
+        private static void reset(ServerPlayer player) {
+            TrainVoicePlugin.resetPlayerVoiceState(player);
         }
     }
 

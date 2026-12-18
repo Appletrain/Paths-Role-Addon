@@ -22,7 +22,7 @@ public class BountyHunterClientHandler {
             if (SREClient.isPlayerSpectatingOrCreative()) {
                 return;
             }
-            BountyHunterPlayerComponent comp = BountyHunterPlayerComponent.KEY.getNullable(player);
+            BountyHunterPlayerComponent comp = BountyHunterPlayerComponent.KEY.peek(player);
             if (comp == null) {
                 return;
             }

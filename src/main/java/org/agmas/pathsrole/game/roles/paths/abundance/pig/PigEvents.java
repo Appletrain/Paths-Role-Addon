@@ -116,7 +116,7 @@ public final class PigEvents {
 
             // 猪死后必须退出猪形态：否则变旁观后仍然套用猪的碰撞箱/眼高，并且被
             // 「猪不能交互」的拦截锁死，无法换人观战。
-            PigPlayerComponent deadComp = PathsroleComponents.PIG_PLAYER_KEY.getNullable(victim);
+            PigPlayerComponent deadComp = PathsroleComponents.PIG_PLAYER_KEY.peek(victim);
             if (deadComp != null && deadComp.isInPigForm()) {
                 deadComp.setPigForm(false, net.minecraft.Util.NIL_UUID);
                 if (victim instanceof ServerPlayer deadSp) {
@@ -240,7 +240,7 @@ public final class PigEvents {
             if (!GameUtils.isGameRunning(feeder))
                 return InteractionResult.PASS;
 
-            PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.getNullable(pigPlayer);
+            PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(pigPlayer);
             if (comp == null)
                 return InteractionResult.PASS;
 
@@ -330,7 +330,7 @@ public final class PigEvents {
             if (level != null && level.getServer() != null) {
                 for (ServerPlayer sp : level.getServer().getPlayerList().getPlayers()) {
                     if (CURSED_PIGS.contains(sp.getUUID())) {
-                        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.getNullable(sp);
+                        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(sp);
                         if (comp != null && comp.isInPigForm()) {
                             comp.setPigForm(false, net.minecraft.Util.NIL_UUID);
                         }
@@ -484,7 +484,7 @@ public final class PigEvents {
         }
         try {
             var sparseKey = rejectedRole.getSparseSlotKey();
-            if (sparseKey != null && !sparseKey.equals(PathsroleComponents.PIG_PLAYER_KEY)) {
+            if (sparseKey != null && !sparseKey.getId().equals(PathsroleComponents.PIG_PLAYER_KEY.slotId())) {
                 sparseKey.remove(sp);
             }
         } catch (Throwable ignored) {
@@ -507,7 +507,7 @@ public final class PigEvents {
         if (sp == null || sp.isRemoved() || gameWorld == null) {
             return;
         }
-        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.get(sp);
+        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.getOrCreate(sp);
         if (comp == null) {
             return;
         }
@@ -554,7 +554,7 @@ public final class PigEvents {
             if (rejectedRole != null && !rejectedRole.equals(ModRoles.PIG)) {
                 cleanupRejectedRoleSlotOnly(sp, rejectedRole);
             }
-            PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.get(sp);
+            PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.getOrCreate(sp);
             if (comp != null) {
                 comp.clearInventory();
                 if (shouldPlayerBeInPigForm(sp, gameWorld)) {
@@ -591,21 +591,11 @@ public final class PigEvents {
         });
     }
 
-    private static void clearBloodServantComponent(ServerPlayer sp) {
-        if (sp == null)
-            return;
-        try {
-            Class<?> portComponentsClass = Class.forName("com.habi.roleport.role.component.PortComponents");
-            java.lang.reflect.Field field = portComponentsClass.getField("BLOOD_SERVANT");
-            Object key = field.get(null);
-            if (key instanceof org.ladysnake.cca.api.v3.component.ComponentKey<?> ck) {
-                Object comp = ck.getNullable(sp);
-                if (comp != null) {
-                    comp.getClass().getMethod("clear").invoke(comp);
-                }
-            }
-        } catch (Throwable ignored) {
-        }
+    private static void clearBloodServantComponent(ServerPlayer player) {
+        // The optional role uses an SRE sparse slot. Removing a missing slot never allocates one.
+        var key = io.wifi.starrailexpress.api.SparseRoleSlotKey.byId(
+                net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("habi_role_port", "blood_servant"));
+        if (key != null) key.remove(player);
     }
 
     private static void refundNecromancerRevive(ServerPlayer pigPlayer, SREGameWorldComponent gameWorld) {
@@ -684,7 +674,7 @@ public final class PigEvents {
             return false;
         if (player.level() == null)
             return false;
-        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.getNullable(player);
+        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(player);
         if (comp != null && comp.isInPigForm())
             return true;
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(player.level());
@@ -715,7 +705,7 @@ public final class PigEvents {
             }
         }
 
-        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.getNullable(victim);
+        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(victim);
         if (comp != null) {
             comp.sync();
         }
@@ -733,7 +723,7 @@ public final class PigEvents {
             return;
         CURSED_PIGS.add(player.getUUID());
 
-        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.get(player);
+        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.getOrCreate(player);
         if (comp != null) {
             comp.clearInventory();
             comp.setPigForm(true, player.getUUID());

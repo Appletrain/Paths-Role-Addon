@@ -1,4 +1,4 @@
-package org.agmas.pathsrole.mixin.client;
+package org.agmas.pathsrole.client;
 
 import com.mojang.authlib.GameProfile;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -21,25 +21,16 @@ import com.mojang.math.Axis;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.game.roles.paths.abundance.pig.PigFormOffsets;
 import org.agmas.pathsrole.game.roles.paths.abundance.pig.PigPlayerComponent;
-import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Unique;
-import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.UUID;
 
-@Mixin(PlayerRenderer.class)
-public abstract class PigPlayerRendererMixin {
+final class PigFormRenderer {
 
-    @Unique
     private static final ResourceLocation PIG_TEXTURE =
             ResourceLocation.withDefaultNamespace("textures/entity/pig/pig.png");
 
-    @Unique
     private static PigModel pigModel;
 
-    @Unique
     private static PigModel getPigModel() {
         if (pigModel == null) {
             LayerDefinition layer = PigModel.createBodyLayer(CubeDeformation.NONE);
@@ -48,27 +39,19 @@ public abstract class PigPlayerRendererMixin {
         return pigModel;
     }
 
-    @Inject(method = "render(Lnet/minecraft/client/player/AbstractClientPlayer;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
-            at = @At("HEAD"), cancellable = true)
-    private void renderPigForm(AbstractClientPlayer player, float f, float g,
-                               PoseStack poseStack, MultiBufferSource bufferSource, int packedLight, CallbackInfo ci) {
-        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.getNullable(player);
-        if (comp == null || !comp.isInPigForm() || player.isSpectator())
-            return;
-
-        if (player == Minecraft.getInstance().player && Minecraft.getInstance().options.getCameraType().isFirstPerson()) {
-            ci.cancel();
-            return;
-        }
-
-        renderAsPig(player, f, g, poseStack, bufferSource, packedLight);
-        ci.cancel();
+    static boolean render(AbstractClientPlayer player, float g, PoseStack poseStack,
+                          MultiBufferSource bufferSource, int packedLight) {
+        var comp = PathsroleComponents.PIG_PLAYER_KEY.peek(player);
+        if (comp == null || !comp.isInPigForm() || player.isSpectator()) return false;
+        var client = Minecraft.getInstance();
+        if (player == client.player && client.options.getCameraType().isFirstPerson()) return true;
+        if (!(client.getEntityRenderDispatcher().getRenderer(player) instanceof PlayerRenderer renderer)) return false;
+        renderAsPig(renderer, player, g, poseStack, bufferSource, packedLight);
+        return true;
     }
 
-    @Unique
-    private void renderAsPig(AbstractClientPlayer player, float f, float g,
-                             PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
-        PlayerRenderer renderer = (PlayerRenderer) (Object) this;
+    private static void renderAsPig(PlayerRenderer renderer, AbstractClientPlayer player, float g,
+                                    PoseStack poseStack, MultiBufferSource bufferSource, int packedLight) {
         PlayerModel<AbstractClientPlayer> playerModel = renderer.getModel();
 
         float limbSwing = player.walkAnimation.position(g);
@@ -77,8 +60,7 @@ public abstract class PigPlayerRendererMixin {
         float netHeadYaw = Mth.rotLerp(g, player.yHeadRotO, player.yHeadRot);
         float headPitch = Mth.lerp(g, player.xRotO, player.getXRot());
 
-        playerModel.attackTime = ((LivingEntityRendererAccessor) renderer)
-                .invokeGetAttackAnim(player, g);
+        playerModel.attackTime = player.getAttackAnim(g);
         playerModel.riding = player.isPassenger();
         playerModel.young = player.isBaby();
         playerModel.setupAnim(player, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
@@ -122,8 +104,7 @@ public abstract class PigPlayerRendererMixin {
                     PigFormOffsets.invertBodyZ ? -PigFormOffsets.bodyZ : PigFormOffsets.bodyZ
             );
 
-            QuadrupedModelAccessor pigAccessor = (QuadrupedModelAccessor) (Object) pm;
-            pigHead = pigAccessor.getHead();
+            pigHead = pm.head;
             pigHead.visible = false;
 
             poseStack.pushPose();
@@ -152,7 +133,7 @@ public abstract class PigPlayerRendererMixin {
             playerHead.yRot = (float) Math.toRadians(netHeadYaw - bodyYaw);
             playerHead.xRot = (float) Math.toRadians(Mth.clamp(headPitch, -80, 80));
 
-            PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.getNullable(player);
+            PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(player);
             UUID lookupUuid = (comp != null) ? comp.getSkinOwnerUuid() : player.getUUID();
             if (lookupUuid == null || lookupUuid.equals(Util.NIL_UUID))
                 lookupUuid = player.getUUID();

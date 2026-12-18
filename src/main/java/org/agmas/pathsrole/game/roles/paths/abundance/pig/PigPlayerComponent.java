@@ -1,7 +1,9 @@
 package org.agmas.pathsrole.game.roles.paths.abundance.pig;
 
+import static io.wifi.starrailexpress.api.SparseRoleSlotKey.registered;
+
 import io.wifi.starrailexpress.api.RoleComponent;
-import io.wifi.starrailexpress.api.SparseRoleSlotKey;
+import io.wifi.starrailexpress.contract.state.SafeSparseRoleSlotKey;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -33,7 +35,7 @@ import java.util.UUID;
 
 public class PigPlayerComponent implements RoleComponent, ServerTickingComponent, ClientTickingComponent {
 
-    public static final SparseRoleSlotKey<PigPlayerComponent> KEY = PathsroleComponents.PIG_PLAYER_KEY;
+    public static final SafeSparseRoleSlotKey<PigPlayerComponent> KEY = PathsroleComponents.PIG_PLAYER_KEY;
 
     private static final int DASH_TICKS = 5;
     private static final int INV_CHECK_INTERVAL = 100;
@@ -65,7 +67,7 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
     }
 
     public void sync() {
-        KEY.sync(player);
+        registered(KEY).sync(player);
     }
 
     public boolean isInPigForm() {

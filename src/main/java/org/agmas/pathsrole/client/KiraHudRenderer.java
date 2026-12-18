@@ -33,7 +33,7 @@ public class KiraHudRenderer {
         SRERole role = gameWorld.getRole(player);
         if (role == null || !role.identifier().equals(ModRoles.KIRA_ID)) return;
 
-        KiraPlayerComponent kiraComponent = PathsroleComponents.KIRA_PLAYER_KEY.getNullable(player);
+        KiraPlayerComponent kiraComponent = PathsroleComponents.KIRA_PLAYER_KEY.peek(player);
         
         if (kiraComponent == null) return;
 

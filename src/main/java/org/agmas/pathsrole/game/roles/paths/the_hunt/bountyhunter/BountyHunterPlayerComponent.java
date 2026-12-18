@@ -1,7 +1,9 @@
 package org.agmas.pathsrole.game.roles.paths.the_hunt.bountyhunter;
 
+import static io.wifi.starrailexpress.api.SparseRoleSlotKey.registered;
+
 import io.wifi.starrailexpress.api.RoleComponent;
-import io.wifi.starrailexpress.api.SparseRoleSlotKey;
+import io.wifi.starrailexpress.contract.state.SafeSparseRoleSlotKey;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
@@ -28,7 +30,7 @@ public class BountyHunterPlayerComponent
 implements RoleComponent,
 ServerTickingComponent,
 ClientTickingComponent {
-    public static final SparseRoleSlotKey<BountyHunterPlayerComponent> KEY = PathsroleComponents.BOUNTY_HUNTER_PLAYER_KEY;
+    public static final SafeSparseRoleSlotKey<BountyHunterPlayerComponent> KEY = PathsroleComponents.BOUNTY_HUNTER_PLAYER_KEY;
     public static final int COOLDOWN_TICKS = 1800;
     /** 临时护盾在商店里的售价；回收时按这个数退款（原来硬编码 120，遇到折扣会套利） */
     public static final int TEMP_SHIELD_PRICE = 120;
@@ -69,7 +71,7 @@ ClientTickingComponent {
 
     public void sync() {
         if (this.player != null) {
-            KEY.sync(this.player);
+            registered(KEY).sync(this.player);
         }
     }
 

@@ -1,6 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "pathsrole",
+  "accessWidener": "pathsrole.accesswidener",
   "version": "${version}",
   "name": "PathsRole",
   "description": "命途角色附属包",
@@ -14,6 +15,7 @@
   "icon": "assets/pathsrole/icon.png",
   "environment": "*",
   "entrypoints": {
+    "habitrain:role_extensions": ["org.agmas.pathsrole.RoleProvider"],
     "main": [
       "org.agmas.pathsrole.PathsRoleMod"
     ],
@@ -21,26 +23,19 @@
       "org.agmas.pathsrole.PathsRoleModClient"
     ]
   },
-  "mixins": [
-    "pathsrole.mixins.json",
-    "pathsrole.cowboy.mixins.json",
-    "pathsrole.habi_role_port.mixins.json"
-  ],
   "depends": {
+    "habitrain_core": ">=2.2.0",
     "fabricloader": ">=0.18.2",
     "minecraft": "~1.21.1",
     "java": ">=21",
     "fabric-api": "*",
-    "starrailexpress": ">=5.0.0",
+    "starrailexpress": ">=5.1.0",
     "wathe": "*",
     "cardinal-components-base": ">=6.1.3",
     "cardinal-components-entity": ">=6.1.3",
     "geckolib": ">=4.6.3"
   },
   "suggests": {
-    "habitrain_core": ">=2.1.0",
-    "habi_role_port": ">=1.1.0",
-    "western_cowboy": ">=3.5.0",
     "voicechat": "*",
     "skinlayers3d": "*"
   }

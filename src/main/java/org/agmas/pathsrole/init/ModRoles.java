@@ -1,5 +1,7 @@
 package org.agmas.pathsrole.init;
 
+import static io.wifi.starrailexpress.api.SparseRoleSlotKey.registered;
+
 import io.wifi.starrailexpress.api.CustomWinnerRole;
 import io.wifi.starrailexpress.api.InstinctType;
 import io.wifi.starrailexpress.api.NormalRole;
@@ -60,7 +62,7 @@ public class ModRoles {
     public static final ResourceLocation JOSUKE_ID = PathsRoleMod.id("josuke");
     public static final ResourceLocation PIG_ID = PathsRoleMod.id("pig");
     public static final ResourceLocation LOST_KILLER_ID = ResourceLocation.fromNamespaceAndPath("noellesroles", "lost_killer");
-    public static final SRERole REIMU = TMMRoles.registerRole((SRERole)new NormalRole(REIMU_ID, 0xFFDC3C3C, false, false, SRERole.MoodType.FAKE, (int)((double)TMMRoles.CIVILIAN.getMaxSprintTime() * 2.5), false){
+    public static final SRERole REIMU = (SRERole)new NormalRole(REIMU_ID, 0xFFDC3C3C, false, false, SRERole.MoodType.FAKE, (int)((double)TMMRoles.CIVILIAN.getMaxSprintTime() * 2.5), false){
 
         public Paths path = Paths.EQUILIBRIUM;
 
@@ -84,8 +86,8 @@ public class ModRoles {
             }
             return super.afterShieldAllowDeath(victim, killer, deathReason, spawnBody);
         }
-    }.setComponentKey(PathsroleComponents.REIMU_PLAYER_KEY)).setCanSeeCoin(true).setCanUseInstinct(false).setBeSeenInstinctType(InstinctType.NONE, InstinctType.custom(0xFF00FF)).setCanIgnoreBlackout(true).setDefaultEnableChance(1);
-    public static final SRERole BOUNTY_HUNTER = TMMRoles.registerRole((SRERole)new NormalRole(BOUNTY_HUNTER_ID, 0xFFB08060, false, false, SRERole.MoodType.FAKE, -1, false){
+    }.setComponentKey(registered(PathsroleComponents.REIMU_PLAYER_KEY)).setCanSeeCoin(true).setCanUseInstinct(false).setBeSeenInstinctType(InstinctType.NONE, InstinctType.custom(0xFF00FF)).setCanIgnoreBlackout(true).setDefaultEnableChance(1);
+    public static final SRERole BOUNTY_HUNTER = (SRERole)new NormalRole(BOUNTY_HUNTER_ID, 0xFFB08060, false, false, SRERole.MoodType.FAKE, -1, false){
 
         public Paths path = Paths.THE_HUNT;
 
@@ -109,8 +111,8 @@ public class ModRoles {
             }
             return true;
         }
-    }.setComponentKey(PathsroleComponents.BOUNTY_HUNTER_PLAYER_KEY).setNeutralForKiller(true)).setCanSeeCoin(true).setCanUseInstinct(true).setCanIgnoreBlackout(false).setCanEarnKillerCoinAwardsFromKills(true).setKillExtraCoinAwards(5).setInitialCoinCount(100).setDefaultEnableNeededPlayerCount(10).setDefaultMax(1).setDefaultEnableChance(10000);
-    public static final SRERole SHION = TMMRoles.registerRole((SRERole)new CustomWinnerRole(SHION_ID, 0xFF7851A9, false, false, SRERole.MoodType.FAKE, -1, false){
+    }.setComponentKey(registered(PathsroleComponents.BOUNTY_HUNTER_PLAYER_KEY)).setNeutralForKiller(true).setCanSeeCoin(true).setCanUseInstinct(true).setCanIgnoreBlackout(false).setCanEarnKillerCoinAwardsFromKills(true).setKillExtraCoinAwards(5).setInitialCoinCount(100).setDefaultEnableNeededPlayerCount(10).setDefaultMax(1).setDefaultEnableChance(10000);
+    public static final SRERole SHION = (SRERole)new CustomWinnerRole(SHION_ID, 0xFF7851A9, false, false, SRERole.MoodType.FAKE, -1, false){
 
         public Paths path = Paths.NIHILITY;
 
@@ -131,8 +133,8 @@ public class ModRoles {
             }
             return original;
         }
-    }.setComponentKey(PathsroleComponents.SHION_PLAYER_KEY).setNeutrals(true)).setCanSeeCoin(true).setCanUseInstinct(false).setBeSeenInstinctType(InstinctType.NONE, InstinctType.NONE).setCanIgnoreBlackout(true).setOccupiedRoleCount(0).setDefaultMax(1).setDefaultEnableChance(6000);
-    public static final SRERole KIRA = TMMRoles.registerRole((SRERole)new NormalRole(KIRA_ID, 0xFFFFD700, false, true, SRERole.MoodType.FAKE, Integer.MAX_VALUE, true){
+    }.setComponentKey(registered(PathsroleComponents.SHION_PLAYER_KEY)).setNeutrals(true).setCanSeeCoin(true).setCanUseInstinct(false).setBeSeenInstinctType(InstinctType.NONE, InstinctType.NONE).setCanIgnoreBlackout(true).setOccupiedRoleCount(0).setDefaultMax(1).setDefaultEnableChance(6000);
+    public static final SRERole KIRA = (SRERole)new NormalRole(KIRA_ID, 0xFFFFD700, false, true, SRERole.MoodType.FAKE, Integer.MAX_VALUE, true){
 
         public Paths path = Paths.ELATION;
 
@@ -143,8 +145,8 @@ public class ModRoles {
         public List<ShopEntry> getShopEntries() {
             return KiraShopHandler.getEntries();
         }
-    }.setComponentKey(PathsroleComponents.KIRA_PLAYER_KEY)).setCanSeeCoin(true).setOccupiedRoleCount(2).setCanBeRandomedByOtherRoles(false).setDefaultEnableNeededPlayerCount(12);
-    public static final SRERole JOSUKE = TMMRoles.registerRole((SRERole)new NormalRole(JOSUKE_ID, 0xFF7040B4, true, false, SRERole.MoodType.REAL, 100, false){
+    }.setComponentKey(registered(PathsroleComponents.KIRA_PLAYER_KEY)).setCanSeeCoin(true).setOccupiedRoleCount(2).setCanBeRandomedByOtherRoles(false).setDefaultEnableNeededPlayerCount(12);
+    public static final SRERole JOSUKE = (SRERole)new NormalRole(JOSUKE_ID, 0xFF7040B4, true, false, SRERole.MoodType.REAL, 100, false){
 
         public Paths path = Paths.ABUNDANCE;
 
@@ -155,8 +157,8 @@ public class ModRoles {
         public List<ShopEntry> getShopEntries() {
             return java.util.Collections.emptyList();
         }
-    }.setComponentKey(PathsroleComponents.JOSUKE_PLAYER_KEY).setVigilanteTeam(true).setCanBeRandomedByOtherRoles(false).setDefaultMax(0));
-    public static final SRERole PIG = TMMRoles.registerRole((SRERole)new NormalRole(PIG_ID, 0xFFFFB4B4, false, false, SRERole.MoodType.REAL, Integer.MAX_VALUE, false){
+    }.setComponentKey(registered(PathsroleComponents.JOSUKE_PLAYER_KEY)).setVigilanteTeam(true).setCanBeRandomedByOtherRoles(false).setDefaultMax(0);
+    public static final SRERole PIG = (SRERole)new NormalRole(PIG_ID, 0xFFFFB4B4, false, false, SRERole.MoodType.REAL, Integer.MAX_VALUE, false){
 
         public Paths path = Paths.ABUNDANCE;
 
@@ -179,11 +181,11 @@ public class ModRoles {
             return a -> true;
         }
 
-        }.setComponentKey(PathsroleComponents.PIG_PLAYER_KEY).setCanBeRandomedByOtherRoles(false).setOccupiedRoleCount(0).setDefaultEnableChance(1).setDefaultMax(1).addOnlyRefreshableTasks(
+        }.setComponentKey(registered(PathsroleComponents.PIG_PLAYER_KEY)).setCanBeRandomedByOtherRoles(false).setOccupiedRoleCount(0).setDefaultEnableChance(1).setDefaultMax(1).addOnlyRefreshableTasks(
             SREPlayerTaskComponent.Task.SLEEP,
             SREPlayerTaskComponent.Task.EAT,
             SREPlayerTaskComponent.Task.DRINK
-    ));
+    );
 
     public static void init() {
         try {
@@ -270,7 +272,7 @@ public class ModRoles {
                         ServerLevel serverLevel = caster.serverLevel();
                         if (serverLevel == null || !serverLevel.getServer().isRunning())
                             return false;
-                        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.getNullable(caster);
+                        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(caster);
                         if (comp == null)
                             return false;
                         return comp.useChargeSkill();

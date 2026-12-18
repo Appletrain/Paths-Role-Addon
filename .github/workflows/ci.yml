@@ -60,33 +60,25 @@ jobs:
           mkdir -p shared-libs dist
           gh release download vendor-libs-v1 -R Appletrain/appletrain-workspace -D shared-libs --clobber
 
-      - name: Check placeholder L3 dependencies
-        id: deps
+      - name: Build upstream L1 through L3 to Maven Local
         run: |
-          if [ ! -f shared-libs/habi_role_port-1.1.0.jar ] || [ ! -f shared-libs/western_cowboy-3.5.0.jar ]; then
-            echo "::warning::Placeholder L3 JARs (habi_role_port-1.1.0.jar / western_cowboy-3.5.0.jar) are not yet published in vendor-libs-v1; skipping cloud compile."
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Build upstream L1 & L2 to Maven Local
-        if: steps.deps.outputs.ready == 'true'
-        run: |
-          git clone --depth 1 --branch main https://github.com/Appletrain/star-rail-express.git mods/star-rail-express
-          (cd mods/star-rail-express && chmod +x ./gradlew && ./gradlew build publishToMavenLocal --no-daemon -Ponline)
-          git clone --depth 1 --branch main https://github.com/Appletrain/StarRail-Express-Further-modifications.git mods/habitrain-core
-          (cd mods/habitrain-core && chmod +x ./gradlew && ./gradlew build publishToMavenLocal --no-daemon -Ponline)
+          for spec in star-rail-express:star-rail-express \
+                      habitrain-core:StarRail-Express-Further-modifications \
+                      habi-role-port:habi-role-port \
+                      habitrain-lottery:More-miscellaneous-modifications-for-the-Train \
+                      train-double-kghua:Train-double-kghua; do
+            dir="mods/${spec%:*}"
+            git clone --depth 1 --branch main "https://github.com/Appletrain/${spec#*:}.git" "$dir"
+            (cd "$dir" && chmod +x ./gradlew && ./gradlew build publishToMavenLocal --no-daemon -Ponline)
+          done
 
       - name: Build and verify paths-role
-        if: steps.deps.outputs.ready == 'true'
         working-directory: mods/paths-role
         run: |
           chmod +x ./gradlew
           ./gradlew build --no-daemon
 
       - name: Upload PR Build Artifact
-        if: steps.deps.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: paths-role-pr
@@ -118,12 +110,17 @@ jobs:
           mkdir -p shared-libs dist
           gh release download vendor-libs-v1 -R Appletrain/appletrain-workspace -D shared-libs --clobber
 
-      - name: Build upstream L1 & L2 to Maven Local
+      - name: Build upstream L1 through L3 to Maven Local
         run: |
-          git clone --depth 1 --branch main https://github.com/Appletrain/star-rail-express.git mods/star-rail-express
-          (cd mods/star-rail-express && chmod +x ./gradlew && ./gradlew build publishToMavenLocal --no-daemon -Ponline)
-          git clone --depth 1 --branch main https://github.com/Appletrain/StarRail-Express-Further-modifications.git mods/habitrain-core
-          (cd mods/habitrain-core && chmod +x ./gradlew && ./gradlew build publishToMavenLocal --no-daemon -Ponline)
+          for spec in star-rail-express:star-rail-express \
+                      habitrain-core:StarRail-Express-Further-modifications \
+                      habi-role-port:habi-role-port \
+                      habitrain-lottery:More-miscellaneous-modifications-for-the-Train \
+                      train-double-kghua:Train-double-kghua; do
+            dir="mods/${spec%:*}"
+            git clone --depth 1 --branch main "https://github.com/Appletrain/${spec#*:}.git" "$dir"
+            (cd "$dir" && chmod +x ./gradlew && ./gradlew build publishToMavenLocal --no-daemon -Ponline)
+          done
 
       - name: Build paths-role
         working-directory: mods/paths-role

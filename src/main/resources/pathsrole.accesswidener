@@ -1,0 +1,4 @@
+accessWidener v2 named
+accessible method net/minecraft/client/renderer/entity/LivingEntityRenderer addLayer (Lnet/minecraft/client/renderer/entity/layers/RenderLayer;)Z
+accessible method net/minecraft/client/renderer/entity/LivingEntityRenderer getAttackAnim (Lnet/minecraft/world/entity/LivingEntity;F)F
+accessible field net/minecraft/client/model/QuadrupedModel head Lnet/minecraft/client/model/geom/ModelPart;

@@ -1,7 +1,9 @@
 package org.agmas.pathsrole.game.roles.paths.equilibrium.reimu;
 
+import static io.wifi.starrailexpress.api.SparseRoleSlotKey.registered;
+
 import io.wifi.starrailexpress.api.RoleComponent;
-import io.wifi.starrailexpress.api.SparseRoleSlotKey;
+import io.wifi.starrailexpress.contract.state.SafeSparseRoleSlotKey;
 import io.wifi.starrailexpress.cca.AreasWorldComponent;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -49,7 +51,7 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 public class ReimuPlayerComponent
 implements RoleComponent,
 ServerTickingComponent {
-    public static final SparseRoleSlotKey<ReimuPlayerComponent> KEY = PathsroleComponents.REIMU_PLAYER_KEY;
+    public static final SafeSparseRoleSlotKey<ReimuPlayerComponent> KEY = PathsroleComponents.REIMU_PLAYER_KEY;
     private static final int BARRIER_COST = 100;
     private static final int BARRIER_COOLDOWN = 1200;
     private static final int BARRIER_DURATION = 240;
@@ -67,6 +69,8 @@ ServerTickingComponent {
     private final Set<UUID> revealedPlayers = new HashSet<UUID>();
     private int stabilizationTimer = -1;
     private boolean winTriggered = false;
+    private int civilianCount = -1;
+    private int killerCount = -1;
     private int deadPlayerCount = 0;
     private int donationBoxCount = 0;
     private int flyingDuration = 0;
@@ -92,6 +96,7 @@ ServerTickingComponent {
         this.revealedPlayers.clear();
         this.stabilizationTimer = -1;
         this.winTriggered = false;
+        this.civilianCount = this.killerCount = -1;
         this.deadPlayerCount = 0;
         this.donationBoxCount = 0;
         this.flyingDuration = 0;
@@ -133,6 +138,8 @@ ServerTickingComponent {
 
         if (recipient != null && recipient == this.player) {
             tag.putBoolean("Private", true);
+            tag.putInt("Civilians", civilianCount);
+            tag.putInt("Killers", killerCount);
             tag.putBoolean("WinTriggered", this.winTriggered);
             tag.putInt("DonationBoxCount", this.donationBoxCount);
             tag.putInt("FlyingDuration", this.flyingDuration);
@@ -165,6 +172,8 @@ ServerTickingComponent {
         if (!tag.getBoolean("Private")) {
             return;
         }
+        civilianCount = tag.getInt("Civilians");
+        killerCount = tag.getInt("Killers");
         this.winTriggered = tag.getBoolean("WinTriggered");
         this.donationBoxCount = tag.getInt("DonationBoxCount");
         this.flyingDuration = tag.getInt("FlyingDuration");
@@ -178,7 +187,7 @@ ServerTickingComponent {
     }
 
     public void sync() {
-        KEY.sync(this.player);
+        registered(KEY).sync(this.player);
     }
 
     public int getBarrierCooldown() {
@@ -374,8 +383,25 @@ ServerTickingComponent {
         return false;
     }
 
+    public int getCivilianCount() { return civilianCount; }
+    public int getKillerCount() { return killerCount; }
+
+    private void refreshCounts(SREGameWorldComponent gameWorld) {
+        int civilians = 0;
+        int killers = 0;
+        for (ServerPlayer other : ((ServerLevel) player.level()).players()) {
+            if (!GameUtils.isPlayerAliveAndSurvival(other) || gameWorld.isRole(other, ModRoles.REIMU)) continue;
+            var role = gameWorld.getRole(other);
+            if (gameWorld.isInnocent(other)) civilians++;
+            else if (role != null && role.canUseKiller()) killers++;
+        }
+        if (civilians == civilianCount && killers == killerCount) return;
+        civilianCount = civilians;
+        killerCount = killers;
+        registered(KEY).sync(player, this::writeSyncPacket, recipient -> recipient == player);
+    }
+
     private void checkWinCondition() {
-        boolean balanced;
         SREGameWorldComponent gameWorld = (SREGameWorldComponent)SREGameWorldComponent.KEY.get(this.player.level());
         if (gameWorld == null || !gameWorld.isRunning() || !gameWorld.isRole(this.player, ModRoles.REIMU)) {
             return;
@@ -393,18 +419,7 @@ ServerTickingComponent {
         }
         int target = this.getTargetCoins();
         boolean coinsEnough = shop.balance >= target;
-        int civilianCount = 0;
-        int killerCount = 0;
-        for (ServerPlayer sp : ((ServerLevel)this.player.level()).players()) {
-            if (!GameUtils.isPlayerAliveAndSurvival((Player)sp) || gameWorld.isRole((Player)sp, ModRoles.REIMU)) continue;
-            if (gameWorld.isInnocent((Player)sp)) {
-                ++civilianCount;
-                continue;
-            }
-            if (gameWorld.getRole((Player)sp) == null || !gameWorld.getRole((Player)sp).canUseKiller()) continue;
-            ++killerCount;
-        }
-        boolean bl = balanced = civilianCount == killerCount && civilianCount > 0;
+        boolean balanced = civilianCount == killerCount && civilianCount > 0;
         if (coinsEnough && balanced) {
             if (this.stabilizationTimer == -1) {
                 this.stabilizationTimer = 500;
@@ -433,17 +448,6 @@ ServerTickingComponent {
             return;
         }
         this.applyStabilizationEffects();
-        int civilianCount = 0;
-        int killerCount = 0;
-        for (ServerPlayer sp : ((ServerLevel)this.player.level()).players()) {
-            if (!GameUtils.isPlayerAliveAndSurvival((Player)sp) || gameWorld.isRole((Player)sp, ModRoles.REIMU)) continue;
-            if (gameWorld.isInnocent((Player)sp)) {
-                ++civilianCount;
-                continue;
-            }
-            if (gameWorld.getRole((Player)sp) == null || !gameWorld.getRole((Player)sp).canUseKiller()) continue;
-            ++killerCount;
-        }
         if (civilianCount != killerCount || civilianCount == 0) {
             this.stabilizeCancel();
             return;
@@ -623,6 +627,7 @@ ServerTickingComponent {
                 this.sync();
             }
         }
+        refreshCounts(gameWorldComponent);
         this.checkWinCondition();
         this.tickStabilization();
         if (this.player.getAbilities().flying || this.player.getAbilities().mayfly) {

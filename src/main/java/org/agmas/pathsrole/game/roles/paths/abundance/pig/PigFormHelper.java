@@ -38,7 +38,7 @@ public class PigFormHelper {
         }
         long currentTick = server.overworld().getGameTime();
         for (var player : server.getPlayerList().getPlayers()) {
-            PigPlayerComponent comp = org.agmas.pathsrole.cca.PathsroleComponents.PIG_PLAYER_KEY.getNullable(player);
+            PigPlayerComponent comp = org.agmas.pathsrole.cca.PathsroleComponents.PIG_PLAYER_KEY.peek(player);
             if (comp == null || !comp.isInPigForm()) {
                 continue;
             }

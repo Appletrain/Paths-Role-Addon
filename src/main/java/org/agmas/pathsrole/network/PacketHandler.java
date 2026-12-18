@@ -501,7 +501,7 @@ public class PacketHandler {
         }
         boolean removedAny = false;
         for (ServerPlayer sp : level.players()) {
-            KiraPlayerComponent kiraComp = PathsroleComponents.KIRA_PLAYER_KEY.getNullable(sp);
+            KiraPlayerComponent kiraComp = PathsroleComponents.KIRA_PLAYER_KEY.peek(sp);
             if (kiraComp != null && kiraComp.isMarked(targetUuid)) {
                 kiraComp.removeMark(targetUuid);
                 removedAny = true;

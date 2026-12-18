@@ -17,7 +17,7 @@ public class SpellCardShopEntry extends ShopEntry {
             return false;
         }
 
-        ReimuPlayerComponent rpc = ReimuPlayerComponent.KEY.getNullable(player);
+        ReimuPlayerComponent rpc = ReimuPlayerComponent.KEY.peek(player);
         if (rpc != null && rpc.getSpellCardCooldown() > 0) {
             return false;
         }

@@ -2,6 +2,7 @@ package org.agmas.pathsrole.cca;
 
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.SparseRoleSlotKey;
+import io.wifi.starrailexpress.contract.state.SafeSparseRoleSlotKey;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
@@ -15,37 +16,37 @@ import org.agmas.pathsrole.init.ModRoles;
 import org.ladysnake.cca.api.v3.component.sync.AutoSyncedComponent;
 
 /**
- * 统一通过 SRE 5.0.0 {@link SparseRoleSlotKey} 稀疏槽位按需挂载 6 个角色玩家组件，
+ * 统一通过 SRE 5.1.0 {@link SafeSparseRoleSlotKey} 稀疏槽位按需挂载 6 个角色玩家组件，
  * 避免全服玩家在未持有本包职业时产生常驻内存与空转 tick 开销。
  */
 public final class PathsroleComponents {
-    public static final SparseRoleSlotKey<ReimuPlayerComponent> REIMU_PLAYER_KEY =
-            SparseRoleSlotKey.getOrCreate(
+    public static final SafeSparseRoleSlotKey<ReimuPlayerComponent> REIMU_PLAYER_KEY =
+            SparseRoleSlotKey.registerSafe(
                     ResourceLocation.fromNamespaceAndPath("pathsrole", "reimu_player"),
                     ReimuPlayerComponent.class,
                     ReimuPlayerComponent::new);
-    public static final SparseRoleSlotKey<KiraPlayerComponent> KIRA_PLAYER_KEY =
-            SparseRoleSlotKey.getOrCreate(
+    public static final SafeSparseRoleSlotKey<KiraPlayerComponent> KIRA_PLAYER_KEY =
+            SparseRoleSlotKey.registerSafe(
                     ResourceLocation.fromNamespaceAndPath("pathsrole", "kira_player"),
                     KiraPlayerComponent.class,
                     KiraPlayerComponent::new);
-    public static final SparseRoleSlotKey<BountyHunterPlayerComponent> BOUNTY_HUNTER_PLAYER_KEY =
-            SparseRoleSlotKey.getOrCreate(
+    public static final SafeSparseRoleSlotKey<BountyHunterPlayerComponent> BOUNTY_HUNTER_PLAYER_KEY =
+            SparseRoleSlotKey.registerSafe(
                     ResourceLocation.fromNamespaceAndPath("pathsrole", "bounty_hunter_player"),
                     BountyHunterPlayerComponent.class,
                     BountyHunterPlayerComponent::new);
-    public static final SparseRoleSlotKey<ShionPlayerComponent> SHION_PLAYER_KEY =
-            SparseRoleSlotKey.getOrCreate(
+    public static final SafeSparseRoleSlotKey<ShionPlayerComponent> SHION_PLAYER_KEY =
+            SparseRoleSlotKey.registerSafe(
                     ResourceLocation.fromNamespaceAndPath("pathsrole", "shion_player"),
                     ShionPlayerComponent.class,
                     ShionPlayerComponent::new);
-    public static final SparseRoleSlotKey<JosukePlayerComponent> JOSUKE_PLAYER_KEY =
-            SparseRoleSlotKey.getOrCreate(
+    public static final SafeSparseRoleSlotKey<JosukePlayerComponent> JOSUKE_PLAYER_KEY =
+            SparseRoleSlotKey.registerSafe(
                     ResourceLocation.fromNamespaceAndPath("pathsrole", "josuke_player"),
                     JosukePlayerComponent.class,
                     JosukePlayerComponent::new);
-    public static final SparseRoleSlotKey<PigPlayerComponent> PIG_PLAYER_KEY =
-            SparseRoleSlotKey.getOrCreate(
+    public static final SafeSparseRoleSlotKey<PigPlayerComponent> PIG_PLAYER_KEY =
+            SparseRoleSlotKey.registerSafe(
                     ResourceLocation.fromNamespaceAndPath("pathsrole", "pig_player"),
                     PigPlayerComponent.class,
                     PigPlayerComponent::new);
@@ -54,15 +55,15 @@ public final class PathsroleComponents {
     }
 
     public static void init() {
-        // 触发静态字段初始化，确保双端在收到同步帧前已向 SparseRoleSlotKey.REGISTRY 注册完毕
+        // 触发静态字段初始化，确保双端在收到同步帧前已向 稀疏槽位表 注册完毕
     }
 
     private static <C extends AutoSyncedComponent> C getActiveOrRoleSlot(
-            Player player, SparseRoleSlotKey<C> key, SRERole expectedRole) {
+            Player player, SafeSparseRoleSlotKey<C> key, SRERole expectedRole) {
         if (player == null) {
             return null;
         }
-        C existing = key.getNullable(player);
+        C existing = key.peek(player);
         if (existing != null) {
             return existing;
         }
@@ -72,7 +73,7 @@ public final class PathsroleComponents {
         if (expectedRole != null) {
             SREGameWorldComponent gw = SREGameWorldComponent.KEY.getNullable(player.level());
             if (gw != null && gw.isRole(player, expectedRole)) {
-                return key.get(player);
+                return player instanceof net.minecraft.server.level.ServerPlayer server ? key.getOrCreate(server) : null;
             }
         }
         return null;

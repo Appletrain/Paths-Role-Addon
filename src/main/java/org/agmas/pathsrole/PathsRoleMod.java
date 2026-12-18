@@ -105,6 +105,7 @@ implements ModInitializer {
         }
         ModModifiers.init();
         PathsroleComponents.init();
+        PathsRules.register();
         org.agmas.pathsrole.compat.HabiCoreTargetGuardCompat.registerServerGuards();
         org.agmas.pathsrole.content.entity.FlowerDollConfig.load();
         ModBlocks.init();

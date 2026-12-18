@@ -1,8 +1,8 @@
 package org.agmas.pathsrole.client;
 
-import com.habitrain.core.client.gui.InventoryShopLayoutAccess;
-import com.habitrain.core.client.gui.InventoryShopLayoutAccess.CustomSeatState;
-import com.habitrain.core.client.gui.InventoryShopLayoutAccess.SeatBadgeKind;
+import com.habitrain.core.api.client.menu.InventoryShopLayoutAccess;
+import com.habitrain.core.api.client.menu.InventoryShopLayoutAccess.CustomSeatState;
+import com.habitrain.core.api.client.menu.InventoryShopLayoutAccess.SeatBadgeKind;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;

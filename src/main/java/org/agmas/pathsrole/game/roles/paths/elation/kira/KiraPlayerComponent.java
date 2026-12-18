@@ -1,7 +1,9 @@
 package org.agmas.pathsrole.game.roles.paths.elation.kira;
 
+import static io.wifi.starrailexpress.api.SparseRoleSlotKey.registered;
+
 import io.wifi.starrailexpress.api.RoleComponent;
-import io.wifi.starrailexpress.api.SparseRoleSlotKey;
+import io.wifi.starrailexpress.contract.state.SafeSparseRoleSlotKey;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -19,7 +21,7 @@ import java.util.Set;
 import java.util.UUID;
 
 public class KiraPlayerComponent implements ServerTickingComponent, ClientTickingComponent, RoleComponent {
-    public static final SparseRoleSlotKey<KiraPlayerComponent> KEY = PathsroleComponents.KIRA_PLAYER_KEY;
+    public static final SafeSparseRoleSlotKey<KiraPlayerComponent> KEY = PathsroleComponents.KIRA_PLAYER_KEY;
     private final Player player;
     private SREGameWorldComponent gameWorldComponent = null;
     
@@ -65,7 +67,7 @@ public class KiraPlayerComponent implements ServerTickingComponent, ClientTickin
     }
     
     public void sync() {
-        PathsroleComponents.KIRA_PLAYER_KEY.sync(this.player);
+        registered(KEY).sync(this.player);
     }
     
     @Override

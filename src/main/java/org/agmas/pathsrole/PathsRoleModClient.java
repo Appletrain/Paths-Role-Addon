@@ -62,6 +62,7 @@ import org.agmas.pathsrole.init.ModEntities;
 
 import org.agmas.pathsrole.init.ModItems;
 import org.agmas.pathsrole.init.ModRoles;
+import org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.ReimuPlayerComponent;
 import org.agmas.pathsrole.network.ReimuShieldBreakPacket;
 import org.agmas.pathsrole.network.ShrinePurchaseCountSyncPayload;
 import org.agmas.pathsrole.network.BanListResponsePayload;
@@ -108,6 +109,7 @@ implements ClientModInitializer {
     }
 
     public void onInitializeClient() {
+        org.agmas.pathsrole.client.PathsPresentation.register();
         PathsroleComponents.init();
         org.agmas.pathsrole.client.HabiCoreClientGuardCompat.registerClientGuards();
         PigFormOffsets.loadFromJson();
@@ -298,7 +300,7 @@ implements ClientModInitializer {
             if (!hasInstinct) {
                 return TrueFalseAndCustomResult.pass();
             }
-            BountyHunterPlayerComponent bhComp = BountyHunterPlayerComponent.KEY.getNullable(self);
+            BountyHunterPlayerComponent bhComp = BountyHunterPlayerComponent.KEY.peek(self);
             if (bhComp != null && bhComp.isHunting() && bhComp.getTargetUUID() != null
                     && bhComp.getTargetUUID().equals(targetPlayer.getUUID())) {
                 return TrueFalseAndCustomResult.custom(BOUNTY_HUNTER_COLOR);
@@ -317,25 +319,17 @@ implements ClientModInitializer {
             if (SREClient.gameComponent == null || !SREClient.gameComponent.isRole((Player)client.player, ModRoles.REIMU)) {
                 return;
             }
-            int civilianCount = 0;
-            int killerCount = 0;
-            for (Player player : client.level.players()) {
-                SRERole role;
-                if (!player.isAlive() || player.isSpectator() || player.isCreative() || (role = SREClient.gameComponent.getRole(player)) == null || role == ModRoles.REIMU) continue;
-                if (role.isInnocent()) {
-                    ++civilianCount;
-                    continue;
-                }
-                if (!role.canUseKiller() || role.isNeutralForKiller()) continue;
-                ++killerCount;
-            }
+            var reimu = ReimuPlayerComponent.KEY.peek(client.player);
+            if (reimu == null || reimu.getCivilianCount() < 0 || reimu.getKillerCount() < 0) return;
+            int civilianCount = reimu.getCivilianCount();
+            int killerCount = reimu.getKillerCount();
             Font font = Minecraft.getInstance().font;
             if (font == null) {
                 return;
             }
             Component text = Component.empty().append(Component.translatable("message.pathsrole.reimu.ratio.civilian").withStyle(ChatFormatting.GREEN)).append(Component.literal(" " + civilianCount + "  ").withStyle(ChatFormatting.GREEN)).append(Component.literal("|  ").withStyle(ChatFormatting.GRAY)).append(Component.translatable("message.pathsrole.reimu.ratio.killer").withStyle(ChatFormatting.RED)).append(Component.literal(" " + killerCount).withStyle(ChatFormatting.RED));
             int x = 10;
-            int y = guiGraphics.guiHeight() - 20;
+            int y = guiGraphics.guiHeight() - 48;
             guiGraphics.drawString(font, text, x, y, 0xFFFFFF, true);
         });
     }

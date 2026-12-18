@@ -25,7 +25,7 @@ import org.agmas.pathsrole.init.ModRoles;
 import org.agmas.pathsrole.network.KiraC2SPacket;
 import org.jetbrains.annotations.NotNull;
 
-public class KiraPlayerWidget extends Button {
+public class KiraPlayerWidget extends Button implements com.habitrain.core.api.role.v2.client.RoleInventoryPanelSpec.LiveAvatar {
     private static final ResourceLocation KIRA_MARK_OVERLAY = ResourceLocation.fromNamespaceAndPath(PathsRoleMod.MOD_ID, "textures/gui/kira_mark_overlay.png");
     private static final ResourceLocation KIRA_MARK_CORNER = ResourceLocation.fromNamespaceAndPath(PathsRoleMod.MOD_ID, "textures/gui/kira_mark_corner.png");
     public final LimitedInventoryScreen screen;
@@ -61,12 +61,13 @@ public class KiraPlayerWidget extends Button {
         syncCustomSeatState();
     }
 
+    @Override
     public void syncCustomSeatState() {
         AbstractClientPlayer player = Minecraft.getInstance().player;
         if (player == null) {
             return;
         }
-        KiraPlayerComponent kiraComponent = PathsroleComponents.KIRA_PLAYER_KEY.getNullable(player);
+        KiraPlayerComponent kiraComponent = PathsroleComponents.KIRA_PLAYER_KEY.peek(player);
         boolean marked = kiraComponent != null && kiraComponent.isMarked(displayTarget.getProfile().getId());
         Component extra = marked
                 ? Component.translatable("hud.pathsrole.kira.marked_player", displayTarget.getProfile().getName())
@@ -105,7 +106,7 @@ public class KiraPlayerWidget extends Button {
             AbstractClientPlayer player = Minecraft.getInstance().player;
             if (player == null) return false;
             
-            KiraPlayerComponent kiraComponent = PathsroleComponents.KIRA_PLAYER_KEY.getNullable(player);
+            KiraPlayerComponent kiraComponent = PathsroleComponents.KIRA_PLAYER_KEY.peek(player);
             SREPlayerShopComponent shopComponent = SREPlayerShopComponent.KEY.getNullable(player);
             if (kiraComponent == null || shopComponent == null) {
                 return false;
@@ -138,7 +139,7 @@ public class KiraPlayerWidget extends Button {
         if (player == null)
             return;
 
-        KiraPlayerComponent kiraComponent = PathsroleComponents.KIRA_PLAYER_KEY.getNullable(player);
+        KiraPlayerComponent kiraComponent = PathsroleComponents.KIRA_PLAYER_KEY.peek(player);
         if (kiraComponent == null) return;
         boolean isMarked = kiraComponent.isMarked(displayTarget.getProfile().getId());
 

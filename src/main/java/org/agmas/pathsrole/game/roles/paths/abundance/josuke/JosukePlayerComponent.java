@@ -1,7 +1,9 @@
 package org.agmas.pathsrole.game.roles.paths.abundance.josuke;
 
+import static io.wifi.starrailexpress.api.SparseRoleSlotKey.registered;
+
 import io.wifi.starrailexpress.api.RoleComponent;
-import io.wifi.starrailexpress.api.SparseRoleSlotKey;
+import io.wifi.starrailexpress.contract.state.SafeSparseRoleSlotKey;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import net.minecraft.ChatFormatting;
@@ -22,7 +24,7 @@ import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 public class JosukePlayerComponent
         implements RoleComponent, ServerTickingComponent, ClientTickingComponent {
 
-    public static final SparseRoleSlotKey<JosukePlayerComponent> KEY = PathsroleComponents.JOSUKE_PLAYER_KEY;
+    public static final SafeSparseRoleSlotKey<JosukePlayerComponent> KEY = PathsroleComponents.JOSUKE_PLAYER_KEY;
 
     @Override
     public Player getPlayer() {
@@ -75,7 +77,7 @@ public class JosukePlayerComponent
     }
 
     public void sync() {
-        PathsroleComponents.JOSUKE_PLAYER_KEY.sync(this.player);
+        registered(KEY).sync(this.player);
     }
 
     @Override

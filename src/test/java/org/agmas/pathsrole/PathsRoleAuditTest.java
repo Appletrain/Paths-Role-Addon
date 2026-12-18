@@ -138,34 +138,21 @@ class PathsRoleAuditTest {
         JsonObject fabricMod = JsonParser.parseString(
                 Files.readString(resRoot.resolve("fabric.mod.json"), StandardCharsets.UTF_8)).getAsJsonObject();
         String iconPath = fabricMod.get("icon").getAsString();
+        assertTrue(Files.isRegularFile(resRoot.resolve(fabricMod.get("accessWidener").getAsString())));
         assertTrue(Files.isRegularFile(resRoot.resolve(iconPath)), "Mod icon must exist: " + iconPath);
         assertFalse(fabricMod.has("custom") && fabricMod.getAsJsonObject("custom").has("cardinal-components"),
                 "Permanent player CCA entries must be removed after SparseRoleSlotKey migration");
 
-        for (String mixinJsonName : List.of(
-                "pathsrole.mixins.json",
-                "pathsrole.cowboy.mixins.json",
-                "pathsrole.habi_role_port.mixins.json")) {
-            JsonObject mixinCfg = JsonParser.parseString(
-                    Files.readString(resRoot.resolve(mixinJsonName), StandardCharsets.UTF_8)).getAsJsonObject();
-            String pkg = mixinCfg.get("package").getAsString().replace('.', '/');
-
-            if (mixinCfg.has("mixins")) {
-                for (JsonElement el : mixinCfg.getAsJsonArray("mixins")) {
-                    String cls = el.getAsString();
-                    assertFalse(cls.startsWith("client."),
-                            mixinJsonName + " server mixins must not include client mixin " + cls);
-                    Path classPath = mainRoot.resolve(pkg + "/" + cls.replace('.', '/') + ".class");
-                    assertTrue(Files.isRegularFile(classPath),
-                            "Missing compiled server mixin class for " + mixinJsonName + ": " + classPath);
-                }
-            }
-            if (mixinCfg.has("client")) {
-                for (JsonElement el : mixinCfg.getAsJsonArray("client")) {
-                    String cls = el.getAsString();
-                    Path classPath = mainRoot.resolve(pkg + "/" + cls.replace('.', '/') + ".class");
-                    assertTrue(Files.isRegularFile(classPath),
-                            "Missing compiled client mixin class for " + mixinJsonName + ": " + classPath);
+        assertFalse(fabricMod.has("mixins"));
+        assertEquals(">=2.2.0", fabricMod.getAsJsonObject("depends").get("habitrain_core").getAsString());
+        var providers = fabricMod.getAsJsonObject("entrypoints").getAsJsonArray("habitrain:role_extensions");
+        assertEquals(1, providers.size());
+        assertTrue(Files.isRegularFile(mainRoot.resolve(providers.get(0).getAsString().replace('.', '/') + ".class")));
+        try (var classes = Files.walk(mainRoot)) {
+            for (Path file : classes.filter(path -> path.toString().endsWith(".class")).toList()) {
+                for (String name : extractConstantPoolUtf8(file)) {
+                    assertFalse(name.contains("com/cowboymod/") || name.contains("com/habi/roleport/")
+                            || name.contains("org/spongepowered/asm/mixin/Mixin"), () -> file + " -> " + name);
                 }
             }
         }
@@ -229,41 +216,35 @@ class PathsRoleAuditTest {
     }
 
     @Test
-    void testRoleMethodDispatcherMixinSignatureValid() throws Exception {
-        Class<?> mixinClass = Class.forName(
-                "org.agmas.pathsrole.mixin.RoleMethodDispatcherMixin",
-                false,
-                PathsRoleAuditTest.class.getClassLoader());
-        var methods = java.util.Arrays.stream(mixinClass.getDeclaredMethods())
-                .filter(m -> m.getName().equals("pathsrole$reimuTaskReward"))
-                .toList();
-        assertEquals(1, methods.size(), "Expected exactly one pathsrole$reimuTaskReward handler");
-        var handler = methods.get(0);
-        assertEquals(void.class, handler.getReturnType());
-        assertEquals(3, handler.getParameterCount(),
-                "WrapOperation on addToBalance(I)V must take (SREPlayerShopComponent, int, Operation)");
-        assertEquals("io.wifi.starrailexpress.cca.SREPlayerShopComponent",
-                handler.getParameterTypes()[0].getName());
-        assertEquals(int.class, handler.getParameterTypes()[1]);
-        assertEquals("com.llamalad7.mixinextras.injector.wrapoperation.Operation",
-                handler.getParameterTypes()[2].getName());
+    void rewardsAndImmunitiesUseSharedEvents() throws Exception {
+        var symbols = extractConstantPoolUtf8(getCompiledMainRoot().resolve("org/agmas/pathsrole/PathsRules.class"));
+        for (String event : List.of("MODIFY_QUEST_REWARD", "BEFORE_GUN_FIRE", "MODIFY_BALANCE_MUTATION",
+                "DUEL", "DEVOUR", "CUPID_LINK", "OOB_FORCE_KILL")) assertTrue(symbols.contains(event), event);
+        assertFalse(symbols.contains("addToBalance"));
     }
 
     @Test
-    void testPigEntityMixinTargetsPlayerAndUsesVanillaPigEyeHeight() throws Exception {
-        Path mixinClassFile = getCompiledMainRoot()
-                .resolve("org/agmas/pathsrole/mixin/PigEntityMixin.class");
-        assertTrue(Files.isRegularFile(mixinClassFile), "Missing PigEntityMixin.class");
-        List<String> utf8 = extractConstantPoolUtf8(mixinClassFile);
+    void josukeUsesTheOptionalVoiceResetApiWithoutReflectiveLookup() throws IOException, URISyntaxException {
+        Path roles = getCompiledMainRoot().resolve("org/agmas/pathsrole/game/roles/paths/abundance/josuke");
+        var handler = extractConstantPoolUtf8(roles.resolve("JosukeSkillHandler.class"));
+        assertTrue(handler.contains("voicechat"));
+        assertTrue(handler.contains("isModLoaded"));
+        assertFalse(handler.contains("io/wifi/starrailexpress/compat/TrainVoicePlugin"));
+        var voice = extractConstantPoolUtf8(roles.resolve("JosukeSkillHandler$VoiceChat.class"));
+        assertTrue(voice.contains("io/wifi/starrailexpress/compat/TrainVoicePlugin"));
+        assertTrue(voice.contains("resetPlayerVoiceState"));
+        assertFalse(handler.contains("java/lang/reflect/Method"));
+        assertFalse(voice.contains("java/lang/reflect/Method"));
+    }
 
-        assertTrue(utf8.contains("Lnet/minecraft/world/entity/player/Player;"),
-                "PigEntityMixin must target Player (Player overrides LivingEntity.getDefaultDimensions without super)");
-        assertFalse(utf8.contains("Lnet/minecraft/world/entity/LivingEntity;"),
-                "PigEntityMixin must not target LivingEntity");
-        assertTrue(utf8.contains("net/minecraft/world/entity/EntityType"),
-                "PigEntityMixin must derive pig eye height from vanilla EntityType.PIG");
-        assertTrue(utf8.contains("PIG"),
-                "PigEntityMixin must reference EntityType.PIG");
+    @Test
+    void pigDimensionsOnlyLowerEyeHeight() throws Exception {
+        var symbols = extractConstantPoolUtf8(getCompiledMainRoot().resolve("org/agmas/pathsrole/PathsRules.class"));
+        assertTrue(symbols.contains("DIMENSIONS"));
+        assertTrue(symbols.contains("net/minecraft/world/entity/EntityType"));
+        assertTrue(symbols.contains("PIG"));
+        assertTrue(symbols.contains("withEyeHeight"));
+        assertFalse(symbols.contains("scale"));
     }
 
     @Test

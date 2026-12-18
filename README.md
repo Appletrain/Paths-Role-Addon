@@ -31,18 +31,9 @@
 
 ## 构建
 
-前置 jar 需手动放进 `libs/`（不随仓库提交，`.gitignore` 已排除）：
+工作区使用 Java 21，先在上游仓通过 wrapper 执行 `build publishToMavenLocal --no-daemon`，或在工作区根目录执行 `./build-all.sh`（Windows 用 `.\build-all.ps1`）。编译时从 Maven 解析 SRE 5.0.0、Core 2.1.2、角色移植包 1.1.0 和牛仔 3.5.2。后两者在运行时仍是可选依赖。
 
-```
-libs/star_rail_express-5.0.0.jar
-libs/wathe-1.3.2.jar
-libs/habitrain_core-2.1.2.jar
-libs/habi_role_port-1.1.0.jar
-libs/western_cowboy-3.5.0.jar
-libs/voicechat-fabric-1.21.1-2.6.18.jar
-```
-
-然后：
+第三方文件 `wathe-1.3.2.jar`、`voicechat-fabric-1.21.1-2.6.18.jar` 放在工作区 `shared-libs/` 或本仓 `libs/`。在本仓单独构建可使用以下命令。
 
 ```bash
 # Windows

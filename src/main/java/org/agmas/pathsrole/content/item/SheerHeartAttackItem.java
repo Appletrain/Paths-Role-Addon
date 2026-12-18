@@ -47,7 +47,7 @@ public class SheerHeartAttackItem extends Item {
         }
 
         if (player.getCooldowns().isOnCooldown(this)) {
-            var kiraComp = org.agmas.pathsrole.cca.PathsroleComponents.KIRA_PLAYER_KEY.getNullable(player);
+            var kiraComp = org.agmas.pathsrole.cca.PathsroleComponents.KIRA_PLAYER_KEY.peek(player);
             int remainingSeconds;
             if (kiraComp != null && kiraComp.getSheerHeartCooldownEndTick() > level.getGameTime()) {
                 long remTicks = kiraComp.getSheerHeartCooldownEndTick() - level.getGameTime();
@@ -93,7 +93,7 @@ public class SheerHeartAttackItem extends Item {
                     SoundEvents.ENDER_EYE_DEATH, net.minecraft.sounds.SoundSource.PLAYERS, 1.0f, 1.0f);
 
                 player.getCooldowns().addCooldown(this, COOLDOWN_TICKS);
-                var kiraComp = org.agmas.pathsrole.cca.PathsroleComponents.KIRA_PLAYER_KEY.getNullable(player);
+                var kiraComp = org.agmas.pathsrole.cca.PathsroleComponents.KIRA_PLAYER_KEY.peek(player);
                 if (kiraComp != null) {
                     kiraComp.setSheerHeartCooldownEndTick(level.getGameTime() + COOLDOWN_TICKS);
                 }
