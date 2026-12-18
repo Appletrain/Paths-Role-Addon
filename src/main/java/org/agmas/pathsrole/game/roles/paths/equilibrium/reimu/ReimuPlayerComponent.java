@@ -1,5 +1,7 @@
 package org.agmas.pathsrole.game.roles.paths.equilibrium.reimu;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import static io.wifi.starrailexpress.api.SparseRoleSlotKey.registered;
 
 import io.wifi.starrailexpress.api.RoleComponent;
@@ -326,7 +328,7 @@ ServerTickingComponent {
             player.displayClientMessage(Component.translatable("message.reimu.not_enough_coins", new Object[]{BARRIER_COST}).withStyle(ChatFormatting.RED), true);
             return false;
         }
-        shop.addToBalance(-BARRIER_COST);
+        shop.award(-BARRIER_COST, LedgerCategory.MODIFIER_EFFECT);
         this.barrierCooldown = 1200;
         this.barrierActive = 240;
         this.barrierX = player.getX();

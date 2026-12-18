@@ -1,5 +1,7 @@
 package org.agmas.pathsrole.network;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -193,7 +195,7 @@ public class PacketHandler {
             return;
         }
 
-        shopComponent.addToBalance(-10);
+        shopComponent.award(-10, LedgerCategory.MODIFIER_EFFECT);
         kiraComponent.addMark(targetUuid);
 
         player.displayClientMessage(
@@ -235,7 +237,7 @@ public class PacketHandler {
             return;
         }
 
-        shopComponent.addToBalance(-90);
+        shopComponent.award(-90, LedgerCategory.MODIFIER_EFFECT);
 
         if (targetPlayer instanceof ServerPlayer serverTarget) {
             serverTarget.level().playSound(
@@ -267,14 +269,14 @@ public class PacketHandler {
 
             if (killed) {
                 kiraComponent.removeMark(targetUuid);
-                shopComponent.addToBalance(40);
+                shopComponent.award(40, LedgerCategory.MODIFIER_EFFECT);
                 player.displayClientMessage(
                     Component.translatable("message.pathsrole.kira.detonated", targetPlayer.getName()),
                     true
                 );
             } else {
                 // 被护盾/无敌/结界挡下：退钱并保留标记，不再白送 40 金
-                shopComponent.addToBalance(90);
+                shopComponent.award(90, LedgerCategory.MODIFIER_EFFECT);
                 player.displayClientMessage(
                     Component.translatable("message.pathsrole.kira.detonate_blocked", targetPlayer.getName()),
                     true
@@ -321,7 +323,7 @@ public class PacketHandler {
             return;
         }
 
-        shopComponent.addToBalance(-totalCost);
+        shopComponent.award(-totalCost, LedgerCategory.MODIFIER_EFFECT);
 
         int kills = 0;
 
@@ -369,10 +371,10 @@ public class PacketHandler {
         // 被护盾/无敌挡下的目标退钱并保留标记
         int refund = (validTargets - kills) * 90;
         if (refund > 0) {
-            shopComponent.addToBalance(refund);
+            shopComponent.award(refund, LedgerCategory.MODIFIER_EFFECT);
         }
 
-        shopComponent.addToBalance(kills * 40);
+        shopComponent.award(kills * 40, LedgerCategory.MODIFIER_EFFECT);
         kiraComponent.setDetonateCooldown(200);
 
         player.displayClientMessage(

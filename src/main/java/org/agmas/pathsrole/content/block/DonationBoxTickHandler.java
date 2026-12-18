@@ -1,5 +1,7 @@
 package org.agmas.pathsrole.content.block;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import java.util.Iterator;
@@ -91,7 +93,7 @@ public class DonationBoxTickHandler {
                 PathsRoleMod.LOGGER.debug("[赛钱箱] 玩家 {} 的商店组件为空！", owner.getName().getString());
                 return;
             }
-            shop.addToBalance(1);
+            shop.award(1, LedgerCategory.MODIFIER_EFFECT);
         }
     }
 

@@ -1,5 +1,7 @@
 package org.agmas.pathsrole.network;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
@@ -196,7 +198,7 @@ public record ShrinePurchasePayload(ItemStack item, int price, ShrineShopType sh
                     ? ShrinePurchaseTracker.getPlayerRemaining(buyer.getUUID())
                     : ShrinePurchaseTracker.getRemaining(shopType);
 
-            shop.setBalance(shop.balance - price);
+            shop.replaceBalance(shop.balance - price, LedgerCategory.MODIFIER_EFFECT);
             shop.sync();
 
             ItemStack toGive = item.copy();
@@ -251,7 +253,7 @@ public record ShrinePurchasePayload(ItemStack item, int price, ShrineShopType sh
                 }
                 SREPlayerShopComponent reimuShop = SREPlayerShopComponent.KEY.get(sp);
                 if (reimuShop != null) {
-                    reimuShop.addToBalance(tax);
+                    reimuShop.award(tax, LedgerCategory.MODIFIER_EFFECT);
                 }
                 sp.displayClientMessage(
                         Component.translatable("message.pathsrole.shrine_tax.received",

@@ -1,5 +1,7 @@
 package org.agmas.pathsrole.game.roles.paths.nihility.shion;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import static io.wifi.starrailexpress.api.SparseRoleSlotKey.registered;
 
 import io.wifi.starrailexpress.api.RoleComponent;
@@ -461,7 +463,7 @@ ServerTickingComponent {
         int actualLoss = Math.min(loss, shop.balance);
         if (actualLoss <= 0) return;
 
-        shop.addToBalance(-actualLoss);
+        shop.award(-actualLoss, LedgerCategory.MODIFIER_EFFECT);
         shop.sync();
 
         int oldMisfortuneDebt = (this.totalGoldDrained / 100) * DEBT_PER_100_GOLD;

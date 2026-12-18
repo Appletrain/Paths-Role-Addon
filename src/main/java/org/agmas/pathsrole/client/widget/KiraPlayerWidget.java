@@ -1,5 +1,6 @@
 package org.agmas.pathsrole.client.widget;
 
+import io.wifi.starrailexpress.contract.client.PlayerSeat;
 import io.wifi.starrailexpress.client.SREClient;
 import io.wifi.starrailexpress.client.gui.screen.ingame.LimitedInventoryScreen;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
@@ -25,7 +26,7 @@ import org.agmas.pathsrole.init.ModRoles;
 import org.agmas.pathsrole.network.KiraC2SPacket;
 import org.jetbrains.annotations.NotNull;
 
-public class KiraPlayerWidget extends Button implements com.habitrain.core.api.role.v2.client.RoleInventoryPanelSpec.LiveAvatar {
+public class KiraPlayerWidget extends Button implements com.habitrain.core.api.role.v2.client.RoleInventoryPanelSpec.LiveAvatar, PlayerSeat {
     private static final ResourceLocation KIRA_MARK_OVERLAY = ResourceLocation.fromNamespaceAndPath(PathsRoleMod.MOD_ID, "textures/gui/kira_mark_overlay.png");
     private static final ResourceLocation KIRA_MARK_CORNER = ResourceLocation.fromNamespaceAndPath(PathsRoleMod.MOD_ID, "textures/gui/kira_mark_corner.png");
     public final LimitedInventoryScreen screen;
@@ -225,4 +226,7 @@ public class KiraPlayerWidget extends Button implements com.habitrain.core.api.r
     @Override
     public void renderString(GuiGraphics context, Font textRenderer, int color) {
     }
+
+    @Override public PlayerInfo seatInfo() { return displayTarget; }
+    @Override public Component seatLabel() { return displayText; }
 }

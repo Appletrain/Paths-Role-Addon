@@ -1,5 +1,7 @@
 package org.agmas.pathsrole.game.roles.paths.abundance.pig;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import io.wifi.starrailexpress.SRE;
 import io.wifi.starrailexpress.api.RoleMethodDispatcher;
 import io.wifi.starrailexpress.rules.ArmorRules;
@@ -298,7 +300,7 @@ public final class PigEvents {
 
             SREPlayerShopComponent feederShop = SREPlayerShopComponent.KEY.getNullable(feeder);
             if (feederShop != null) {
-                feederShop.addToBalance(5);
+                feederShop.award(5, LedgerCategory.MODIFIER_EFFECT);
             }
 
             comp.onFeedComplete();

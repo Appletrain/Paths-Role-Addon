@@ -1,5 +1,7 @@
 package org.agmas.pathsrole.game.roles.paths.the_hunt.bountyhunter;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import io.wifi.starrailexpress.DeathInfo;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
@@ -219,7 +221,7 @@ public class BountyHunterEvents {
                 player.addItem(TMMItems.REVOLVER.getDefaultInstance());
                 SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(player);
                 if (shop != null) {
-                    shop.setBalance(100);
+                    shop.replaceBalance(100, LedgerCategory.MODIFIER_EFFECT);
                 }
             }
         });

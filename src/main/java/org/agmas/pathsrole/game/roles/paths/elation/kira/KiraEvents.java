@@ -1,5 +1,7 @@
 package org.agmas.pathsrole.game.roles.paths.elation.kira;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import io.wifi.starrailexpress.cca.AreasWorldComponent;
 import io.wifi.starrailexpress.cca.SREGameTimeComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
@@ -143,7 +145,7 @@ public class KiraEvents {
                 return net.minecraft.world.InteractionResult.PASS;
             }
 
-            shopComp.addToBalance(-10);
+            shopComp.award(-10, LedgerCategory.MODIFIER_EFFECT);
             kiraComp.addMark(targetPlayer.getUUID());
 
             player.displayClientMessage(

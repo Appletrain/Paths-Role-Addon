@@ -1,5 +1,7 @@
 package org.agmas.pathsrole.game.roles.paths.the_hunt.bountyhunter;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import static io.wifi.starrailexpress.api.SparseRoleSlotKey.registered;
 
 import io.wifi.starrailexpress.api.RoleComponent;
@@ -235,7 +237,7 @@ ClientTickingComponent {
                     stack.shrink(1);
                     SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(player);
                     if (shop != null) {
-                        shop.addToBalance(TEMP_SHIELD_PRICE);
+                        shop.award(TEMP_SHIELD_PRICE, LedgerCategory.MODIFIER_EFFECT);
                     }
                     player.displayClientMessage(
                         Component.translatable("message.pathsrole.bounty_hunter.shield_need_hunting").withStyle(ChatFormatting.RED),

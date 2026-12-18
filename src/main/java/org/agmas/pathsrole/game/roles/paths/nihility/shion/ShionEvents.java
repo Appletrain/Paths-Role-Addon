@@ -1,5 +1,7 @@
 package org.agmas.pathsrole.game.roles.paths.nihility.shion;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.AreasWorldComponent;
@@ -234,7 +236,7 @@ public class ShionEvents {
                     if (gameWorld.getRole(p) != null && gameWorld.getRole(p).isKillerTeam()) {
                         SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(p);
                         if (shop != null) {
-                            shop.addToBalance(100);
+                            shop.award(100, LedgerCategory.MODIFIER_EFFECT);
                             shop.sync();
                             p.displayClientMessage(
                                     Component.translatable("message.pathsrole.shion.killer_bounty")
@@ -601,14 +603,14 @@ public class ShionEvents {
             SREPlayerShopComponent beggarShop = SREPlayerShopComponent.KEY.get(beggar);
             if (beggarShop != null) {
                 comp.setBegGoldPending(true);
-                beggarShop.addToBalance(ziyuanGain);
+                beggarShop.award(ziyuanGain, LedgerCategory.MODIFIER_EFFECT);
                 comp.setBegGoldPending(false);
                 beggarShop.sync();
             }
 
-            donorShop.addToBalance(-donateAmount);
+            donorShop.award(-donateAmount, LedgerCategory.MODIFIER_EFFECT);
             if (donorShop.balance < ShionPlayerComponent.MIN_DEBT) {
-                donorShop.setBalance(ShionPlayerComponent.MIN_DEBT);
+                donorShop.replaceBalance(ShionPlayerComponent.MIN_DEBT, LedgerCategory.MODIFIER_EFFECT);
             }
             donorShop.sync();
             donor.displayClientMessage(

@@ -1,5 +1,7 @@
 package org.agmas.pathsrole.network;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -109,7 +111,7 @@ public record WantedPosterSignC2SPacket(UUID targetUuid) implements CustomPacket
                 return;
             }
 
-            shop.addToBalance(-50);
+            shop.award(-50, LedgerCategory.MODIFIER_EFFECT);
             WantedPosterItem.setTarget(posterStack,
                     target.getUUID().toString(),
                     target.getName().getString());

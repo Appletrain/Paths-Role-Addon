@@ -1,5 +1,7 @@
 package org.agmas.pathsrole.init;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.game.GameUtils;
@@ -78,7 +80,7 @@ public class ModModifiers {
                 if (shop == null) {
                     continue;
                 }
-                shop.setBalance(Math.max(0, shop.balance - 10));
+                shop.replaceBalance(Math.max(0, shop.balance - 10), LedgerCategory.MODIFIER_EFFECT);
                 shop.sync();
                 LAST_COIN_DEDUCT_TICK.put(player.getUUID(), nowTick);
                 player.displayClientMessage(

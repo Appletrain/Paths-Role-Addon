@@ -1,5 +1,6 @@
 package org.agmas.pathsrole.client.widget;
 
+import io.wifi.starrailexpress.contract.client.PlayerSeat;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
@@ -12,7 +13,7 @@ import org.agmas.pathsrole.client.screen.WantedPosterScreen;
 
 import java.util.UUID;
 
-public class WantedPosterPlayerWidget extends Button {
+public class WantedPosterPlayerWidget extends Button implements PlayerSeat {
     private final WantedPosterScreen screen;
     private final UUID playerUuid;
     private final String playerName;
@@ -64,4 +65,6 @@ public class WantedPosterPlayerWidget extends Button {
     @Override
     public void renderString(GuiGraphics context, Font textRenderer, int color) {
     }
+
+    @Override public UUID seatId() { return playerUuid; }
 }

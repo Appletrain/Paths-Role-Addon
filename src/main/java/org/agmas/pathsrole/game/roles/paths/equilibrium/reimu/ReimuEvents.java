@@ -1,5 +1,7 @@
 package org.agmas.pathsrole.game.roles.paths.equilibrium.reimu;
 
+import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.AreasWorldComponent;
@@ -475,12 +477,12 @@ public class ReimuEvents {
             player.displayClientMessage(Component.translatable("message.reimu.not_enough_coins_donate").withStyle(ChatFormatting.RED), true);
             return InteractionResult.FAIL;
         }
-        shop.setBalance(shop.balance - 40);
+        shop.replaceBalance(shop.balance - 40, LedgerCategory.MODIFIER_EFFECT);
         shop.sync();
         DonationBoxDataManager.markPlayer(player.getUUID());
         
         if (be.getOwnerUuid() != null && (reimu = player.level().getPlayerByUUID(be.getOwnerUuid())) != null && gameWorld.isRole(reimu, ModRoles.REIMU) && (reimuShop = (SREPlayerShopComponent)SREPlayerShopComponent.KEY.get(reimu)) != null) {
-            reimuShop.setBalance(reimuShop.balance + 30);
+            reimuShop.replaceBalance(reimuShop.balance + 30, LedgerCategory.MODIFIER_EFFECT);
             reimuShop.sync();
         } else {
             PathsRoleMod.LOGGER.warn("[塞钱箱] 灵梦不在线或不是灵梦角色，无法给予金币");
@@ -538,7 +540,7 @@ public class ReimuEvents {
                 break;
             }
             case 2: {
-                shop.setBalance(shop.balance + 50);
+                shop.replaceBalance(shop.balance + 50, LedgerCategory.MODIFIER_EFFECT);
                 shop.sync();
                 player.displayClientMessage(Component.translatable("message.reimu.effect.coins_50").withStyle(ChatFormatting.GOLD), true);
                 break;
