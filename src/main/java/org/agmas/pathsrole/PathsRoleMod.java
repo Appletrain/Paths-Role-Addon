@@ -129,6 +129,9 @@ implements ModInitializer {
         PayloadTypeRegistry.playS2C().register(BeggingRequestPayload.ID, BeggingRequestPayload.CODEC);
         PayloadTypeRegistry.playC2S().register(BeggingResponsePayload.TYPE, BeggingResponsePayload.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(BeggingResponsePayload.TYPE, BeggingResponsePayload::handle);
+        PayloadTypeRegistry.playS2C().register(org.agmas.pathsrole.network.BowlAlmsOpenPayload.ID, org.agmas.pathsrole.network.BowlAlmsOpenPayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(org.agmas.pathsrole.network.BowlAlmsDonatePayload.TYPE, org.agmas.pathsrole.network.BowlAlmsDonatePayload.CODEC);
+        ServerPlayNetworking.registerGlobalReceiver(org.agmas.pathsrole.network.BowlAlmsDonatePayload.TYPE, org.agmas.pathsrole.network.BowlAlmsDonatePayload::handle);
         PayloadTypeRegistry.playC2S().register(WantedPosterSignC2SPacket.TYPE, WantedPosterSignC2SPacket.CODEC);
         ServerPlayNetworking.registerGlobalReceiver(WantedPosterSignC2SPacket.TYPE, WantedPosterSignC2SPacket::handle);
         PayloadTypeRegistry.playC2S().register(ShrinePurchasePayload.ID, ShrinePurchasePayload.CODEC);

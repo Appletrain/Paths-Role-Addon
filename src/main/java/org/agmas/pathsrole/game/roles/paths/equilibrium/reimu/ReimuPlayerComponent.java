@@ -390,14 +390,9 @@ ServerTickingComponent {
     public int getKillerCount() { return killerCount; }
 
     private void refreshCounts(SREGameWorldComponent gameWorld) {
-        int civilians = 0;
-        int killers = 0;
-        for (ServerPlayer other : ((ServerLevel) player.level()).players()) {
-            if (!PlayerParticipation.isActive(other) || gameWorld.isRole(other, ModRoles.REIMU)) continue;
-            var role = gameWorld.getRole(other);
-            if (gameWorld.isInnocent(other)) civilians++;
-            else if (role != null && role.canUseKiller()) killers++;
-        }
+        var counts = gameWorld.getAlivePlayerRoleTeamInfo();
+        int civilians = counts.innocent + counts.vigilante;
+        int killers = counts.killer;
         if (civilians == civilianCount && killers == killerCount) return;
         civilianCount = civilians;
         killerCount = killers;

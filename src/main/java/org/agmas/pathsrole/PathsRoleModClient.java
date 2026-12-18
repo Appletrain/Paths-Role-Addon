@@ -216,6 +216,13 @@ implements ClientModInitializer {
             });
         });
 
+        ClientPlayNetworking.registerGlobalReceiver(org.agmas.pathsrole.network.BowlAlmsOpenPayload.ID, (payload, context) -> {
+            context.client().execute(() -> {
+                Minecraft.getInstance().setScreen(new org.agmas.pathsrole.client.screen.BowlAlmsScreen(
+                        payload.shionUuid(), payload.shionName(), payload.bowlPos()));
+            });
+        });
+
         AllowItemShowInHand.EVENT.register((player, itemStack, mainHand) -> {
             if (itemStack.is(ModItems.PEEPING_EYE)) {
                 return ItemStack.EMPTY;

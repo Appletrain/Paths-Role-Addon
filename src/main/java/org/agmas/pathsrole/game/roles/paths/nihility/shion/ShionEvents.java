@@ -37,6 +37,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -560,6 +561,55 @@ public class ShionEvents {
         }
         comp.clearBegPendingTarget(donor.getUUID());
 
+        completeBegResponse(beggar, donor, comp, accepted, amount);
+    }
+
+    /** 其他玩家对着紫苑的碗右键后提交的施舍（碗施舍路径，不依赖待回应请求）。 */
+    public static void handleBowlDonation(ServerPlayer donor, BlockPos bowlPos, int amount) {
+        if (donor == null || bowlPos == null) return;
+        if (!PlayerParticipation.isActive(donor)) return;
+        if (!(donor.level() instanceof ServerLevel level)) return;
+
+        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level);
+        if (gameWorld == null || !gameWorld.isRunning()) return;
+        if (!level.getBlockState(bowlPos).is(ModBlocks.BOWL_BLOCK)) return;
+
+        ServerPlayer beggar = findSittingBowlOwner(level, bowlPos);
+        if (beggar == null || beggar == donor) return;
+        ShionPlayerComponent comp = PathsroleComponents.getShionComponent(beggar);
+        if (comp == null || !comp.isSitting() || !bowlPos.equals(comp.getPlacedBowlPos())) return;
+        if (!gameWorld.isRole(beggar, ModRoles.SHION)) return;
+        if (!PlayerParticipation.isActive(beggar)) return;
+        if (beggar.level() != donor.level()) return;
+        if (donor.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(bowlPos)) > 64.0) return;
+
+        if (!comp.canBegTarget(donor.getUUID())) {
+            int perPlayerCd = comp.getPerPlayerBegCooldown(donor.getUUID());
+            int remaining = (perPlayerCd > 0 ? perPlayerCd : comp.getBegCooldown()) / 20;
+            donor.displayClientMessage(
+                    Component.translatable("message.pathsrole.shion.beg_cooldown", remaining)
+                            .withStyle(ChatFormatting.RED),
+                    true);
+            return;
+        }
+
+        completeBegResponse(beggar, donor, comp, true, amount);
+    }
+
+    /** 找到正在坐着 pos 这个碗的紫苑（没有则返回 null）。 */
+    public static ServerPlayer findSittingBowlOwner(ServerLevel level, BlockPos bowlPos) {
+        if (level == null || bowlPos == null) return null;
+        for (ServerPlayer p : level.players()) {
+            ShionPlayerComponent comp = PathsroleComponents.getShionComponent(p);
+            if (comp != null && comp.isSitting() && bowlPos.equals(comp.getPlacedBowlPos())) {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    private static void completeBegResponse(ServerPlayer beggar, ServerPlayer donor,
+                                            ShionPlayerComponent comp, boolean accepted, int amount) {
         if (accepted) {
             SREPlayerShopComponent donorShop = SREPlayerShopComponent.KEY.get(donor);
             if (donorShop == null) {
@@ -685,6 +735,15 @@ public class ShionEvents {
             return true;
         }
 
+        // 必须放在 3×3 同高实心平地（以碗底座为中心），且上方两格可以放碗/坐人
+        if (blockHit.getDirection() != Direction.UP || !isFlat3x3Ground(player.level(), placePos.below())) {
+            player.displayClientMessage(
+                    Component.translatable("message.pathsrole.shion.not_flat_ground")
+                            .withStyle(ChatFormatting.RED),
+                    true);
+            return true;
+        }
+
         player.level().setBlock(placePos, ModBlocks.BOWL_BLOCK.defaultBlockState(), 3);
         player.level().playSound(null, placePos, SoundEvents.STONE_PLACE,
                 SoundSource.BLOCKS, 1.0f, 1.0f);
@@ -732,6 +791,32 @@ public class ShionEvents {
                 Component.translatable("message.pathsrole.shion.bowl_sitting")
                         .withStyle(ChatFormatting.DARK_PURPLE),
                 true);
+        return true;
+    }
+
+    /** 以 centerBase 为中心的 3×3 必须是同高（同一 Y）实心方块，且每格上方两格为空/可替换。 */
+    private static boolean isFlat3x3Ground(Level level, BlockPos centerBase) {
+        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                pos.set(centerBase.getX() + dx, centerBase.getY(), centerBase.getZ() + dz);
+                if (!level.isLoaded(pos)) {
+                    return false;
+                }
+                BlockState ground = level.getBlockState(pos);
+                if (!ground.isFaceSturdy(level, pos, Direction.UP)) {
+                    return false;
+                }
+                BlockState above1 = level.getBlockState(pos.above());
+                BlockState above2 = level.getBlockState(pos.above(2));
+                if (!(above1.isAir() || above1.canBeReplaced())) {
+                    return false;
+                }
+                if (!(above2.isAir() || above2.canBeReplaced())) {
+                    return false;
+                }
+            }
+        }
         return true;
     }
 
