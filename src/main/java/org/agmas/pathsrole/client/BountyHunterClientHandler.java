@@ -4,13 +4,13 @@ import io.wifi.starrailexpress.api.role.RoleClient;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Player;
-import org.agmas.noellesroles.client.event.CommonHudRenderCallback;
+import org.agmas.noellesroles.client.event.RoleHudRenderCallback;
 import org.agmas.pathsrole.game.roles.paths.the_hunt.bountyhunter.BountyHunterPlayerComponent;
 import org.agmas.pathsrole.init.ModRoles;
 
 public class BountyHunterClientHandler {
     public static void register() {
-        CommonHudRenderCallback.EVENT.register((context, deltaTracker) -> {
+        RoleHudRenderCallback.EVENT.register(ModRoles.BOUNTY_HUNTER_ID, (context, deltaTracker) -> {
             var client = Minecraft.getInstance();
             Player player = client.player;
             if (client.player == null || client.font == null) {

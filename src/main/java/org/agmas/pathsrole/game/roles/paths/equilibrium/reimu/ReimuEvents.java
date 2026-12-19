@@ -1,28 +1,24 @@
 package org.agmas.pathsrole.game.roles.paths.equilibrium.reimu;
 
+import com.habitrain.core.api.role.v3.behavior.RoleHooks;
+import com.habitrain.core.api.role.v3.behavior.RoleLifecycleHooks;
+import com.habitrain.core.api.role.v3.behavior.RoleCombatHooks;
+import com.habitrain.core.api.role.v3.behavior.RoleHookContext;
 import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.api.SRERole;
-import io.wifi.starrailexpress.cca.AreasWorldComponent;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
-import io.wifi.starrailexpress.event.AllowGameEnd;
 import io.wifi.starrailexpress.event.AllowPlayerDeath;
 import io.wifi.starrailexpress.event.AllowPlayerDeathWithKiller;
-import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
 import io.wifi.starrailexpress.event.OnGameTrueStarted;
-import io.wifi.starrailexpress.event.OnPlayerDeath;
-import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
-import io.wifi.starrailexpress.event.OnShieldBroken;
 import io.wifi.starrailexpress.game.GameUtils;
 import io.wifi.starrailexpress.index.TMMItems;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import java.util.UUID;
@@ -34,7 +30,6 @@ import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 
 import net.minecraft.ChatFormatting;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.Entity;
@@ -42,30 +37,23 @@ import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.core.Direction;
-import net.minecraft.world.phys.Vec3;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
-import net.minecraft.core.particles.DustParticleOptions;
 import org.agmas.harpymodloader.modifiers.HMLModifiers;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
-import org.agmas.harpymodloader.events.GameInitializeEvent;
-import org.agmas.harpymodloader.events.ModdedRoleAssigned;
 import org.agmas.harpymodloader.events.ModifierAssigned;
-import org.agmas.harpymodloader.events.ResetPlayerEvent;
 import org.agmas.noellesroles.commands.BroadcastCommand;
 
 import org.agmas.noellesroles.game.modifier.NRModifiers;
-import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.content.block.DonationBoxBlockEntity;
@@ -83,7 +71,7 @@ import pro.fazeclan.river.stupid_express.constants.SERoles;
 import pro.fazeclan.river.stupid_express.modifier.lovers.cca.LoversComponent;
 import pro.fazeclan.river.stupid_express.utils.StupidRoleUtils;
 
-public class ReimuEvents {
+public class ReimuEvents implements RoleCombatHooks, RoleLifecycleHooks {
     private static final Random DONATION_RANDOM = new Random();
     /** 本局已经发过灵梦固定修饰符的玩家（避免 OnGameStarted 与 OnGameTrueStarted 重复掷 40% 富豪）。 */
     private static final Set<UUID> STARTING_MODIFIERS_GRANTED = ConcurrentHashMap.newKeySet();
@@ -132,114 +120,7 @@ public class ReimuEvents {
 
     public static void registerEvents() {
         ReimuEvents.registerSkills();
-        ModdedRoleAssigned.EVENT.register((player, role) -> {
-            if (role.identifier().equals(ModRoles.REIMU.identifier())) {
-                player.addItem(ModItems.REIMU_GOHEI.getDefaultInstance());
-                player.addItem(ModItems.REIMU_SPELL_CARD.getDefaultInstance());
-                player.addItem(ModItems.BAN_LIST.getDefaultInstance());
-                SREArmorPlayerComponent armor = SREArmorPlayerComponent.KEY.get(player);
-                if (armor != null) {
-                    armor.addArmor();
-                }
-                // 修饰符不在这里加：上游会在 assignModifiers() 里先 clear() 一次，
-                // 这里加的东西 100% 会被抹掉。统一挪到 OnGameTrueStarted 里发（见下）。
-            }
-        });
-        GameInitializeEvent.EVENT.register((level, gameWorldComponent, readyPlayerList) -> {
-            STARTING_MODIFIERS_GRANTED.clear();
-            ShrinePurchaseTracker.reset();
-            DonationBoxDataManager.clearMarks();
-            for (ServerPlayer sp : level.players()) {
-                ReimuPlayerComponent comp = PathsroleComponents.getReimuComponent((Player)sp);
-                if (comp == null) continue;
-                comp.init();
-            }
-        });
-        // 普通/赌徒模式：OnGameStarted 在 assignModifiers 之后触发，可以在开局就发放并播报。
-        // 选角/轮换模式：OnGameStarted 早于角色分配，这里找不到灵梦，由 OnGameTrueStarted 兜底。
-        OnGameStarted.EVENT.register((serverLevel) -> {
-            SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(serverLevel);
-            if (gameWorld == null || !gameWorld.isRunning()) {
-                return;
-            }
-            grantStartingModifiers(serverLevel, gameWorld);
-        });
-        OnGameTrueStarted.EVENT.register((serverLevel) -> {
-            SREGameWorldComponent gameWorld = (SREGameWorldComponent)SREGameWorldComponent.KEY.get(serverLevel);
-            if (gameWorld == null || !gameWorld.isRunning()) {
-                return;
-            }
-            boolean hasReimu = false;
-            final var allPlayers = serverLevel.players();
-            for (ServerPlayer p : allPlayers) {
-                if (gameWorld.isRole((Player)p, ModRoles.REIMU)) {
-                    hasReimu = true;
-                    break;
-                }
-            }
-            if (hasReimu) {
-                allPlayers.forEach((p) -> {
-                    BroadcastCommand.BroadcastMessage(p, Component
-                            .translatable("message.pathsrole.reimu.entry").withStyle(ChatFormatting.YELLOW));
-                });
-            }
-            // 开局修饰符兜底：选角/轮换模式下 OnGameStarted 时角色尚未分配，这里在对局真正开始后补发；
-            // 已发放过的玩家会被 STARTING_MODIFIERS_GRANTED 跳过，不会重复掷 40% 富豪。
-            grantStartingModifiers(serverLevel, gameWorld);
-        });
-        ResetPlayerEvent.EVENT.register(player -> {
-            STARTING_MODIFIERS_GRANTED.remove(player.getUUID());
-            ReimuPlayerComponent comp = PathsroleComponents.getReimuComponent((Player)player);
-            if (comp != null) {
-                comp.clear();
-            }
-        });
-        OnGameEnd.EVENT.register((level, gameWorldComponent) -> {
-            STARTING_MODIFIERS_GRANTED.clear();
-            for (Entity entity : level.getAllEntities()) {
-                if (entity instanceof YinYangOrbEntity orb) {
-                    try {
-                        orb.discard();
-                    } catch (Exception ignored) {
-                    }
-                }
-            }
-            PathsRoleMod.LOGGER.info("[\u8d5b\u94b1\u7bb1] \u6e38\u620f\u7ed3\u675f\uff0c\u5f00\u59cb\u6e05\u9664\u6240\u6709\u8d5b\u94b1\u7bb1");
-            ArrayList<DonationBoxDataManager.BoxInfo> boxesToRemove =
-                    new ArrayList<DonationBoxDataManager.BoxInfo>(DonationBoxDataManager.getAllBoxes().values());
-            PathsRoleMod.LOGGER.info("[\u8d5b\u94b1\u7bb1] \u627e\u5230 {} \u4e2a\u8d5b\u94b1\u7bb1\u9700\u8981\u6e05\u9664", boxesToRemove.size());
-            var server = level.getServer();
-            for (DonationBoxDataManager.BoxInfo info : boxesToRemove) {
-                ServerLevel boxLevel = server != null ? server.getLevel(info.dimension) : level;
-                if (boxLevel != null && boxLevel.isLoaded(info.pos)) {
-                    boxLevel.destroyBlock(info.pos, false);
-                }
-            }
-            DonationBoxDataManager.reset();
-            for (ServerPlayer sp : level.players()) {
-                ReimuPlayerComponent comp = PathsroleComponents.getReimuComponent((Player)sp);
-                if (comp == null) continue;
-                comp.resetDonationBoxCount();
-            }
-            PathsRoleMod.LOGGER.info("[\u8d5b\u94b1\u7bb1] \u6e38\u620f\u7ed3\u675f\u6e05\u9664\u5b8c\u6210");
-        });
-        OnPlayerDeath.EVENT.register((player, deathReason) -> {
-            ReimuPlayerComponent dyingComp;
-            ServerPlayer sp;
-            SREGameWorldComponent gameWorld = (SREGameWorldComponent)SREGameWorldComponent.KEY.get(player.level());
-            if (gameWorld == null || !gameWorld.isRunning()) {
-                return;
-            }
-            if (player instanceof ServerPlayer && gameWorld.isRole((Player)(sp = (ServerPlayer)player), ModRoles.REIMU) && (dyingComp = PathsroleComponents.getReimuComponent((Player)sp)) != null) {
-                dyingComp.stopFlying(true);
-            }
-            for (ServerPlayer sp2 : ((ServerLevel)player.level()).players()) {
-                if (sp2 == player) continue;
-                ReimuPlayerComponent comp = PathsroleComponents.getReimuComponent((Player)sp2);
-                if (comp == null || !gameWorld.isRole((Player)sp2, ModRoles.REIMU)) continue;
-                comp.setDeadPlayerCount(comp.getDeadPlayerCount() + 1);
-            }
-        });
+        // 赛钱箱放置和结界限制同样作用于其他玩家。
         UseBlockCallback.EVENT.register((player, level, hand, hitResult) -> {
             BlockItem bi;
             if (level.isClientSide()) {
@@ -339,36 +220,6 @@ public class ReimuEvents {
                 return false;
             }
             return killer == null || !ReimuPlayerComponent.isPlayerInBarrier(killer);
-        });
-        OnPlayerDeathWithKiller.EVENT.register((victim, killer, deathReason) -> {
-            if (victim.level().isClientSide()) {
-                return;
-            }
-            if (killer == null) {
-                return;
-            }
-            SREGameWorldComponent gameWorld = (SREGameWorldComponent)SREGameWorldComponent.KEY.get(victim.level());
-            if (gameWorld == null || !gameWorld.isRunning()) {
-                return;
-            }
-            if (!gameWorld.isRole(victim, ModRoles.REIMU)) {
-                return;
-            }
-            WorldModifierComponent wmc = (WorldModifierComponent)WorldModifierComponent.KEY.get(victim.level());
-            if (wmc == null) {
-                return;
-            }
-            wmc.addModifier(killer.getUUID(), ModModifiers.REIMU_CURSE);
-            wmc.sync();
-            killer.displayClientMessage(Component.translatable("message.pathsrole.reimu_curse.acquired").withStyle(ChatFormatting.RED), true);
-            killer.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 400, 0, false, true, true));
-        });
-        OnShieldBroken.EVENT.register((victim, killer) -> {
-            if (killer == null) {
-                PathsRoleMod.LOGGER.warn("[灵梦护盾] killer为null，跳过处理");
-                return;
-            }
-            handleReimuShieldBreak(victim, killer);
         });
         ModifierAssigned.EVENT.register((player, modifier) -> {
             if (modifier.equals(NRModifiers.TAXED) && player instanceof ServerPlayer sp) {
@@ -508,7 +359,7 @@ public class ReimuEvents {
     public static InteractionResult handleDonationOffer(ServerPlayer player, SREGameWorldComponent gameWorld, DonationBoxBlockEntity be) {
         SREPlayerShopComponent reimuShop;
         Player reimu;
-        
+
         if (DonationBoxDataManager.isMarked(player.getUUID())) {
             PathsRoleMod.LOGGER.warn("[塞钱箱] {} 已捐赠过，拒绝", player.getName().getString());
             player.displayClientMessage(Component.translatable("message.reimu.already_donated").withStyle(ChatFormatting.RED), true);
@@ -519,7 +370,7 @@ public class ReimuEvents {
             PathsRoleMod.LOGGER.error("[塞钱箱] {} 的商店组件为空！", player.getName().getString());
             return InteractionResult.FAIL;
         }
-        
+
         if (shop.balance < 40) {
             PathsRoleMod.LOGGER.warn("[塞钱箱] {} 金币不足（需要40，实际{}）", player.getName().getString(), shop.balance);
             player.displayClientMessage(Component.translatable("message.reimu.not_enough_coins_donate").withStyle(ChatFormatting.RED), true);
@@ -528,14 +379,14 @@ public class ReimuEvents {
         shop.replaceBalance(shop.balance - 40, LedgerCategory.MODIFIER_EFFECT);
         shop.sync();
         DonationBoxDataManager.markPlayer(player.getUUID());
-        
+
         if (be.getOwnerUuid() != null && (reimu = player.level().getPlayerByUUID(be.getOwnerUuid())) != null && gameWorld.isRole(reimu, ModRoles.REIMU) && (reimuShop = (SREPlayerShopComponent)SREPlayerShopComponent.KEY.get(reimu)) != null) {
             reimuShop.replaceBalance(reimuShop.balance + 30, LedgerCategory.MODIFIER_EFFECT);
             reimuShop.sync();
         } else {
             PathsRoleMod.LOGGER.warn("[塞钱箱] 灵梦不在线或不是灵梦角色，无法给予金币");
         }
-        
+
         ReimuEvents.grantRandomEffect(player, gameWorld);
         return InteractionResult.SUCCESS;
     }
@@ -704,5 +555,159 @@ public class ReimuEvents {
         } catch (Exception e) {
             PathsRoleMod.LOGGER.error("[灵梦护盾] 处理护盾破碎事件发生严重错误！", e);
         }
+    }
+
+    @Override
+    public void onAssigned(ServerPlayer player, RoleHookContext ctx) {
+        player.addItem(ModItems.REIMU_GOHEI.getDefaultInstance());
+        player.addItem(ModItems.REIMU_SPELL_CARD.getDefaultInstance());
+        player.addItem(ModItems.BAN_LIST.getDefaultInstance());
+        SREArmorPlayerComponent armor = SREArmorPlayerComponent.KEY.get(player);
+        if (armor != null) {
+            armor.addArmor();
+        }
+        // 修饰符不在这里加：上游会在 assignModifiers() 里先 clear() 一次，
+        // 这里加的东西 100% 会被抹掉。统一挪到 OnGameTrueStarted 里发（见下）。
+    }
+
+    public static void initializeRound(ServerLevel level) {
+        STARTING_MODIFIERS_GRANTED.clear();
+        ShrinePurchaseTracker.reset();
+        DonationBoxDataManager.clearMarks();
+        for (ServerPlayer sp : level.players()) {
+            ReimuPlayerComponent comp = PathsroleComponents.getReimuComponent((Player)sp);
+            if (comp == null) continue;
+            comp.init();
+        }
+    }
+
+    @Override
+    public void onGameStart(ServerLevel serverLevel, RoleHookContext ctx) {
+        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(serverLevel);
+        if (gameWorld == null || !gameWorld.isRunning()) {
+            return;
+        }
+        grantStartingModifiers(serverLevel, gameWorld);
+    }
+
+    @Override
+    public void onGameTrueStart(ServerLevel serverLevel, RoleHookContext ctx) {
+        SREGameWorldComponent gameWorld = (SREGameWorldComponent)SREGameWorldComponent.KEY.get(serverLevel);
+        if (gameWorld == null || !gameWorld.isRunning()) {
+            return;
+        }
+        boolean hasReimu = false;
+        final var allPlayers = serverLevel.players();
+        for (ServerPlayer p : allPlayers) {
+            if (gameWorld.isRole((Player)p, ModRoles.REIMU)) {
+                hasReimu = true;
+                break;
+            }
+        }
+        if (hasReimu) {
+            allPlayers.forEach((p) -> {
+                BroadcastCommand.BroadcastMessage(p, Component
+                        .translatable("message.pathsrole.reimu.entry").withStyle(ChatFormatting.YELLOW));
+            });
+        }
+        // 开局修饰符兜底：选角/轮换模式下 OnGameStarted 时角色尚未分配，这里在对局真正开始后补发；
+        // 已发放过的玩家会被 STARTING_MODIFIERS_GRANTED 跳过，不会重复掷 40% 富豪。
+        grantStartingModifiers(serverLevel, gameWorld);
+    }
+
+    public static void resetPlayer(Player player) {
+        STARTING_MODIFIERS_GRANTED.remove(player.getUUID());
+        ReimuPlayerComponent comp = PathsroleComponents.getReimuComponent((Player)player);
+        if (comp != null) {
+            comp.clear();
+        }
+    }
+
+    public static void endRound(ServerLevel level) {
+        STARTING_MODIFIERS_GRANTED.clear();
+        for (Entity entity : level.getAllEntities()) {
+            if (entity instanceof YinYangOrbEntity orb) {
+                try {
+                    orb.discard();
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        PathsRoleMod.LOGGER.info("[\u8d5b\u94b1\u7bb1] \u6e38\u620f\u7ed3\u675f\uff0c\u5f00\u59cb\u6e05\u9664\u6240\u6709\u8d5b\u94b1\u7bb1");
+        ArrayList<DonationBoxDataManager.BoxInfo> boxesToRemove =
+                new ArrayList<DonationBoxDataManager.BoxInfo>(DonationBoxDataManager.getAllBoxes().values());
+        PathsRoleMod.LOGGER.info("[\u8d5b\u94b1\u7bb1] \u627e\u5230 {} \u4e2a\u8d5b\u94b1\u7bb1\u9700\u8981\u6e05\u9664", boxesToRemove.size());
+        var server = level.getServer();
+        for (DonationBoxDataManager.BoxInfo info : boxesToRemove) {
+            ServerLevel boxLevel = server != null ? server.getLevel(info.dimension) : level;
+            if (boxLevel != null && boxLevel.isLoaded(info.pos)) {
+                boxLevel.destroyBlock(info.pos, false);
+            }
+        }
+        DonationBoxDataManager.reset();
+        for (ServerPlayer sp : level.players()) {
+            ReimuPlayerComponent comp = PathsroleComponents.getReimuComponent((Player)sp);
+            if (comp == null) continue;
+            comp.resetDonationBoxCount();
+        }
+        PathsRoleMod.LOGGER.info("[\u8d5b\u94b1\u7bb1] \u6e38\u620f\u7ed3\u675f\u6e05\u9664\u5b8c\u6210");
+    }
+
+    @Override
+    public void onDeath(ServerPlayer player, ResourceLocation reason, RoleHookContext ctx) {
+        var component = PathsroleComponents.getReimuComponent(player);
+        if (component != null) component.stopFlying(true);
+    }
+
+    @Override
+    public void onAnyDeath(ServerPlayer victim, ResourceLocation reason, RoleHookContext ctx) {
+        var holder = ctx.holder();
+        if (holder == null || holder == victim) return;
+        var game = SREGameWorldComponent.KEY.getNullable(holder.level());
+        if (game == null || !game.isRunning()) return;
+        var component = PathsroleComponents.getReimuComponent(holder);
+        if (component != null) component.setDeadPlayerCount(component.getDeadPlayerCount() + 1);
+    }
+
+    @Override
+    public void onDeathByKiller(ServerPlayer holder, ServerPlayer source, ResourceLocation deathReason, RoleHookContext ctx) {
+        Player victim = holder;
+        Player killer = source;
+        if (victim.level().isClientSide()) {
+            return;
+        }
+        if (killer == null) {
+            return;
+        }
+        SREGameWorldComponent gameWorld = (SREGameWorldComponent)SREGameWorldComponent.KEY.get(victim.level());
+        if (gameWorld == null || !gameWorld.isRunning()) {
+            return;
+        }
+        if (!gameWorld.isRole(victim, ModRoles.REIMU)) {
+            return;
+        }
+        WorldModifierComponent wmc = (WorldModifierComponent)WorldModifierComponent.KEY.get(victim.level());
+        if (wmc == null) {
+            return;
+        }
+        wmc.addModifier(killer.getUUID(), ModModifiers.REIMU_CURSE);
+        wmc.sync();
+        killer.displayClientMessage(Component.translatable("message.pathsrole.reimu_curse.acquired").withStyle(ChatFormatting.RED), true);
+        killer.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 400, 0, false, true, true));
+    }
+
+    @Override
+    public void onShieldBroken(ServerPlayer holder, ServerPlayer killer, RoleHookContext ctx) {
+        Player victim = holder;
+        if (killer == null) {
+            PathsRoleMod.LOGGER.warn("[灵梦护盾] killer为null，跳过处理");
+            return;
+        }
+        handleReimuShieldBreak(victim, killer);
+    }
+
+    public static RoleHooks hooks() {
+        var handler = new ReimuEvents();
+        return RoleHooks.builder().combat(handler).lifecycle(handler).build();
     }
 }

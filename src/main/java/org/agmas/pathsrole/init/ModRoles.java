@@ -17,9 +17,7 @@ import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import java.util.UUID;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
@@ -27,34 +25,23 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
-import org.agmas.harpymodloader.Harpymodloader;
-import org.agmas.harpymodloader.modded_murder.RoleAssignmentManager;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.pathsrole.Paths;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 
 import org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.ReimuShopHandler;
-import org.agmas.pathsrole.game.roles.paths.elation.kira.KiraEvents;
 import org.agmas.pathsrole.game.roles.paths.elation.kira.KiraShopHandler;
-import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.cca.SREPlayerTaskComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import org.agmas.pathsrole.game.roles.paths.abundance.josuke.JosukeEvents;
-import org.agmas.pathsrole.game.roles.paths.abundance.josuke.JosukeFistPunchHandler;
-import org.agmas.pathsrole.game.roles.paths.abundance.josuke.JosukeSkillHandler;
-import org.agmas.pathsrole.game.roles.paths.abundance.pig.PigEvents;
 import org.agmas.pathsrole.game.roles.paths.abundance.pig.PigPlayerComponent;
 import org.agmas.pathsrole.game.roles.paths.the_hunt.bountyhunter.BountyHunterPlayerComponent;
 import org.agmas.pathsrole.game.roles.paths.the_hunt.bountyhunter.BountyHunterShopHandler;
 import org.agmas.pathsrole.game.roles.paths.nihility.shion.ShionPlayerComponent;
 import org.agmas.pathsrole.game.roles.paths.nihility.shion.ShionShopHandler;
 import org.jetbrains.annotations.Nullable;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
 
 public class ModRoles {
-    private static final Logger LOGGER = LoggerFactory.getLogger("Pathsrole-Roles");
     private static final Map<UUID, Long> PIG_FLIGHT_END_TICKS = new HashMap<>();
     public static final ResourceLocation REIMU_ID = PathsRoleMod.id("reimu");
     public static final ResourceLocation BOUNTY_HUNTER_ID = PathsRoleMod.id("bounty_hunter");
@@ -188,108 +175,86 @@ public class ModRoles {
             SREPlayerTaskComponent.Task.DRINK
     );
 
-    public static void init() {
-        try {
-            Harpymodloader.setRoleMaximum(REIMU_ID, 1);
-            Harpymodloader.setRoleMaximum(BOUNTY_HUNTER_ID, 1);
-            Harpymodloader.setRoleMaximum(SHION_ID, 1);
-            Harpymodloader.setRoleMaximum(KIRA_ID, 1);
-            Harpymodloader.setRoleMaximum(JOSUKE_ID, 0);
-            Harpymodloader.setRoleMaximum(PIG_ID, 1);
-            KiraEvents.registerEvents();
-                JosukeEvents.register();
-            JosukeFistPunchHandler.register();
-            JosukeSkillHandler.register();
-            PigEvents.register();
-            ServerTickEvents.END_SERVER_TICK.register(server -> {
-                if (PIG_FLIGHT_END_TICKS.isEmpty()) return;
-                long now = server.getTickCount();
-                PIG_FLIGHT_END_TICKS.entrySet().removeIf(entry -> {
-                    if (now < entry.getValue()) return false;
-                    ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
-                    if (player != null && !player.isCreative() && !player.isSpectator()) {
-                        // 到期必须同时关掉 mayfly 和 flying：只关 mayfly 时正在飞的玩家仍然悬空
-                        player.getAbilities().mayfly = false;
-                        player.getAbilities().flying = false;
-                        player.onUpdateAbilities();
-                        // 恢复猪原本的「不能跳」限制（上游用 -1.0f 的 ADD_MULTIPLIED_TOTAL）
-                        var jumpAttr = player.getAttribute(Attributes.JUMP_STRENGTH);
-                        if (jumpAttr != null && jumpAttr.getModifier(Noellesroles.id("no_jumping")) == null) {
-                            jumpAttr.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
-                                    Noellesroles.id("no_jumping"), -1.0f,
-                                    net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
-                        }
+    public static void bindCommittedRoles() {
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            if (PIG_FLIGHT_END_TICKS.isEmpty()) return;
+            long now = server.getTickCount();
+            PIG_FLIGHT_END_TICKS.entrySet().removeIf(entry -> {
+                if (now < entry.getValue()) return false;
+                ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
+                if (player != null && !player.isCreative() && !player.isSpectator()) {
+                    // 到期必须同时关掉 mayfly 和 flying：只关 mayfly 时正在飞的玩家仍然悬空
+                    player.getAbilities().mayfly = false;
+                    player.getAbilities().flying = false;
+                    player.onUpdateAbilities();
+                    // 恢复猪原本的「不能跳」限制（上游用 -1.0f 的 ADD_MULTIPLIED_TOTAL）
+                    var jumpAttr = player.getAttribute(Attributes.JUMP_STRENGTH);
+                    if (jumpAttr != null && jumpAttr.getModifier(Noellesroles.id("no_jumping")) == null) {
+                        jumpAttr.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
+                                Noellesroles.id("no_jumping"), -1.0f,
+                                net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
                     }
+                }
+                return true;
+            });
+        });
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> PIG_FLIGHT_END_TICKS.clear());
+        io.wifi.starrailexpress.event.OnGameEnd.EVENT.register((level, gameWorldComponent) ->
+                PIG_FLIGHT_END_TICKS.clear());
+        RoleSkill.register(ModRoles.PIG, new RoleSkill.Definition[]{
+            RoleSkill.skill(
+                PathsRoleMod.id("pig_fly"),
+                "skill.pathsrole.pig.fly",
+                context -> {
+                    ServerPlayer caster = context.player();
+                    if (caster == null) return false;
+                    if (caster.isRemoved()) return false;
+                    if (caster.level() == null || caster.level().isClientSide()) return false;
+                    if (!PlayerParticipation.isActive(caster))
+                        return false;
+                    ServerLevel serverLevel = caster.serverLevel();
+                    if (serverLevel == null || !serverLevel.getServer().isRunning())
+                        return false;
+                    SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(caster.level());
+                    if (gameWorld != null && !gameWorld.isSkillAvailable)
+                        return false;
+
+                    caster.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 600, 2));
+                    caster.addEffect(new MobEffectInstance(MobEffects.JUMP, 600, 2));
+
+                    caster.getAbilities().mayfly = true;
+                    caster.onUpdateAbilities();
+                    var jumpAttr = caster.getAttribute(Attributes.JUMP_STRENGTH);
+                    if (jumpAttr != null) {
+                        jumpAttr.removeModifier(Noellesroles.id("no_jumping"));
+                    }
+
+                    PIG_FLIGHT_END_TICKS.put(caster.getUUID(),
+                            (long) serverLevel.getServer().getTickCount() + 30L * 20L);
+
                     return true;
-                });
-            });
-            ServerLifecycleEvents.SERVER_STOPPED.register(server -> PIG_FLIGHT_END_TICKS.clear());
-            io.wifi.starrailexpress.event.OnGameEnd.EVENT.register((level, gameWorldComponent) ->
-                    PIG_FLIGHT_END_TICKS.clear());
-            RoleSkill.register(ModRoles.PIG, new RoleSkill.Definition[]{
-                RoleSkill.skill(
-                    PathsRoleMod.id("pig_fly"),
-                    "skill.pathsrole.pig.fly",
-                    context -> {
-                        ServerPlayer caster = context.player();
-                        if (caster == null) return false;
-                        if (caster.isRemoved()) return false;
-                        if (caster.level() == null || caster.level().isClientSide()) return false;
-                        if (!PlayerParticipation.isActive(caster))
-                            return false;
-                        ServerLevel serverLevel = caster.serverLevel();
-                        if (serverLevel == null || !serverLevel.getServer().isRunning())
-                            return false;
-                        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(caster.level());
-                        if (gameWorld != null && !gameWorld.isSkillAvailable)
-                            return false;
-
-                        caster.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 600, 2));
-                        caster.addEffect(new MobEffectInstance(MobEffects.JUMP, 600, 2));
-
-                        caster.getAbilities().mayfly = true;
-                        caster.onUpdateAbilities();
-                        var jumpAttr = caster.getAttribute(Attributes.JUMP_STRENGTH);
-                        if (jumpAttr != null) {
-                            jumpAttr.removeModifier(Noellesroles.id("no_jumping"));
-                        }
-
-                        PIG_FLIGHT_END_TICKS.put(caster.getUUID(),
-                                (long) serverLevel.getServer().getTickCount() + 30L * 20L);
-
-                        return true;
-                    }
-                ).cooldownSeconds(200).showOnHud(true).build(),
-                RoleSkill.skill(
-                    PathsRoleMod.id("pig_charge"),
-                    "skill.pathsrole.pig.charge",
-                    context -> {
-                        ServerPlayer caster = context.player();
-                        if (caster == null) return false;
-                        if (caster.isRemoved()) return false;
-                        if (caster.level() == null || caster.level().isClientSide()) return false;
-                        if (!PlayerParticipation.isActive(caster))
-                            return false;
-                        ServerLevel serverLevel = caster.serverLevel();
-                        if (serverLevel == null || !serverLevel.getServer().isRunning())
-                            return false;
-                        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(caster);
-                        if (comp == null)
-                            return false;
-                        return comp.useChargeSkill();
-                    }
-                ).cooldownSeconds(42).showOnHud(true).build()
-            });
-            RoleAssignmentManager.addOccupationRole(KIRA, JOSUKE);
-            LOGGER.info("Registered Pathsrole role: {} ({})", REIMU_ID, REIMU.getClass().getSimpleName());
-            LOGGER.info("Registered Pathsrole role: {} ({})", BOUNTY_HUNTER_ID, BOUNTY_HUNTER.getClass().getSimpleName());
-            LOGGER.info("Registered Pathsrole role: {} ({})", SHION_ID, SHION.getClass().getSimpleName());
-            LOGGER.info("Registered Pathsrole role: {} ({})", KIRA_ID, KIRA.getClass().getSimpleName());
-            LOGGER.info("Registered Pathsrole role: {} ({})", JOSUKE_ID, JOSUKE.getClass().getSimpleName());
-            LOGGER.info("Registered Pathsrole role: {} ({})", PIG_ID, PIG.getClass().getSimpleName());
-            PathsRoleMod.LOGGER.info("Registered Pathsrole roles");
-        } catch (Exception e) {
-            PathsRoleMod.LOGGER.error("Failed to initialize Pathsrole roles", e);
-        }
+                }
+            ).cooldownSeconds(200).showOnHud(true).build(),
+            RoleSkill.skill(
+                PathsRoleMod.id("pig_charge"),
+                "skill.pathsrole.pig.charge",
+                context -> {
+                    ServerPlayer caster = context.player();
+                    if (caster == null) return false;
+                    if (caster.isRemoved()) return false;
+                    if (caster.level() == null || caster.level().isClientSide()) return false;
+                    if (!PlayerParticipation.isActive(caster))
+                        return false;
+                    ServerLevel serverLevel = caster.serverLevel();
+                    if (serverLevel == null || !serverLevel.getServer().isRunning())
+                        return false;
+                    PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(caster);
+                    if (comp == null)
+                        return false;
+                    return comp.useChargeSkill();
+                }
+            ).cooldownSeconds(42).showOnHud(true).build()
+        });
+        KIRA.addOccupationRoleOnce(JOSUKE);
     }
 }

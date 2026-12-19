@@ -1,0 +1,10 @@
+{
+  "theme": {
+    "primary_color": "#FFB4B4"
+  },
+  "localization": {
+    "name_key": "role.pathsrole.pig.name",
+    "intro_key": "role.pathsrole.pig.intro",
+    "announcement_key": "announcement.sre.role.pathsrole.pig"
+  }
+}

@@ -1,6 +1,6 @@
 package org.agmas.pathsrole.compat;
 
-import com.habitrain.core.api.role.v2.SkillTargetGuardApi;
+import com.habitrain.core.api.role.v3.SkillTargetGuardApi;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.world.entity.player.Player;

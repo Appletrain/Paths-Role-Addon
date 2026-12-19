@@ -1,0 +1,10 @@
+{
+  "theme": {
+    "primary_color": "#DC3C3C"
+  },
+  "localization": {
+    "name_key": "role.pathsrole.reimu.name",
+    "intro_key": "role.pathsrole.reimu.intro",
+    "announcement_key": "announcement.sre.role.pathsrole.reimu"
+  }
+}

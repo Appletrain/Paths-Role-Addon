@@ -1,0 +1,10 @@
+{
+  "theme": {
+    "primary_color": "#7040B4"
+  },
+  "localization": {
+    "name_key": "role.pathsrole.josuke.name",
+    "intro_key": "role.pathsrole.josuke.intro",
+    "announcement_key": "announcement.sre.role.pathsrole.josuke"
+  }
+}

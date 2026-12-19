@@ -6,29 +6,22 @@ import io.wifi.starrailexpress.api.role.RoleClient;
 import io.wifi.starrailexpress.event.AllowItemShowInHand;
 import io.wifi.starrailexpress.event.client.CommonInstinctEvents;
 import io.wifi.starrailexpress.util.TrueFalseAndCustomResult;
-import net.fabricmc.api.ClientModInitializer;
+import io.wifi.starrailexpress.api.registry.RoleClientBootstrap;
 import net.fabricmc.fabric.api.blockrenderlayer.v1.BlockRenderLayerMap;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.rendering.v1.EntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.BlockEntityRendererRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.BuiltinItemRendererRegistry;
 
-
 import net.fabricmc.fabric.api.client.rendering.v1.WorldRenderEvents;
 
-import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.ChatFormatting;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.network.chat.Component;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.network.chat.Style;
-import net.minecraft.client.gui.components.StringWidget;
 import org.agmas.noellesroles.client.event.RoleHudRenderCallback;
 import org.agmas.pathsrole.client.BarrierRenderer;
 import org.agmas.pathsrole.client.BountyHunterClientHandler;
@@ -37,7 +30,6 @@ import org.agmas.pathsrole.client.DonationBoxRenderer;
 import org.agmas.pathsrole.client.ReimuStabilizationHud;
 import org.agmas.pathsrole.client.ShrineDonationBoxTextRenderer;
 import org.agmas.pathsrole.client.ReimuShieldBreakNotifier;
-
 
 import org.agmas.pathsrole.client.renderer.FlowerDollBlockEntityRenderer;
 import org.agmas.pathsrole.client.renderer.DollBlockRenderer;
@@ -82,8 +74,6 @@ import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.client.KiraClientActions;
 import org.agmas.pathsrole.client.TargetRevolverClient;
 
-
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.UUID;
@@ -94,7 +84,7 @@ import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 
 public class PathsRoleModClient
-implements ClientModInitializer {
+implements RoleClientBootstrap.Initializer {
 
     private static final Set<UUID> hiddenPlayerUuids = new HashSet<>();
 
@@ -235,12 +225,12 @@ implements ClientModInitializer {
             }
             return null;
         });
-        
+
         WorldRenderEvents.AFTER_TRANSLUCENT.register(BarrierRenderer::render);
         WorldRenderEvents.AFTER_TRANSLUCENT.register(DonationBoxRenderer::render);
 
         WorldRenderEvents.AFTER_TRANSLUCENT.register(ShrineDonationBoxTextRenderer::render);
-        
+
         ReimuStabilizationHud.register();
         BountyHunterClientHandler.register();
         WantedPosterItem.openGuiRunner = () -> {
@@ -258,20 +248,21 @@ implements ClientModInitializer {
         BlockEntityRendererRegistry.register(ModBlockEntities.FLOWER_DOLL, FlowerDollBlockEntityRenderer::new);
         BlockEntityRendererRegistry.register(ModBlockEntities.PLAYER_DOLL, DollBlockRenderer::new);
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.PLAYER_DOLL, new DollItemRenderer());
-        
+
         // 枯萎穿心改用 GeckoLib：由 SheerHeartEntityModel 直接加载 geo 模型，不再注册原版模型层
         EntityRendererRegistry.register(ModEntities.SHEER_HEART, SheerHeartEntityRenderer::new);
-        
+
         KeyBindings.init();
 
         // 枯萎穿心模型的手动调节配置（config/pathsrole/sheer_heart_model.json）
         KeyInputHandler.init();
-        
+
         KiraHudRenderer.init();
         JosukeHudRenderer.init();
-        
+        org.agmas.pathsrole.game.roles.paths.abundance.josuke.JosukeFistPunchHandler.registerClientPrediction();
+
         registerGKeySkills();
-        
+
         CommonInstinctEvents.ALIVE_COMMON_BEFORE_EVENT.register((self, target, hasInstinct) -> {
             if (target == null) {
                 return TrueFalseAndCustomResult.pass();

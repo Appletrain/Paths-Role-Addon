@@ -145,7 +145,7 @@ class PathsRoleAuditTest {
 
         assertFalse(fabricMod.has("mixins"));
         assertEquals(">=2.2.0", fabricMod.getAsJsonObject("depends").get("habitrain_core").getAsString());
-        var providers = fabricMod.getAsJsonObject("entrypoints").getAsJsonArray("habitrain:role_extensions");
+        var providers = fabricMod.getAsJsonObject("entrypoints").getAsJsonArray("sre:role_bootstrap");
         assertEquals(1, providers.size());
         assertTrue(Files.isRegularFile(mainRoot.resolve(providers.get(0).getAsString().replace('.', '/') + ".class")));
         try (var classes = Files.walk(mainRoot)) {

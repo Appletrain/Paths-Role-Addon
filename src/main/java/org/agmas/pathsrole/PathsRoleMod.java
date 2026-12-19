@@ -2,7 +2,6 @@ package org.agmas.pathsrole;
 
 import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.event.OnGameEnd;
-import io.wifi.starrailexpress.event.OnGameTrueStarted;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.rules.DropRules;
 import net.fabricmc.api.ModInitializer;
@@ -24,7 +23,6 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.ShrineSequence;
@@ -38,17 +36,13 @@ import org.agmas.pathsrole.command.ShionBowlCommand;
 import org.agmas.pathsrole.command.ShionDebtCommand;
 import org.agmas.pathsrole.content.block.DonationBoxTickHandler;
 import org.agmas.pathsrole.content.entity.FlowerDollExplosionManager;
-import org.agmas.harpymodloader.Harpymodloader;
 import org.agmas.pathsrole.content.item.BroomItem;
 import org.agmas.pathsrole.game.roles.paths.abundance.pig.PigFormHelper;
 import org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.PeepingEyeEvents;
-import org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.ReimuEvents;
 import org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.ReimuShopHandler;
 
 import org.agmas.pathsrole.game.roles.paths.elation.kira.KiraShopHandler;
-import org.agmas.pathsrole.game.roles.paths.the_hunt.bountyhunter.BountyHunterEvents;
 import org.agmas.pathsrole.game.roles.paths.the_hunt.bountyhunter.BountyHunterShopHandler;
-import org.agmas.pathsrole.game.roles.paths.nihility.shion.ShionEvents;
 import org.agmas.pathsrole.game.roles.paths.nihility.shion.ShionShopHandler;
 import org.agmas.pathsrole.init.ModBlockEntities;
 import org.agmas.pathsrole.init.ModBlocks;
@@ -92,8 +86,6 @@ implements ModInitializer {
         return thread;
     });
 
-    
-
     public void onInitialize() {
         LOGGER.info("Paths Role Mod loading...");
 
@@ -119,7 +111,6 @@ implements ModInitializer {
         TMMItems.INVISIBLE_ITEMS.add(ModItems.DETONATE_BUTTON);
         ModEntities.init();
         ModSounds.init();
-        ModRoles.init();
         ReimuShopHandler.init();
         ReimuPacketHandler.register();
         PacketHandler.register();
@@ -290,12 +281,9 @@ implements ModInitializer {
         });
         FlowerDollExplosionManager.registerEvents();
         org.agmas.pathsrole.content.item.TargetRevolverItem.registerEvents();
-        ReimuEvents.registerEvents();
         KiraShopHandler.init();
         BountyHunterShopHandler.init();
-        BountyHunterEvents.registerEvents();
         ShionShopHandler.init();
-        ShionEvents.registerEvents();
         ClearDonationBoxesCommand.register();
         FlowerDollCommand.register();
         ForceReadyAreaCommand.register();
@@ -304,7 +292,7 @@ implements ModInitializer {
         PigFormCommand.register();
         ShionBowlCommand.register();
         ShionDebtCommand.register();
-        
+
         DonationBoxTickHandler.register();
         PeepingEyeEvents.init();
         ShrineSequence.registerEvents();

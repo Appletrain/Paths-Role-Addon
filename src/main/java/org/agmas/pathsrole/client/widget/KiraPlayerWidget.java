@@ -26,7 +26,7 @@ import org.agmas.pathsrole.init.ModRoles;
 import org.agmas.pathsrole.network.KiraC2SPacket;
 import org.jetbrains.annotations.NotNull;
 
-public class KiraPlayerWidget extends Button implements com.habitrain.core.api.role.v2.client.RoleInventoryPanelSpec.LiveAvatar, PlayerSeat {
+public class KiraPlayerWidget extends Button implements com.habitrain.core.api.role.v3.client.RoleInventoryPanelSpec.LiveAvatar, PlayerSeat {
     private static final ResourceLocation KIRA_MARK_OVERLAY = ResourceLocation.fromNamespaceAndPath(PathsRoleMod.MOD_ID, "textures/gui/kira_mark_overlay.png");
     private static final ResourceLocation KIRA_MARK_CORNER = ResourceLocation.fromNamespaceAndPath(PathsRoleMod.MOD_ID, "textures/gui/kira_mark_corner.png");
     public final LimitedInventoryScreen screen;

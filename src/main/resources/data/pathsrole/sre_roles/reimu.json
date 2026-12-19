@@ -1,0 +1,48 @@
+{
+  "faction": "starrailexpress:loose_end",
+  "spawn": {
+    "max_count": 1
+  },
+  "skills": [
+    {
+      "slot": "secondary_shift_g",
+      "handler": "pathsrole:reimu_place_box",
+      "cooldown_ticks": 0,
+      "initial_charges": -1,
+      "show_on_hud": false
+    },
+    {
+      "slot": "primary_g",
+      "handler": "pathsrole:reimu_barrier",
+      "cooldown_ticks": 400,
+      "initial_charges": -1,
+      "show_on_hud": true
+    },
+    {
+      "slot": "primary_g",
+      "handler": "pathsrole:reimu_flying",
+      "cooldown_ticks": 2400,
+      "initial_charges": -1,
+      "show_on_hud": true
+    }
+  ],
+  "components": {
+    "starrailexpress:shop_catalog": {
+      "entries": [
+        {
+          "item": "pathsrole:donation_box",
+          "cost": 100
+        },
+        {
+          "item": "pathsrole:reimu_spell_card",
+          "cost": 200
+        },
+        {
+          "item": "pathsrole:shrine",
+          "cost": 125
+        }
+      ]
+    }
+  },
+  "state_slot": "pathsrole:reimu_player"
+}

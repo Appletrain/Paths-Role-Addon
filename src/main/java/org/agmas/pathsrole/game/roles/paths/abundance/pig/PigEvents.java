@@ -1,12 +1,21 @@
 package org.agmas.pathsrole.game.roles.paths.abundance.pig;
 
+import com.habitrain.core.api.role.v3.behavior.RoleHooks;
+import com.habitrain.core.api.role.v3.behavior.RoleCombatHooks;
+import com.habitrain.core.api.role.v3.behavior.RoleInteractionHooks;
+import com.habitrain.core.api.role.v3.behavior.RoleHookContext;
+import com.habitrain.core.api.role.v3.behavior.Decision;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.BlockPos;
 import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 
 import io.wifi.starrailexpress.api.RoleMethodDispatcher;
 import io.wifi.starrailexpress.rules.ArmorRules;
 import io.wifi.starrailexpress.api.SRERole;
-import io.wifi.starrailexpress.cca.SREAbilityPlayerComponent;
+import io.wifi.starrailexpress.api.role.RoleRuntime;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
@@ -14,8 +23,6 @@ import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.cca.SREPlayerTaskComponent;
 import io.wifi.starrailexpress.cca.SRERoleDataPlayerComponent;
 import io.wifi.starrailexpress.content.item.CocktailItem;
-import io.wifi.starrailexpress.event.AfterShieldAllowPlayerDeathWithKiller;
-import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnPlayerDeath;
 import io.wifi.starrailexpress.event.OnShieldBroken;
 import io.wifi.starrailexpress.game.GameConstants;
@@ -26,7 +33,6 @@ import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.core.component.DataComponents;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -41,19 +47,17 @@ import net.minecraft.world.item.HoneyBottleItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.PotionItem;
-import org.agmas.harpymodloader.events.GameInitializeEvent;
 import org.agmas.harpymodloader.events.ModdedRoleAssigned;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.init.ModRoles;
 
-import java.lang.reflect.Method;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-public final class PigEvents {
+public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
 
     private PigEvents() {
     }
@@ -88,258 +92,40 @@ public final class PigEvents {
                     || path.equals(GameConstants.DeathReasons.DEATH_AFK.getPath());
         }));
 
-        // 护盾被击破时掉落 1 块猪排 + 施加反胃 + 累计诅咒计数
-        OnShieldBroken.EVENT.register((victim, killer) -> {
-            if (victim == null || victim.level() == null || victim.level().isClientSide())
-                return;
-            if (!isPig(victim) || isCursedPig(victim))
-                return;
-            if (!(victim instanceof ServerPlayer spVictim))
-                return;
-            LAST_SHIELD_BREAK_TICK.put(spVictim.getUUID(), spVictim.level().getGameTime());
-            handlePigShieldBroken(spVictim, killer);
-        });
-
-        // 猪猪真正死亡时全服播放杀猪嚎叫
-        OnPlayerDeath.EVENT.register((victim, deathReason) -> {
-            if (victim == null || victim.level() == null)
-                return;
-            if (!isPig(victim))
-                return;
-            if (victim.level().isClientSide())
-                return;
-            var players = victim.level().players();
-            if (players == null)
-                return;
-            players.forEach(p -> {
-                if (p != null)
-                    p.playNotifySound(SoundEvents.PIG_DEATH, SoundSource.PLAYERS, 3.0F, 1.0F);
-            });
-
-            // 猪死后必须退出猪形态：否则变旁观后仍然套用猪的碰撞箱/眼高，并且被
-            // 「猪不能交互」的拦截锁死，无法换人观战。
-            PigPlayerComponent deadComp = PathsroleComponents.PIG_PLAYER_KEY.peek(victim);
-            if (deadComp != null && deadComp.isInPigForm()) {
-                deadComp.setPigForm(false, net.minecraft.Util.NIL_UUID);
-                if (victim instanceof ServerPlayer deadSp) {
-                    deadSp.refreshDimensions();
-                }
-            }
-            CURSED_PIGS.remove(victim.getUUID());
-        });
-
-        // 护盾拦截所有死因（包括无 killer 的巫毒/毒药与穿透击杀），排除掉落列车和AFK；
-        // 并通过 LAST_SHIELD_BREAK_TICK 去重，防止 forceDeath 在 OnShieldBroken 后二次扣甲掉肉。
-        AfterShieldAllowPlayerDeathWithKiller.EVENT.register((player, killer, deathReason) -> {
-            if (player == null || player.level() == null)
-                return true;
-            if (!isPig(player) || isCursedPig(player) || player.level().isClientSide() || deathReason == null)
-                return true;
-            if (!(player instanceof ServerPlayer spVictim))
-                return true;
-
-            String path = deathReason.getPath();
-            if (path == null)
-                return true;
-
-            if (path.equals(GameConstants.DeathReasons.FELL_OUT_OF_TRAIN.getPath())
-                    || path.equals(GameConstants.DeathReasons.DEATH_AFK.getPath())) {
-                return true;
-            }
-
-            long nowTick = spVictim.level().getGameTime();
-            Long lastBreakTick = LAST_SHIELD_BREAK_TICK.get(spVictim.getUUID());
-            if (lastBreakTick != null && lastBreakTick == nowTick) {
-                // 同一次 killPlayer 调用中 OnShieldBroken 已消耗 1 层护盾并掉落 1 块猪排，直接抵消死亡
-                return false;
-            }
-
-            var armorKey = SREArmorPlayerComponent.KEY;
-            if (armorKey == null)
-                return true;
-            SREArmorPlayerComponent armor = armorKey.getNullable(spVictim);
-            if (armor == null || armor.getArmor() <= 0)
-                return true;
-
-            armor.removeArmor();
-            LAST_SHIELD_BREAK_TICK.put(spVictim.getUUID(), nowTick);
-            handlePigShieldBroken(spVictim, killer);
-            return false;
+        // 其他玩家也可能因诅咒变成猪，角色持有者由 RoleHooks 处理。
+        OnPlayerDeath.EVENT.register((player, reason) -> {
+            if (alternateForm(player)) clearPigForm(player, reason);
         });
 
         // ==================== 阻止猪猪所有交互行为 ====================
 
         // 1. 阻止猪猪使用物品（空气右键）
-        UseItemCallback.EVENT.register((player, world, hand) -> {
-            if (world == null || player == null || hand == null)
-                return InteractionResultHolder.pass(ItemStack.EMPTY);
-            if (world.isClientSide() || !isPig(player))
-                return InteractionResultHolder.pass(ItemStack.EMPTY);
-            if (!PlayerParticipation.isActive(player) || !GameUtils.isGameRunning(player))
-                return InteractionResultHolder.pass(ItemStack.EMPTY);
-            ItemStack held = player.getItemInHand(hand);
-            return InteractionResultHolder.consume(held != null ? held : ItemStack.EMPTY);
-        });
+        UseItemCallback.EVENT.register((player, world, hand) ->
+                alternateForm(player)
+                        ? useItemInForm(player, world, hand) : InteractionResultHolder.pass(player.getItemInHand(hand)));
 
         // 2. 阻止猪猪右键方块（放置/使用方块），但允许右键床睡觉
-        UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
-            if (world == null || player == null || hitResult == null)
-                return InteractionResult.PASS;
-            if (world.isClientSide() || !isPig(player))
-                return InteractionResult.PASS;
-            if (!PlayerParticipation.isActive(player) || !GameUtils.isGameRunning(player))
-                return InteractionResult.PASS;
-            if (world.getBlockState(hitResult.getBlockPos()).getBlock() instanceof net.minecraft.world.level.block.BedBlock)
-                return InteractionResult.PASS;
-            return InteractionResult.FAIL;
-        });
+        UseBlockCallback.EVENT.register((player, world, hand, hitResult) ->
+                alternateForm(player)
+                        ? useBlockInForm(player, world, hand, hitResult) : InteractionResult.PASS);
 
         // 3. 阻止猪猪破坏方块
-        AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) -> {
-            if (world == null || player == null || pos == null)
-                return InteractionResult.PASS;
-            if (world.isClientSide() || !isPig(player))
-                return InteractionResult.PASS;
-            if (!PlayerParticipation.isActive(player) || !GameUtils.isGameRunning(player))
-                return InteractionResult.PASS;
-            return InteractionResult.FAIL;
-        });
+        AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) ->
+                alternateForm(player)
+                        ? attackBlockInForm(player, world, hand, pos) : InteractionResult.PASS);
 
         // 4. 阻止猪猪攻击实体
-        AttackEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
-            if (world == null || player == null || entity == null)
-                return InteractionResult.PASS;
-            if (world.isClientSide() || !isPig(player))
-                return InteractionResult.PASS;
-            if (!PlayerParticipation.isActive(player) || !GameUtils.isGameRunning(player))
-                return InteractionResult.PASS;
-            return InteractionResult.FAIL;
-        });
+        AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) ->
+                alternateForm(player)
+                        ? attackEntityInForm(player, world, hand, entity) : InteractionResult.PASS);
 
         // 猪猪不能右键实体（但其他玩家仍可喂食猪猪）
-        UseEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
-            if (world == null || player == null || hand == null || entity == null)
-                return InteractionResult.PASS;
-            // 猪猪自己右键任何实体都拦截（死后/局外不再拦截，否则旁观会被锁死）
-            if (isPig(player) && !world.isClientSide()) {
-                if (!PlayerParticipation.isActive(player) || !GameUtils.isGameRunning(player))
-                    return InteractionResult.PASS;
-                return InteractionResult.FAIL;
-            }
-
-            if (!(player instanceof ServerPlayer feeder))
-                return InteractionResult.PASS;
-            if (!(entity instanceof Player pigPlayer))
-                return InteractionResult.PASS;
-            if (!isPig(pigPlayer) || isCursedPig(pigPlayer))
-                return InteractionResult.PASS;
-            if (feeder == pigPlayer)
-                return InteractionResult.PASS;
-            if (!PlayerParticipation.isActive(pigPlayer))
-                return InteractionResult.PASS;
-            if (!PlayerParticipation.isActive(feeder))
-                return InteractionResult.PASS;
-            if (!GameUtils.isGameRunning(feeder))
-                return InteractionResult.PASS;
-
-            PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(pigPlayer);
-            if (comp == null)
-                return InteractionResult.PASS;
-
-            if (!comp.canFeed(feeder.getUUID()))
-                return InteractionResult.PASS;
-
-            ItemStack stack = feeder.getItemInHand(hand);
-            if (stack == null || stack.isEmpty())
-                return InteractionResult.PASS;
-
-            boolean isFood = stack.get(DataComponents.FOOD) != null;
-            boolean isDrink = stack.getItem() instanceof PotionItem
-                    || stack.getItem() instanceof HoneyBottleItem
-                    || stack.getItem() instanceof CocktailItem;
-
-            if (!isFood && !isDrink)
-                return InteractionResult.PASS;
-
-            // 只认主手，避免主手/副手各触发一次
-            if (hand != InteractionHand.MAIN_HAND)
-                return InteractionResult.PASS;
-
-            SREPlayerTaskComponent taskComp = SREPlayerTaskComponent.KEY.getNullable(pigPlayer);
-            if (taskComp == null)
-                return InteractionResult.PASS;
-
-            if (taskComp.tasks.isEmpty())
-                return InteractionResult.PASS;
-
-            boolean taskCompleted = false;
-
-            if (isFood) {
-                SREPlayerTaskComponent.TrainTask eatTask = taskComp.tasks.get(SREPlayerTaskComponent.Task.EAT);
-                if (eatTask instanceof SREPlayerTaskComponent.EatTask eat && !eat.fulfilled) {
-                    eat.fulfilled = true;
-                    taskCompleted = true;
-                }
-            } else if (isDrink) {
-                // 用 else if：蜂蜜瓶既算食物又算饮料，原来一次喂食能同时完成 EAT + DRINK 两个任务
-                SREPlayerTaskComponent.TrainTask drinkTask = taskComp.tasks.get(SREPlayerTaskComponent.Task.DRINK);
-                if (drinkTask instanceof SREPlayerTaskComponent.DrinkTask drink && !drink.fulfilled) {
-                    drink.fulfilled = true;
-                    taskCompleted = true;
-                }
-            }
-
-            if (!taskCompleted)
-                return InteractionResult.PASS;
-
-            comp.setFeedCooldown(feeder.getUUID());
-
-            if (!feeder.isCreative()) {
-                stack.shrink(1);
-            }
-
-            SREPlayerShopComponent feederShop = SREPlayerShopComponent.KEY.getNullable(feeder);
-            if (feederShop != null) {
-                feederShop.award(5, LedgerCategory.MODIFIER_EFFECT);
-            }
-
-            comp.onFeedComplete();
-
-            comp.sync();
-            taskComp.sync();
-
-            feeder.playNotifySound(SoundEvents.PLAYER_BURP, SoundSource.PLAYERS, 0.5F, 1.0F);
-
-            return InteractionResult.CONSUME;
-        });
+        UseEntityCallback.EVENT.register((player, world, hand, entity, hit) ->
+                alternateForm(player) || (entity instanceof Player target && alternateForm(target))
+                        ? useEntityInForm(player, world, hand, entity) : InteractionResult.PASS);
 
         // 每局开始时清空追踪，防止上局猪的 UUID 残留到新局
-        GameInitializeEvent.EVENT.register((level, gameWorldComponent, readyPlayerList) -> {
-            PIG_PLAYERS.clear();
-            CURSED_PIGS.clear();
-            PIG_SHIELD_BREAK_COUNT.clear();
-            LAST_SHIELD_BREAK_TICK.clear();
-            SAVED_PIG_STATES.clear();
-        });
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
-            PIG_PLAYERS.clear();
-            CURSED_PIGS.clear();
-            PIG_SHIELD_BREAK_COUNT.clear();
-            LAST_SHIELD_BREAK_TICK.clear();
-            SAVED_PIG_STATES.clear();
-        });
-        OnGameEnd.EVENT.register((level, gameWorldComponent) -> {
-            if (level != null && level.getServer() != null) {
-                for (ServerPlayer sp : level.getServer().getPlayerList().getPlayers()) {
-                    if (CURSED_PIGS.contains(sp.getUUID())) {
-                        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(sp);
-                        if (comp != null && comp.isInPigForm()) {
-                            comp.setPigForm(false, net.minecraft.Util.NIL_UUID);
-                        }
-                        sp.refreshDimensions();
-                    }
-                }
-            }
             PIG_PLAYERS.clear();
             CURSED_PIGS.clear();
             PIG_SHIELD_BREAK_COUNT.clear();
@@ -391,7 +177,7 @@ public final class PigEvents {
             // 只有「死亡后被亡灵法师复活」这种场景才该返还次数；
             // 平时被 /changerole / 职业书换角色时不能凭空给亡灵法师加一次复活。
             if (!PlayerParticipation.isActive(sp)) {
-                refundNecromancerRevive(sp, gameWorld);
+                RoleRuntime.refundNecromancerRevive(sp);
             }
 
             schedulePigRevertFollowup(sp, gameWorld, role, snapshot);
@@ -600,77 +386,6 @@ public final class PigEvents {
         if (key != null) key.remove(player);
     }
 
-    private static void refundNecromancerRevive(ServerPlayer pigPlayer, SREGameWorldComponent gameWorld) {
-        if (pigPlayer == null || gameWorld == null)
-            return;
-        if (pigPlayer.level() == null || pigPlayer.level().isClientSide())
-            return;
-
-        try {
-            Class<?> necroCompClass = Class.forName(
-                    "pro.fazeclan.river.stupid_express.role.necromancer.cca.NecromancerComponent");
-            Object key = necroCompClass.getField("KEY").get(null);
-            if (key == null)
-                return;
-            Method getMethod = key.getClass().getMethod("get", Object.class);
-            Object component = getMethod.invoke(key, pigPlayer.level());
-            if (component != null) {
-                Method increaseMethod = necroCompClass.getMethod("increaseAvailableRevives");
-                increaseMethod.invoke(component);
-                try {
-                    Method syncMethod = necroCompClass.getMethod("sync");
-                    syncMethod.invoke(component);
-                } catch (Throwable ignored) {
-                }
-            }
-        } catch (Throwable ignored) {
-            return;
-        }
-
-        java.util.Set<ResourceLocation> necroRoleIds = new HashSet<>();
-        try {
-            Class<?> seRolesClass = Class.forName("pro.fazeclan.river.stupid_express.constants.SERoles");
-            Object necroRole = seRolesClass.getField("NECROMANCER").get(null);
-            if (necroRole instanceof SRERole sre && sre.identifier() != null) {
-                necroRoleIds.add(sre.identifier());
-            }
-        } catch (Throwable ignored) {
-        }
-        try {
-            Class<?> bonusRolesClass = Class.forName("org.agmas.noellesroles.role.BounsRoles");
-            Object catNecroRole = bonusRolesClass.getField("CAT_NECROMANCER").get(null);
-            if (catNecroRole instanceof SRERole sre && sre.identifier() != null) {
-                necroRoleIds.add(sre.identifier());
-            }
-        } catch (Throwable ignored) {
-        }
-        if (necroRoleIds.isEmpty())
-            return;
-
-        var players = pigPlayer.level().players();
-        if (players == null)
-            return;
-
-        for (Player onlinePlayer : players) {
-            if (!(onlinePlayer instanceof ServerPlayer necroSp))
-                continue;
-            if (!PlayerParticipation.isActive(necroSp))
-                continue;
-            SRERole role = gameWorld.getRole(necroSp);
-            if (role == null || role.identifier() == null)
-                continue;
-            if (!necroRoleIds.contains(role.identifier()))
-                continue;
-            try {
-                SREAbilityPlayerComponent abilityComp = SREAbilityPlayerComponent.KEY.getNullable(necroSp);
-                if (abilityComp != null && abilityComp.hasCooldown()) {
-                    abilityComp.setCooldown(0);
-                }
-            } catch (Throwable ignored) {
-            }
-        }
-    }
-
     private static boolean isPig(Player player) {
         if (player == null)
             return false;
@@ -735,5 +450,300 @@ public final class PigEvents {
                 net.minecraft.network.chat.Component.translatable("message.pathsrole.pig.cursed")
                         .withStyle(net.minecraft.ChatFormatting.RED),
                 false);
+    }
+
+    @Override
+    public void onShieldBroken(ServerPlayer holder, ServerPlayer killer, RoleHookContext ctx) {
+        Player victim = holder;
+        if (victim == null || victim.level() == null || victim.level().isClientSide())
+            return;
+        if (!isPig(victim) || isCursedPig(victim))
+            return;
+        if (!(victim instanceof ServerPlayer spVictim))
+            return;
+        LAST_SHIELD_BREAK_TICK.put(spVictim.getUUID(), spVictim.level().getGameTime());
+        handlePigShieldBroken(spVictim, killer);
+    }
+
+    private static void clearPigForm(Player victim, ResourceLocation deathReason) {
+        if (victim == null || victim.level() == null)
+            return;
+        if (!isPig(victim))
+            return;
+        if (victim.level().isClientSide())
+            return;
+        var players = victim.level().players();
+        if (players == null)
+            return;
+        players.forEach(p -> {
+            if (p != null)
+                p.playNotifySound(SoundEvents.PIG_DEATH, SoundSource.PLAYERS, 3.0F, 1.0F);
+        });
+
+        // 猪死后必须退出猪形态：否则变旁观后仍然套用猪的碰撞箱/眼高，并且被
+        // 「猪不能交互」的拦截锁死，无法换人观战。
+        PigPlayerComponent deadComp = PathsroleComponents.PIG_PLAYER_KEY.peek(victim);
+        if (deadComp != null && deadComp.isInPigForm()) {
+            deadComp.setPigForm(false, net.minecraft.Util.NIL_UUID);
+            if (victim instanceof ServerPlayer deadSp) {
+                deadSp.refreshDimensions();
+            }
+        }
+        CURSED_PIGS.remove(victim.getUUID());
+    }
+
+    @Override
+    public void onDeath(ServerPlayer player, ResourceLocation reason, RoleHookContext ctx) {
+        clearPigForm(player, reason);
+    }
+
+    private static boolean allowAfterShield(Player player, Player killer, ResourceLocation deathReason) {
+        if (player == null || player.level() == null)
+            return true;
+        if (!isPig(player) || isCursedPig(player) || player.level().isClientSide() || deathReason == null)
+            return true;
+        if (!(player instanceof ServerPlayer spVictim))
+            return true;
+
+        String path = deathReason.getPath();
+        if (path == null)
+            return true;
+
+        if (path.equals(GameConstants.DeathReasons.FELL_OUT_OF_TRAIN.getPath())
+                || path.equals(GameConstants.DeathReasons.DEATH_AFK.getPath())) {
+            return true;
+        }
+
+        long nowTick = spVictim.level().getGameTime();
+        Long lastBreakTick = LAST_SHIELD_BREAK_TICK.get(spVictim.getUUID());
+        if (lastBreakTick != null && lastBreakTick == nowTick) {
+            // 同一次 killPlayer 调用中 OnShieldBroken 已消耗 1 层护盾并掉落 1 块猪排，直接抵消死亡
+            return false;
+        }
+
+        var armorKey = SREArmorPlayerComponent.KEY;
+        if (armorKey == null)
+            return true;
+        SREArmorPlayerComponent armor = armorKey.getNullable(spVictim);
+        if (armor == null || armor.getArmor() <= 0)
+            return true;
+
+        armor.removeArmor();
+        LAST_SHIELD_BREAK_TICK.put(spVictim.getUUID(), nowTick);
+        handlePigShieldBroken(spVictim, killer);
+        return false;
+    }
+
+    @Override
+    public Decision afterShieldAllowDeathByKiller(ServerPlayer victim, ServerPlayer killer, ResourceLocation reason, RoleHookContext ctx) {
+        return allowAfterShield(victim, killer, reason) ? Decision.PASS : Decision.DENY;
+    }
+
+    private static InteractionResultHolder<ItemStack> useItemInForm(Player player, Level world, InteractionHand hand) {
+        if (world == null || player == null || hand == null)
+            return InteractionResultHolder.pass(ItemStack.EMPTY);
+        if (world.isClientSide() || !isPig(player))
+            return InteractionResultHolder.pass(ItemStack.EMPTY);
+        if (!PlayerParticipation.isActive(player) || !GameUtils.isGameRunning(player))
+            return InteractionResultHolder.pass(ItemStack.EMPTY);
+        ItemStack held = player.getItemInHand(hand);
+        return InteractionResultHolder.consume(held != null ? held : ItemStack.EMPTY);
+    }
+
+    @Override
+    public InteractionResult useItem(ServerPlayer player, ItemStack stack, InteractionHand hand, RoleHookContext ctx) {
+        return useItemInForm(player, player.level(), hand).getResult();
+    }
+
+    private static InteractionResult useBlockInForm(Player player, Level world, InteractionHand hand, BlockHitResult hitResult) {
+        if (world == null || player == null || hitResult == null)
+            return InteractionResult.PASS;
+        if (world.isClientSide() || !isPig(player))
+            return InteractionResult.PASS;
+        if (!PlayerParticipation.isActive(player) || !GameUtils.isGameRunning(player))
+            return InteractionResult.PASS;
+        if (world.getBlockState(hitResult.getBlockPos()).getBlock() instanceof net.minecraft.world.level.block.BedBlock)
+            return InteractionResult.PASS;
+        return InteractionResult.FAIL;
+    }
+
+    @Override
+    public InteractionResult useBlock(ServerPlayer player, BlockHitResult hitResult, InteractionHand hand, RoleHookContext ctx) {
+        return useBlockInForm(player, player.level(), hand, hitResult);
+    }
+
+    private static InteractionResult attackBlockInForm(Player player, Level world, InteractionHand hand, BlockPos pos) {
+        if (world == null || player == null || pos == null)
+            return InteractionResult.PASS;
+        if (world.isClientSide() || !isPig(player))
+            return InteractionResult.PASS;
+        if (!PlayerParticipation.isActive(player) || !GameUtils.isGameRunning(player))
+            return InteractionResult.PASS;
+        return InteractionResult.FAIL;
+    }
+
+    @Override
+    public InteractionResult attackBlock(ServerPlayer player, BlockPos pos, InteractionHand hand, RoleHookContext ctx) {
+        return attackBlockInForm(player, player.level(), hand, pos);
+    }
+
+    private static InteractionResult attackEntityInForm(Player player, Level world, InteractionHand hand, Entity entity) {
+        if (world == null || player == null || entity == null)
+            return InteractionResult.PASS;
+        if (world.isClientSide() || !isPig(player))
+            return InteractionResult.PASS;
+        if (!PlayerParticipation.isActive(player) || !GameUtils.isGameRunning(player))
+            return InteractionResult.PASS;
+        return InteractionResult.FAIL;
+    }
+
+    @Override
+    public InteractionResult attackEntity(ServerPlayer player, Entity entity, InteractionHand hand, RoleHookContext ctx) {
+        return attackEntityInForm(player, player.level(), hand, entity);
+    }
+
+    private static InteractionResult useEntityInForm(Player player, Level world, InteractionHand hand, Entity entity) {
+        if (world == null || player == null || hand == null || entity == null)
+            return InteractionResult.PASS;
+        // 猪猪自己右键任何实体都拦截（死后/局外不再拦截，否则旁观会被锁死）
+        if (isPig(player) && !world.isClientSide()) {
+            if (!PlayerParticipation.isActive(player) || !GameUtils.isGameRunning(player))
+                return InteractionResult.PASS;
+            return InteractionResult.FAIL;
+        }
+
+        if (!(player instanceof ServerPlayer feeder))
+            return InteractionResult.PASS;
+        if (!(entity instanceof Player pigPlayer))
+            return InteractionResult.PASS;
+        if (!isPig(pigPlayer) || isCursedPig(pigPlayer))
+            return InteractionResult.PASS;
+        if (feeder == pigPlayer)
+            return InteractionResult.PASS;
+        if (!PlayerParticipation.isActive(pigPlayer))
+            return InteractionResult.PASS;
+        if (!PlayerParticipation.isActive(feeder))
+            return InteractionResult.PASS;
+        if (!GameUtils.isGameRunning(feeder))
+            return InteractionResult.PASS;
+
+        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(pigPlayer);
+        if (comp == null)
+            return InteractionResult.PASS;
+
+        if (!comp.canFeed(feeder.getUUID()))
+            return InteractionResult.PASS;
+
+        ItemStack stack = feeder.getItemInHand(hand);
+        if (stack == null || stack.isEmpty())
+            return InteractionResult.PASS;
+
+        boolean isFood = stack.get(DataComponents.FOOD) != null;
+        boolean isDrink = stack.getItem() instanceof PotionItem
+                || stack.getItem() instanceof HoneyBottleItem
+                || stack.getItem() instanceof CocktailItem;
+
+        if (!isFood && !isDrink)
+            return InteractionResult.PASS;
+
+        // 只认主手，避免主手/副手各触发一次
+        if (hand != InteractionHand.MAIN_HAND)
+            return InteractionResult.PASS;
+
+        SREPlayerTaskComponent taskComp = SREPlayerTaskComponent.KEY.getNullable(pigPlayer);
+        if (taskComp == null)
+            return InteractionResult.PASS;
+
+        if (taskComp.tasks.isEmpty())
+            return InteractionResult.PASS;
+
+        boolean taskCompleted = false;
+
+        if (isFood) {
+            SREPlayerTaskComponent.TrainTask eatTask = taskComp.tasks.get(SREPlayerTaskComponent.Task.EAT);
+            if (eatTask instanceof SREPlayerTaskComponent.EatTask eat && !eat.fulfilled) {
+                eat.fulfilled = true;
+                taskCompleted = true;
+            }
+        } else if (isDrink) {
+            // 用 else if：蜂蜜瓶既算食物又算饮料，原来一次喂食能同时完成 EAT + DRINK 两个任务
+            SREPlayerTaskComponent.TrainTask drinkTask = taskComp.tasks.get(SREPlayerTaskComponent.Task.DRINK);
+            if (drinkTask instanceof SREPlayerTaskComponent.DrinkTask drink && !drink.fulfilled) {
+                drink.fulfilled = true;
+                taskCompleted = true;
+            }
+        }
+
+        if (!taskCompleted)
+            return InteractionResult.PASS;
+
+        comp.setFeedCooldown(feeder.getUUID());
+
+        if (!feeder.isCreative()) {
+            stack.shrink(1);
+        }
+
+        SREPlayerShopComponent feederShop = SREPlayerShopComponent.KEY.getNullable(feeder);
+        if (feederShop != null) {
+            feederShop.award(5, LedgerCategory.MODIFIER_EFFECT);
+        }
+
+        comp.onFeedComplete();
+
+        comp.sync();
+        taskComp.sync();
+
+        feeder.playNotifySound(SoundEvents.PLAYER_BURP, SoundSource.PLAYERS, 0.5F, 1.0F);
+
+        return InteractionResult.CONSUME;
+    }
+
+    @Override
+    public InteractionResult useEntity(ServerPlayer player, Entity entity, InteractionHand hand, RoleHookContext ctx) {
+        return useEntityInForm(player, player.level(), hand, entity);
+    }
+
+    public static InteractionResult feed(ServerPlayer player, Entity target, InteractionHand hand) {
+        return useEntityInForm(player, player.level(), hand, target);
+    }
+
+    public static void initializeRound(ServerLevel level) {
+        PIG_PLAYERS.clear();
+        CURSED_PIGS.clear();
+        PIG_SHIELD_BREAK_COUNT.clear();
+        LAST_SHIELD_BREAK_TICK.clear();
+        SAVED_PIG_STATES.clear();
+    }
+
+    public static void endRound(ServerLevel level) {
+        if (level != null && level.getServer() != null) {
+            for (ServerPlayer sp : level.getServer().getPlayerList().getPlayers()) {
+                if (CURSED_PIGS.contains(sp.getUUID())) {
+                    PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(sp);
+                    if (comp != null && comp.isInPigForm()) {
+                        comp.setPigForm(false, net.minecraft.Util.NIL_UUID);
+                    }
+                    sp.refreshDimensions();
+                }
+            }
+        }
+        PIG_PLAYERS.clear();
+        CURSED_PIGS.clear();
+        PIG_SHIELD_BREAK_COUNT.clear();
+        LAST_SHIELD_BREAK_TICK.clear();
+        SAVED_PIG_STATES.clear();
+    }
+
+    private static boolean alternateForm(Player player) {
+        if (player == null || player.level().isClientSide()) return false;
+        var form = PathsroleComponents.PIG_PLAYER_KEY.peek(player);
+        if (!isCursedPig(player) && (form == null || !form.isInPigForm())) return false;
+        var world = SREGameWorldComponent.KEY.getNullable(player.level());
+        return world == null || !world.isRole(player, ModRoles.PIG);
+    }
+
+    public static RoleHooks hooks() {
+        var handler = new PigEvents();
+        return RoleHooks.builder().combat(handler).interaction(handler).build();
     }
 }

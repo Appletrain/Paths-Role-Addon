@@ -1,0 +1,10 @@
+{
+  "theme": {
+    "primary_color": "#7851A9"
+  },
+  "localization": {
+    "name_key": "role.pathsrole.shion.name",
+    "intro_key": "role.pathsrole.shion.intro",
+    "announcement_key": "announcement.sre.role.pathsrole.shion"
+  }
+}

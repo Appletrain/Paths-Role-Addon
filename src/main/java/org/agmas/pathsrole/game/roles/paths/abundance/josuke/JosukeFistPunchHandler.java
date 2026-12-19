@@ -4,7 +4,6 @@ import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.api.role.RoleRuntime;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.event.AllowPlayerPunching;
-import io.wifi.starrailexpress.event.OnShieldBroken;
 import io.wifi.starrailexpress.game.GameUtils;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.minecraft.ChatFormatting;
@@ -69,31 +68,18 @@ public class JosukeFistPunchHandler {
 
     public static final int KILL_THRESHOLD = 3;
 
-    public static void register() {
-        OnShieldBroken.EVENT.register((player, killer) -> {
-            var gwShield = SREGameWorldComponent.KEY.get(player.level());
-            if (gwShield != null && gwShield.isRole(player, ModRoles.JOSUKE)) {
-                JosukeFistPunchHandler.applyShockwave(player);
-            }
-        });
+    static boolean canPunch(Player player) {
+        return !player.hasEffect(ModEffects.SAFE_TIME) && player.getMainHandItem().isEmpty()
+                && !player.getCooldowns().isOnCooldown(Items.BARRIER);
+    }
 
-        AllowPlayerPunching.EVENT.register((player) -> {
-            if (player.hasEffect(ModEffects.SAFE_TIME)) {
-                return false;
-            }
-            var gw2 = SREGameWorldComponent.KEY.get(player.level());
-            if (gw2 != null && gw2.isRole(player, ModRoles.JOSUKE)) {
-                ItemStack mainHand = player.getMainHandItem();
-                if (mainHand.isEmpty()) {
-                    if (player.getCooldowns().isOnCooldown(Items.BARRIER))
-                        return false;
-                    return true;
-                }
-            }
-            return false;
-        });
-
-        AttackEntityCallback.EVENT.register(JosukeFistPunchHandler::onEntityDamaged);
+    /** Client prediction only. Server decisions use the holder's managed combat and interaction hooks. */
+    public static void registerClientPrediction() {
+        AllowPlayerPunching.EVENT.register(player -> player.level().isClientSide()
+                && SREGameWorldComponent.KEY.get(player.level()).isRole(player, ModRoles.JOSUKE)
+                && canPunch(player));
+        AttackEntityCallback.EVENT.register((player, level, hand, target, hit) -> level.isClientSide()
+                ? onEntityDamaged(player, level, hand, target, hit) : InteractionResult.PASS);
     }
 
     public static InteractionResult onEntityDamaged(Player attacker, Level level, InteractionHand hand, Entity entity,

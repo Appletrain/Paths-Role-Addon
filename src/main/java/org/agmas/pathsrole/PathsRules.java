@@ -1,7 +1,7 @@
 package org.agmas.pathsrole;
 
-import com.habitrain.core.api.role.v2.MechanicIds;
-import com.habitrain.core.api.role.v2.WinPopulationFilterApi;
+import com.habitrain.core.api.role.v3.MechanicIds;
+import com.habitrain.core.api.role.v3.WinPopulationFilterApi;
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.contract.client.PlayerDimensionsAndRenderApi;

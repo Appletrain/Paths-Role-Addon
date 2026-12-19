@@ -15,11 +15,11 @@
   "icon": "assets/pathsrole/icon.png",
   "environment": "*",
   "entrypoints": {
-    "habitrain:role_extensions": ["org.agmas.pathsrole.RoleProvider"],
+    "sre:role_bootstrap": ["org.agmas.pathsrole.RoleProvider"],
     "main": [
       "org.agmas.pathsrole.PathsRoleMod"
     ],
-    "client": [
+    "sre:role_client_bootstrap": [
       "org.agmas.pathsrole.PathsRoleModClient"
     ]
   },

@@ -1,0 +1,10 @@
+{
+  "theme": {
+    "primary_color": "#FFD700"
+  },
+  "localization": {
+    "name_key": "role.pathsrole.kira.name",
+    "intro_key": "role.pathsrole.kira.intro",
+    "announcement_key": "announcement.sre.role.pathsrole.kira"
+  }
+}

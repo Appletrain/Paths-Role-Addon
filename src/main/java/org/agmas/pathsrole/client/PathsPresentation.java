@@ -18,7 +18,7 @@ import io.wifi.starrailexpress.client.gui.screen.ingame.LimitedInventoryScreen;
 import io.wifi.starrailexpress.client.gui.HudMoodRenderer;
 import io.wifi.starrailexpress.contract.client.BalanceDisplayMaskApi;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import com.habitrain.core.api.role.v2.client.RoleInventoryPanelSpec;
+import com.habitrain.core.api.role.v3.client.RoleInventoryPanelSpec;
 import net.minecraft.network.chat.Component;
 
 public final class PathsPresentation {

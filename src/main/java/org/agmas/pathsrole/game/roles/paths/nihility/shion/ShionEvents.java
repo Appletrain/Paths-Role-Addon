@@ -1,36 +1,28 @@
 package org.agmas.pathsrole.game.roles.paths.nihility.shion;
 
+import com.habitrain.core.api.role.v3.behavior.RoleHooks;
+import com.habitrain.core.api.role.v3.behavior.RoleLifecycleHooks;
+import com.habitrain.core.api.role.v3.behavior.RoleCombatHooks;
+import com.habitrain.core.api.role.v3.behavior.RoleInteractionHooks;
+import com.habitrain.core.api.role.v3.behavior.RoleHookContext;
+import com.habitrain.core.api.role.v3.behavior.Decision;
+import net.minecraft.world.entity.Entity;
 import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 
 import io.wifi.starrailexpress.api.RoleSkill;
-import io.wifi.starrailexpress.api.SRERole;
-import io.wifi.starrailexpress.cca.AreasWorldComponent;
-import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
-import io.wifi.starrailexpress.event.AfterShieldAllowPlayerDeath;
-import io.wifi.starrailexpress.event.AfterShieldAllowPlayerDeathWithKiller;
-import io.wifi.starrailexpress.event.AllowGameEnd;
 import io.wifi.starrailexpress.event.AllowPlayerDeath;
-import io.wifi.starrailexpress.event.AllowPlayerDeathWithKiller;
-import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
-import io.wifi.starrailexpress.event.OnGameTrueStarted;
-import io.wifi.starrailexpress.event.OnPlayerDeathWithKiller;
-import io.wifi.starrailexpress.event.ShouldGiveKillerBalance;
-import io.wifi.starrailexpress.util.TrueFalseResult;
 import io.wifi.starrailexpress.game.GameUtils;
-import io.wifi.starrailexpress.index.TMMItems;
 import java.util.List;
 import java.util.Optional;
-import java.util.OptionalInt;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -38,7 +30,6 @@ import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.level.Level;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.resources.ResourceLocation;
@@ -46,12 +37,8 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.level.block.state.BlockState;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
-import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
-import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
@@ -60,9 +47,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
 import org.agmas.harpymodloader.events.*;
-import org.agmas.noellesroles.commands.BroadcastCommand;
 import org.agmas.noellesroles.game.modifier.NRModifiers;
-import org.agmas.noellesroles.utils.RoleUtils;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.init.ModItems;
@@ -71,113 +56,11 @@ import org.agmas.pathsrole.init.ModRoles;
 import org.agmas.pathsrole.network.BeggingRequestPayload;
 import pro.fazeclan.river.stupid_express.constants.SEModifiers;
 
-public class ShionEvents {
+public class ShionEvents implements RoleCombatHooks, RoleLifecycleHooks, RoleInteractionHooks {
 
     public static void registerEvents() {
         ShionEvents.registerSkills();
 
-        // ============================================================
-        //  角色分配
-        // ============================================================
-        ModdedRoleAssigned.EVENT.register((player, role) -> {
-            if (role.identifier().equals(ModRoles.SHION_ID)) {
-                player.addItem(ModItems.BEGGING_BOWL.getDefaultInstance());
-
-                if (player.getInventory() != null && player.getInventory().armor != null
-                        && !player.getInventory().armor.get(3).isEmpty()) {
-                    player.getInventory().armor.set(3, ItemStack.EMPTY);
-                }
-
-                ShionPlayerComponent comp = PathsroleComponents.getShionComponent(player);
-                if (comp != null) {
-                    int playerCount = player.level().players().size();
-                    int target = playerCount * 50 / 3;
-                    comp.setDebtTarget(target);
-                }
-            }
-        });
-
-        ModdedRoleRemoved.EVENT.register((player, role) -> {
-            if (role.identifier().equals(ModRoles.SHION_ID)) {
-                ShionPlayerComponent comp = PathsroleComponents.getShionComponent(player);
-                if (comp != null && comp.isSitting()) {
-                    BlockPos bowlPos = comp.getPlacedBowlPos();
-                    if (bowlPos != null
-                            && player.level().getBlockState(bowlPos).is(ModBlocks.BOWL_BLOCK)) {
-                        player.level().removeBlock(bowlPos, false);
-                    }
-                    comp.stopBowlSitting();
-                    player.setPose(net.minecraft.world.entity.Pose.STANDING);
-                    player.removeEffect(MobEffects.GLOWING);
-                    if (player instanceof ServerPlayer sp) {
-                        sp.displayClientMessage(
-                                Component.translatable("message.pathsrole.shion.bowl_end")
-                                        .withStyle(ChatFormatting.GOLD),
-                                true);
-                    }
-                }
-            }
-        });
-
-        // ============================================================
-        //  游戏初始化
-        // ============================================================
-        GameInitializeEvent.EVENT.register((level, gameWorldComponent, readyPlayerList) -> {
-            for (ServerPlayer sp : level.players()) {
-                ShionPlayerComponent comp = PathsroleComponents.getShionComponent(sp);
-                if (comp == null) continue;
-                comp.init();
-                int playerCount = level.players().size();
-                int target = playerCount * 50 / 3;
-                comp.setDebtTarget(target);
-            }
-        });
-
-        // ============================================================
-        //  游戏正式开始 —— 分配诅咒/羽毛修饰符
-        //  放在 OnGameStarted（assignModifiers 之后）确保不被清除
-        // ============================================================
-        OnGameStarted.EVENT.register((serverLevel) -> {
-            WorldModifierComponent wmc = WorldModifierComponent.KEY.get(serverLevel);
-            if (wmc == null) return;
-
-            SREGameWorldComponent gw = SREGameWorldComponent.KEY.get(serverLevel);
-            if (gw == null || !gw.isRunning()) return;
-
-            for (ServerPlayer p : serverLevel.players()) {
-                if (gw.isRole(p, ModRoles.SHION)) {
-                    wmc.addModifier(p.getUUID(), SEModifiers.CURSED, false);
-                    wmc.addModifier(p.getUUID(), SEModifiers.FEATHER, false);
-                    wmc.addModifier(p.getUUID(), NRModifiers.TAXED, false);
-                    // 上游的诅咒是 CursedComponent 驱动的，只写 WorldModifierComponent 是个空壳
-                    try {
-                        var cursed = pro.fazeclan.river.stupid_express.modifier.cursed.cca.CursedComponent.KEY.get(p);
-                        if (cursed != null && !cursed.isCursed()) {
-                            cursed.setCursed(p.getUUID());
-                            cursed.sync();
-                        }
-                    } catch (Throwable ignored) {
-                    }
-                }
-            }
-            wmc.sync();
-        });
-
-        
-
-        // ============================================================
-        //  玩家重置
-        // ============================================================
-        ResetPlayerEvent.EVENT.register(player -> {
-            ShionPlayerComponent comp = PathsroleComponents.getShionComponent(player);
-            if (comp != null) {
-                comp.clear();
-            }
-        });
-
-        // ============================================================
-        //  玩家断开连接 —— 清理碗坐状态
-        // ============================================================
         ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
             ServerPlayer sp = handler.getPlayer();
             ShionPlayerComponent comp = PathsroleComponents.getShionComponent(sp);
@@ -187,165 +70,6 @@ public class ShionEvents {
             }
         });
 
-        // ============================================================
-        //  游戏结束
-        // ============================================================
-        OnGameEnd.EVENT.register((level, gameWorldComponent) -> {
-            for (ServerPlayer sp : level.players()) {
-                ShionPlayerComponent comp = PathsroleComponents.getShionComponent(sp);
-                if (comp == null) continue;
-                if (comp.isSitting()) {
-                    comp.exitBowlSitting(true);
-                    GameUtils.teleportBackToRoom(sp);
-                }
-            }
-        });
-
-        // ============================================================
-        //  死亡事件 —— 诅咒转移
-        // ============================================================
-        OnPlayerDeathWithKiller.EVENT.register((player, killer, deathReason) -> {
-            if (player.level().isClientSide()) return;
-
-            SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());
-            if (gameWorld == null || !gameWorld.isRunning()) return;
-            if (!gameWorld.isRole(player, ModRoles.SHION)) return;
-
-            WorldModifierComponent wmc = WorldModifierComponent.KEY.get(player.level());
-            if (wmc == null) return;
-
-            if (killer instanceof ServerPlayer sk) {
-                wmc.addModifier(sk.getUUID(), SEModifiers.CURSED);
-                wmc.sync();
-                // 真正让诅咒生效的是 CursedComponent，光加修饰符没有任何效果
-                try {
-                    var cursed = pro.fazeclan.river.stupid_express.modifier.cursed.cca.CursedComponent.KEY.get(sk);
-                    if (cursed != null && !cursed.isCursed()) {
-                        cursed.setCursed(sk.getUUID());
-                        cursed.sync();
-                    }
-                } catch (Throwable ignored) {
-                }
-                sk.displayClientMessage(
-                        Component.translatable("message.pathsrole.shion.curse_transfer")
-                                .withStyle(ChatFormatting.DARK_PURPLE),
-                        true);
-            }
-
-            if (killer instanceof ServerPlayer sk2
-                    && gameWorld.getRole(sk2) != null && gameWorld.getRole(sk2).isInnocent()) {
-                for (ServerPlayer p : ((ServerLevel) player.level()).players()) {
-                    if (gameWorld.getRole(p) != null && gameWorld.getRole(p).isKillerTeam()) {
-                        SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(p);
-                        if (shop != null) {
-                            shop.award(100, LedgerCategory.MODIFIER_EFFECT);
-                            shop.sync();
-                            p.displayClientMessage(
-                                    Component.translatable("message.pathsrole.shion.killer_bounty")
-                                            .withStyle(ChatFormatting.GOLD),
-                                    true);
-                        }
-                    }
-                }
-            }
-
-            if (player instanceof ServerPlayer sp) {
-                sp.displayClientMessage(
-                        Component.translatable("message.pathsrole.shion.no_kill_reward")
-                                .withStyle(ChatFormatting.GRAY),
-                        true);
-            }
-        });
-
-        // ============================================================
-        //  乞讨交互 —— 手持乞讨之碗右键玩家
-        // ============================================================
-        UseEntityCallback.EVENT.register((player, level, hand, entity, hitResult) -> {
-            if (level.isClientSide()) return InteractionResult.PASS;
-            if (!(player instanceof ServerPlayer shion)) return InteractionResult.PASS;
-            if (!(entity instanceof Player target)) return InteractionResult.PASS;
-            if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
-
-            SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level);
-            if (gameWorld == null || !gameWorld.isRunning()) return InteractionResult.PASS;
-            if (!gameWorld.isRole(shion, ModRoles.SHION)) return InteractionResult.PASS;
-
-            if (!PlayerParticipation.isActive(shion)
-                    || shion.hasEffect(org.agmas.noellesroles.init.ModEffects.SKILL_BANED)) {
-                return InteractionResult.PASS;
-            }
-
-            ShionPlayerComponent comp = PathsroleComponents.getShionComponent(shion);
-            if (comp == null) return InteractionResult.PASS;
-
-            if (!comp.isSitting() && !shion.getMainHandItem().is(ModItems.BEGGING_BOWL)) return InteractionResult.PASS;
-            if (comp.isSitting() && shion.distanceToSqr(target) > 64.0) return InteractionResult.PASS;
-
-            if (shion == target) {
-                shion.displayClientMessage(
-                        Component.translatable("message.pathsrole.shion.no_self_beg")
-                                .withStyle(ChatFormatting.RED),
-                        true);
-                return InteractionResult.FAIL;
-            }
-
-
-            if (comp.isSitting()) {
-                if (comp.isBegPendingForTarget(target.getUUID())) {
-                    shion.displayClientMessage(
-                            Component.translatable("message.pathsrole.shion.beg_already_waiting")
-                                    .withStyle(ChatFormatting.RED),
-                            true);
-                    return InteractionResult.FAIL;
-                }
-            } else {
-                if (comp.getBegTarget() != null) {
-                    shion.displayClientMessage(
-                            Component.translatable("message.pathsrole.shion.beg_already_waiting")
-                                    .withStyle(ChatFormatting.RED),
-                            true);
-                    return InteractionResult.FAIL;
-                }
-            }
-
-            if (!comp.canBegTarget(target.getUUID())) {
-                int perPlayerCd = comp.getPerPlayerBegCooldown(target.getUUID());
-                if (perPlayerCd > 0) {
-                    int remaining = perPlayerCd / 20;
-                    shion.displayClientMessage(
-                            Component.translatable("message.pathsrole.shion.beg_cooldown", remaining)
-                                    .withStyle(ChatFormatting.RED),
-                            true);
-                } else {
-                    int remaining = comp.getBegCooldown() / 20;
-                    shion.displayClientMessage(
-                            Component.translatable("message.pathsrole.shion.beg_cooldown", remaining)
-                                    .withStyle(ChatFormatting.RED),
-                            true);
-                }
-                return InteractionResult.FAIL;
-            }
-
-            if (!PlayerParticipation.isActive(target)) return InteractionResult.PASS;
-
-            comp.setBegPendingTarget(target.getUUID());
-
-            BeggingRequestPayload payload = new BeggingRequestPayload(
-                    shion.getUUID(), shion.getName().getString());
-            ServerPlayNetworking.send((ServerPlayer) target, payload);
-
-            shion.displayClientMessage(
-                    Component.translatable("message.pathsrole.shion.beg_sent",
-                                    target.getName().getString())
-                            .withStyle(ChatFormatting.GOLD),
-                    true);
-
-            return InteractionResult.FAIL;
-        });
-
-        // ============================================================
-        //  掉落物过滤 —— 无法捡起非碗物品
-        // ============================================================
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
             // 坐碗时无敌 —— 参考神社免疫写法
             if (entity.level().isClientSide()) return true;
@@ -353,34 +77,6 @@ public class ShionEvents {
             if (source.getDirectEntity() instanceof Player atk && isSittingShion(atk)) return false;
             if (source.getEntity() instanceof Player src && isSittingShion(src)) return false;
             return true;
-        });
-
-        // ============================================================
-        //  攻击限制 —— 他人无法攻击坐碗紫菀（参考神社免疫写法）
-        // ============================================================
-        AttackEntityCallback.EVENT.register((player, level, hand, target, hitResult) -> {
-            if (level.isClientSide()) return InteractionResult.PASS;
-
-            if (target instanceof Player targetPlayer) {
-                ShionPlayerComponent comp = PathsroleComponents.getShionComponent(targetPlayer);
-                if (comp != null && comp.isSitting()) {
-                    return InteractionResult.FAIL;
-                }
-            }
-            return InteractionResult.PASS;
-        });
-
-        // ============================================================
-        //  击杀紫菀无金币奖励
-        // ============================================================
-        ShouldGiveKillerBalance.EVENT.register((victim, killer, deathReason) -> {
-            if (victim == null) return TrueFalseResult.PASS;
-            SREGameWorldComponent game = SREGameWorldComponent.KEY.get(victim.level());
-            if (game == null) return TrueFalseResult.PASS;
-            if (game.isRole(victim, ModRoles.SHION)) {
-                return TrueFalseResult.FALSE;
-            }
-            return TrueFalseResult.PASS;
         });
 
         // —— 创造模式测试：手持碗右键直接坐下 ——
@@ -393,26 +89,7 @@ public class ShionEvents {
             return InteractionResultHolder.success(player.getItemInHand(hand));
         });
 
-        // 每 40 tick 清理紫菀头盔槽，防止 HabiTrain 帽子重新应用
-        ServerTickEvents.START_SERVER_TICK.register(server -> {
-            if (server == null || server.getTickCount() % 40 != 0) return;
-            var players = server.getPlayerList();
-            if (players == null) return;
-            for (ServerPlayer p : players.getPlayers()) {
-                if (p == null) continue;
-                SREGameWorldComponent gw = SREGameWorldComponent.KEY.get(p.level());
-                if (gw == null || !gw.isRunning()) continue;
-                if (!gw.isRole(p, ModRoles.SHION)) continue;
-                if (p.getInventory() == null || p.getInventory().armor == null) continue;
-                if (!p.getInventory().armor.get(3).isEmpty()) {
-                    p.getInventory().armor.set(3, ItemStack.EMPTY);
-                }
-            }
-        });
-
-        // ============================================================
-        //  1% 庇护（施舍者）—— 对齐主模组「算命大师」的保命效果
-        // ============================================================
+        // 受庇护的施舍者可以是任何角色。
         AllowPlayerDeath.EVENT.register((player, deathReason) -> {
             if (player == null || player.level() == null || player.level().isClientSide() || deathReason == null) {
                 return true;
@@ -458,32 +135,7 @@ public class ShionEvents {
             return true;
         });
 
-        // ============================================================
-        //  坐碗时无敌 —— 覆盖所有死亡路径
-        // ============================================================
-
-        AllowPlayerDeath.EVENT.register((player, deathReason) ->
-                !isSittingShion(player) || isSittingBypassReason(deathReason));
-
-        AllowPlayerDeathWithKiller.EVENT.register((player, killer, deathReason) ->
-                !isSittingShion(player) || isSittingBypassReason(deathReason));
-
-        AfterShieldAllowPlayerDeath.EVENT.register((player, deathReason) ->
-                !isSittingShion(player) || isSittingBypassReason(deathReason));
-
-        AfterShieldAllowPlayerDeathWithKiller.EVENT.register((player, killer, deathReason) ->
-                !isSittingShion(player) || isSittingBypassReason(deathReason));
-
         // 坐碗时不能主动打人：原来只拦了「紫苑作为受害者」，她坐着还能打别人
-        AttackEntityCallback.EVENT.register((player, level, hand, target, hitResult) -> {
-            if (level.isClientSide() || player == null) {
-                return InteractionResult.PASS;
-            }
-            if (isSittingShion(player) && target instanceof Player) {
-                return InteractionResult.FAIL;
-            }
-            return InteractionResult.PASS;
-        });
     }
 
     /** 坐碗时的无敌不覆盖掉出列车/亡命徒结局，否则会卡在虚空里 */
@@ -911,5 +563,286 @@ public class ShionEvents {
     private static boolean isSittingShion(Player player) {
         ShionPlayerComponent comp = PathsroleComponents.getShionComponent(player);
         return comp != null && comp.isSitting();
+    }
+
+    @Override
+    public void onAssigned(ServerPlayer player, RoleHookContext ctx) {
+        player.addItem(ModItems.BEGGING_BOWL.getDefaultInstance());
+
+        if (player.getInventory() != null && player.getInventory().armor != null
+                && !player.getInventory().armor.get(3).isEmpty()) {
+            player.getInventory().armor.set(3, ItemStack.EMPTY);
+        }
+
+        ShionPlayerComponent comp = PathsroleComponents.getShionComponent(player);
+        if (comp != null) {
+            int playerCount = player.level().players().size();
+            int target = playerCount * 50 / 3;
+            comp.setDebtTarget(target);
+        }
+    }
+
+    @Override
+    public void onLost(ServerPlayer holder, RoleHookContext ctx) {
+        Player player = holder;
+        ShionPlayerComponent comp = PathsroleComponents.getShionComponent(player);
+        if (comp != null && comp.isSitting()) {
+            BlockPos bowlPos = comp.getPlacedBowlPos();
+            if (bowlPos != null
+                    && player.level().getBlockState(bowlPos).is(ModBlocks.BOWL_BLOCK)) {
+                player.level().removeBlock(bowlPos, false);
+            }
+            comp.stopBowlSitting();
+            player.setPose(net.minecraft.world.entity.Pose.STANDING);
+            player.removeEffect(MobEffects.GLOWING);
+            if (player instanceof ServerPlayer sp) {
+                sp.displayClientMessage(
+                        Component.translatable("message.pathsrole.shion.bowl_end")
+                                .withStyle(ChatFormatting.GOLD),
+                        true);
+            }
+        }
+    }
+
+    public static void initializeRound(ServerLevel level) {
+        for (ServerPlayer sp : level.players()) {
+            ShionPlayerComponent comp = PathsroleComponents.getShionComponent(sp);
+            if (comp == null) continue;
+            comp.init();
+            int playerCount = level.players().size();
+            int target = playerCount * 50 / 3;
+            comp.setDebtTarget(target);
+        }
+    }
+
+    @Override
+    public void onGameStart(ServerLevel serverLevel, RoleHookContext ctx) {
+        WorldModifierComponent wmc = WorldModifierComponent.KEY.get(serverLevel);
+        if (wmc == null) return;
+
+        SREGameWorldComponent gw = SREGameWorldComponent.KEY.get(serverLevel);
+        if (gw == null || !gw.isRunning()) return;
+
+        for (ServerPlayer p : serverLevel.players()) {
+            if (gw.isRole(p, ModRoles.SHION)) {
+                wmc.addModifier(p.getUUID(), SEModifiers.CURSED, false);
+                wmc.addModifier(p.getUUID(), SEModifiers.FEATHER, false);
+                wmc.addModifier(p.getUUID(), NRModifiers.TAXED, false);
+                // 上游的诅咒是 CursedComponent 驱动的，只写 WorldModifierComponent 是个空壳
+                try {
+                    var cursed = pro.fazeclan.river.stupid_express.modifier.cursed.cca.CursedComponent.KEY.get(p);
+                    if (cursed != null && !cursed.isCursed()) {
+                        cursed.setCursed(p.getUUID());
+                        cursed.sync();
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+        wmc.sync();
+    }
+
+    public static void resetPlayer(Player player) {
+        ShionPlayerComponent comp = PathsroleComponents.getShionComponent(player);
+        if (comp != null) {
+            comp.clear();
+        }
+    }
+
+    public static void endRound(ServerLevel level) {
+        for (ServerPlayer sp : level.players()) {
+            ShionPlayerComponent comp = PathsroleComponents.getShionComponent(sp);
+            if (comp == null) continue;
+            if (comp.isSitting()) {
+                comp.exitBowlSitting(true);
+                GameUtils.teleportBackToRoom(sp);
+            }
+        }
+    }
+
+    @Override
+    public void onDeathByKiller(ServerPlayer holder, ServerPlayer source, ResourceLocation deathReason, RoleHookContext ctx) {
+        Player player = holder;
+        Player killer = source;
+        if (player.level().isClientSide()) return;
+
+        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());
+        if (gameWorld == null || !gameWorld.isRunning()) return;
+        if (!gameWorld.isRole(player, ModRoles.SHION)) return;
+
+        WorldModifierComponent wmc = WorldModifierComponent.KEY.get(player.level());
+        if (wmc == null) return;
+
+        if (killer instanceof ServerPlayer sk) {
+            wmc.addModifier(sk.getUUID(), SEModifiers.CURSED);
+            wmc.sync();
+            // 真正让诅咒生效的是 CursedComponent，光加修饰符没有任何效果
+            try {
+                var cursed = pro.fazeclan.river.stupid_express.modifier.cursed.cca.CursedComponent.KEY.get(sk);
+                if (cursed != null && !cursed.isCursed()) {
+                    cursed.setCursed(sk.getUUID());
+                    cursed.sync();
+                }
+            } catch (Throwable ignored) {
+            }
+            sk.displayClientMessage(
+                    Component.translatable("message.pathsrole.shion.curse_transfer")
+                            .withStyle(ChatFormatting.DARK_PURPLE),
+                    true);
+        }
+
+        if (killer instanceof ServerPlayer sk2
+                && gameWorld.getRole(sk2) != null && gameWorld.getRole(sk2).isInnocent()) {
+            for (ServerPlayer p : ((ServerLevel) player.level()).players()) {
+                if (gameWorld.getRole(p) != null && gameWorld.getRole(p).isKillerTeam()) {
+                    SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(p);
+                    if (shop != null) {
+                        shop.award(100, LedgerCategory.MODIFIER_EFFECT);
+                        shop.sync();
+                        p.displayClientMessage(
+                                Component.translatable("message.pathsrole.shion.killer_bounty")
+                                        .withStyle(ChatFormatting.GOLD),
+                                true);
+                    }
+                }
+            }
+        }
+
+        if (player instanceof ServerPlayer sp) {
+            sp.displayClientMessage(
+                    Component.translatable("message.pathsrole.shion.no_kill_reward")
+                            .withStyle(ChatFormatting.GRAY),
+                    true);
+        }
+    }
+
+    @Override
+    public InteractionResult useEntity(ServerPlayer holder, Entity entity, InteractionHand hand, RoleHookContext ctx) {
+        Player player = holder;
+        Level level = holder.level();
+        if (level.isClientSide()) return InteractionResult.PASS;
+        if (!(player instanceof ServerPlayer shion)) return InteractionResult.PASS;
+        if (!(entity instanceof Player target)) return InteractionResult.PASS;
+        if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
+
+        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level);
+        if (gameWorld == null || !gameWorld.isRunning()) return InteractionResult.PASS;
+        if (!gameWorld.isRole(shion, ModRoles.SHION)) return InteractionResult.PASS;
+
+        if (!PlayerParticipation.isActive(shion)
+                || shion.hasEffect(org.agmas.noellesroles.init.ModEffects.SKILL_BANED)) {
+            return InteractionResult.PASS;
+        }
+
+        ShionPlayerComponent comp = PathsroleComponents.getShionComponent(shion);
+        if (comp == null) return InteractionResult.PASS;
+
+        if (!comp.isSitting() && !shion.getMainHandItem().is(ModItems.BEGGING_BOWL)) return InteractionResult.PASS;
+        if (comp.isSitting() && shion.distanceToSqr(target) > 64.0) return InteractionResult.PASS;
+
+        if (shion == target) {
+            shion.displayClientMessage(
+                    Component.translatable("message.pathsrole.shion.no_self_beg")
+                            .withStyle(ChatFormatting.RED),
+                    true);
+            return InteractionResult.FAIL;
+        }
+
+        if (comp.isSitting()) {
+            if (comp.isBegPendingForTarget(target.getUUID())) {
+                shion.displayClientMessage(
+                        Component.translatable("message.pathsrole.shion.beg_already_waiting")
+                                .withStyle(ChatFormatting.RED),
+                        true);
+                return InteractionResult.FAIL;
+            }
+        } else {
+            if (comp.getBegTarget() != null) {
+                shion.displayClientMessage(
+                        Component.translatable("message.pathsrole.shion.beg_already_waiting")
+                                .withStyle(ChatFormatting.RED),
+                        true);
+                return InteractionResult.FAIL;
+            }
+        }
+
+        if (!comp.canBegTarget(target.getUUID())) {
+            int perPlayerCd = comp.getPerPlayerBegCooldown(target.getUUID());
+            if (perPlayerCd > 0) {
+                int remaining = perPlayerCd / 20;
+                shion.displayClientMessage(
+                        Component.translatable("message.pathsrole.shion.beg_cooldown", remaining)
+                                .withStyle(ChatFormatting.RED),
+                        true);
+            } else {
+                int remaining = comp.getBegCooldown() / 20;
+                shion.displayClientMessage(
+                        Component.translatable("message.pathsrole.shion.beg_cooldown", remaining)
+                                .withStyle(ChatFormatting.RED),
+                        true);
+            }
+            return InteractionResult.FAIL;
+        }
+
+        if (!PlayerParticipation.isActive(target)) return InteractionResult.PASS;
+
+        comp.setBegPendingTarget(target.getUUID());
+
+        BeggingRequestPayload payload = new BeggingRequestPayload(
+                shion.getUUID(), shion.getName().getString());
+        ServerPlayNetworking.send((ServerPlayer) target, payload);
+
+        shion.displayClientMessage(
+                Component.translatable("message.pathsrole.shion.beg_sent",
+                                target.getName().getString())
+                        .withStyle(ChatFormatting.GOLD),
+                true);
+
+        return InteractionResult.FAIL;
+    }
+
+    public static InteractionResult protectSeatedTarget(Entity target) {
+        return target instanceof Player player && isSittingShion(player) ? InteractionResult.FAIL : InteractionResult.PASS;
+    }
+
+    @Override
+    public Decision killerReward(ServerPlayer victim, ServerPlayer killer, ResourceLocation reason, RoleHookContext ctx) {
+        return Decision.DENY;
+    }
+
+    @Override
+    public Decision allowDeath(ServerPlayer player, ResourceLocation reason, RoleHookContext ctx) {
+        return isSittingShion(player) && !isSittingBypassReason(reason) ? Decision.DENY : Decision.PASS;
+    }
+
+    @Override
+    public Decision allowDeathByKiller(ServerPlayer player, ServerPlayer killer, ResourceLocation reason, RoleHookContext ctx) {
+        return isSittingShion(player) && !isSittingBypassReason(reason) ? Decision.DENY : Decision.PASS;
+    }
+
+    @Override
+    public Decision afterShieldAllowDeath(ServerPlayer player, ResourceLocation reason, RoleHookContext ctx) {
+        return isSittingShion(player) && !isSittingBypassReason(reason) ? Decision.DENY : Decision.PASS;
+    }
+
+    @Override
+    public Decision afterShieldAllowDeathByKiller(ServerPlayer player, ServerPlayer killer, ResourceLocation reason, RoleHookContext ctx) {
+        return isSittingShion(player) && !isSittingBypassReason(reason) ? Decision.DENY : Decision.PASS;
+    }
+
+    @Override
+    public InteractionResult attackEntity(ServerPlayer player, Entity target, InteractionHand hand, RoleHookContext ctx) {
+        return target instanceof Player && isSittingShion(player) ? InteractionResult.FAIL : InteractionResult.PASS;
+    }
+
+    public static void clearHelmet(ServerPlayer player, SREGameWorldComponent game) {
+        if (player.getServer().getTickCount() % 40 != 0 || !game.isRunning()) return;
+        var armor = player.getInventory().armor;
+        if (!armor.get(3).isEmpty()) armor.set(3, ItemStack.EMPTY);
+    }
+
+    public static RoleHooks hooks() {
+        var handler = new ShionEvents();
+        return RoleHooks.builder().combat(handler).lifecycle(handler).interaction(handler).build();
     }
 }

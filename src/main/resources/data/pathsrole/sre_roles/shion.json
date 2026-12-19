@@ -1,0 +1,30 @@
+{
+  "faction": "starrailexpress:loose_end",
+  "spawn": {
+    "max_count": 1
+  },
+  "skills": [
+    {
+      "slot": "primary_g",
+      "handler": "pathsrole:shion_bowl_sit",
+      "cooldown_ticks": 0,
+      "initial_charges": -1,
+      "show_on_hud": false
+    }
+  ],
+  "components": {
+    "starrailexpress:shop_catalog": {
+      "entries": [
+        {
+          "item": "pathsrole:bowl",
+          "cost": 50
+        },
+        {
+          "item": "pathsrole:cane",
+          "cost": 100
+        }
+      ]
+    }
+  },
+  "state_slot": "pathsrole:shion_player"
+}
