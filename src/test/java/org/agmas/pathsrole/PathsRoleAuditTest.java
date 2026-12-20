@@ -36,6 +36,31 @@ class PathsRoleAuditTest {
     }
 
     @Test
+    void roleEquipmentUsesTheReclaimableInitialItemPath() throws IOException {
+        Path root = getProjectDir().resolve("src/main/java/org/agmas/pathsrole");
+        String roles = Files.readString(root.resolve("init/ModRoles.java"));
+        for (String item : List.of("TMMItems.REVOLVER", "ModItems.REIMU_GOHEI",
+                "ModItems.REIMU_SPELL_CARD", "ModItems.BAN_LIST", "ModItems.BEGGING_BOWL")) {
+            assertTrue(roles.contains(item + ".getDefaultInstance()"), item);
+        }
+        for (String path : List.of("the_hunt/bountyhunter/BountyHunterEvents.java",
+                "equilibrium/reimu/ReimuEvents.java", "nihility/shion/ShionEvents.java")) {
+            String hooks = Files.readString(root.resolve("game/roles/paths").resolve(path));
+            int start = hooks.indexOf("void onAssigned(");
+            assertTrue(start >= 0);
+            assertFalse(hooks.substring(start, hooks.indexOf("\n    }", start)).contains("player.addItem("), path);
+        }
+    }
+
+    @Test
+    void bountyHunterUnlocksNightVisionWithInstinct() throws IOException {
+        String source = Files.readString(getProjectDir().resolve("src/main/java/org/agmas/pathsrole/init/ModRoles.java"));
+        int start = source.indexOf("registered(PathsroleComponents.BOUNTY_HUNTER_PLAYER_KEY)");
+        assertTrue(start > 0);
+        assertTrue(source.substring(start, source.indexOf(';', start)).contains(".setCanUseInstinctAndNightVision(true)"));
+    }
+
+    @Test
     void testSkinUrlValidatorBlocksSsrfAndOversizedResponses() throws IOException {
         assertTrue(SkinUrlValidator.isValidPlayerName("Steve_123"));
         assertFalse(SkinUrlValidator.isValidPlayerName(""));

@@ -567,8 +567,6 @@ public class ShionEvents implements RoleCombatHooks, RoleLifecycleHooks, RoleInt
 
     @Override
     public void onAssigned(ServerPlayer player, RoleHookContext ctx) {
-        player.addItem(ModItems.BEGGING_BOWL.getDefaultInstance());
-
         if (player.getInventory() != null && player.getInventory().armor != null
                 && !player.getInventory().armor.get(3).isEmpty()) {
             player.getInventory().armor.set(3, ItemStack.EMPTY);

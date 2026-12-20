@@ -12,7 +12,6 @@ import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.event.AllowPlayerDeathWithKiller;
 import io.wifi.starrailexpress.contract.match.PlayerParticipation;
-import io.wifi.starrailexpress.index.TMMItems;
 import java.util.UUID;
 import net.minecraft.ChatFormatting;
 import net.minecraft.world.entity.player.Player;
@@ -203,11 +202,16 @@ public class BountyHunterEvents implements RoleCombatHooks, RoleLifecycleHooks {
 
     @Override
     public void onAssigned(ServerPlayer player, RoleHookContext ctx) {
-        player.addItem(TMMItems.REVOLVER.getDefaultInstance());
         SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(player);
         if (shop != null) {
             shop.replaceBalance(100, LedgerCategory.MODIFIER_EFFECT);
         }
+    }
+
+    @Override
+    public void onLost(ServerPlayer holder, RoleHookContext ctx) {
+        var component = PathsroleComponents.BOUNTY_HUNTER_PLAYER_KEY.peek(holder);
+        if (component != null) component.releaseVision();
     }
 
     public static void initializeRound(ServerLevel level) {

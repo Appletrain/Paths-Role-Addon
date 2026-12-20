@@ -45,6 +45,9 @@ ClientTickingComponent {
     private UUID forcedTargetUUID = null;
     private String forcedTargetName = "";
     private boolean hasTempShield = false;
+    private static final int VISION_TICKS = 400;
+    private MobEffectInstance grantedVision;
+    private long visionExpiry;
 
     public BountyHunterPlayerComponent(Player player) {
         this.player = player;
@@ -54,7 +57,30 @@ ClientTickingComponent {
         return this.player;
     }
 
+    private boolean ownsVision(MobEffectInstance current) {
+        return current != null && current == grantedVision && current.getAmplifier() == 0
+                && !current.isInfiniteDuration()
+                && current.getDuration() <= visionExpiry - player.level().getGameTime() + 1;
+    }
+
+    // A potion or another skill may already supply night vision, or extend our instance.
+    private void refreshVision() {
+        var current = player.getEffect(MobEffects.NIGHT_VISION);
+        if (current != null && !ownsVision(current)) return;
+        if (player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, VISION_TICKS, 0, false, false, true))) {
+            grantedVision = player.getEffect(MobEffects.NIGHT_VISION);
+            visionExpiry = player.level().getGameTime() + VISION_TICKS;
+        }
+    }
+
+    void releaseVision() {
+        if (grantedVision == null) return;
+        if (ownsVision(player.getEffect(MobEffects.NIGHT_VISION))) player.removeEffect(MobEffects.NIGHT_VISION);
+        grantedVision = null;
+    }
+
     public void init() {
+        releaseVision();
         this.cooldownTicks = 0;
         this.targetUUID = null;
         this.targetName = "";
@@ -183,7 +209,7 @@ ClientTickingComponent {
                 player.removeEffect(MobEffects.BLINDNESS);
             }
             if (player.level().getGameTime() % 20L == 0L) {
-                player.addEffect(new MobEffectInstance(MobEffects.NIGHT_VISION, 400, 0, false, false, true));
+                refreshVision();
             }
         } catch (Exception ignored) {
         }

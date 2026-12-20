@@ -11,6 +11,7 @@ import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.api.TMMRoles;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.util.ShopEntry;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
@@ -25,6 +26,7 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import org.agmas.noellesroles.Noellesroles;
 import org.agmas.pathsrole.Paths;
 import org.agmas.pathsrole.PathsRoleMod;
@@ -58,6 +60,13 @@ public class ModRoles {
             return path;
         }
 
+        @Override
+        public List<ItemStack> getDefaultItems() {
+            return List.of(ModItems.REIMU_GOHEI.getDefaultInstance(),
+                    ModItems.REIMU_SPELL_CARD.getDefaultInstance(),
+                    ModItems.BAN_LIST.getDefaultInstance());
+        }
+
         public List<ShopEntry> getShopEntries() {
             return ReimuShopHandler.getEntries();
         }
@@ -83,6 +92,11 @@ public class ModRoles {
             return path;
         }
 
+        @Override
+        public List<ItemStack> getDefaultItems() {
+            return List.of(TMMItems.REVOLVER.getDefaultInstance());
+        }
+
         public List<ShopEntry> getShopEntries() {
             return BountyHunterShopHandler.getEntries();
         }
@@ -99,13 +113,18 @@ public class ModRoles {
             }
             return true;
         }
-    }.setComponentKey(registered(PathsroleComponents.BOUNTY_HUNTER_PLAYER_KEY)).setNeutralForKiller(true).setCanSeeCoin(true).setCanUseInstinct(true).setCanIgnoreBlackout(false).setCanEarnKillerCoinAwardsFromKills(true).setKillExtraCoinAwards(5).setInitialCoinCount(100).setDefaultEnableNeededPlayerCount(10).setDefaultMax(1).setDefaultEnableChance(10000);
+    }.setComponentKey(registered(PathsroleComponents.BOUNTY_HUNTER_PLAYER_KEY)).setNeutralForKiller(true).setCanSeeCoin(true).setCanUseInstinctAndNightVision(true).setCanIgnoreBlackout(false).setCanEarnKillerCoinAwardsFromKills(true).setKillExtraCoinAwards(5).setInitialCoinCount(100).setDefaultEnableNeededPlayerCount(10).setDefaultMax(1).setDefaultEnableChance(10000);
     public static final SRERole SHION = (SRERole)new CustomWinnerRole(SHION_ID, 0xFF7851A9, false, false, SRERole.MoodType.FAKE, -1, false){
 
         public Paths path = Paths.NIHILITY;
 
         public Paths getPath() {
             return path;
+        }
+
+        @Override
+        public List<ItemStack> getDefaultItems() {
+            return List.of(ModItems.BEGGING_BOWL.getDefaultInstance());
         }
 
         public List<ShopEntry> getShopEntries() {

@@ -60,7 +60,6 @@ import org.agmas.pathsrole.content.block.DonationBoxBlockEntity;
 import org.agmas.pathsrole.content.block.DonationBoxDataManager;
 import org.agmas.pathsrole.content.entity.YinYangOrbEntity;
 import org.agmas.pathsrole.init.ModBlocks;
-import org.agmas.pathsrole.init.ModItems;
 import org.agmas.pathsrole.init.ModModifiers;
 import org.agmas.pathsrole.init.ModRoles;
 import org.agmas.pathsrole.network.ReimuShieldBreakPacket;
@@ -559,9 +558,6 @@ public class ReimuEvents implements RoleCombatHooks, RoleLifecycleHooks {
 
     @Override
     public void onAssigned(ServerPlayer player, RoleHookContext ctx) {
-        player.addItem(ModItems.REIMU_GOHEI.getDefaultInstance());
-        player.addItem(ModItems.REIMU_SPELL_CARD.getDefaultInstance());
-        player.addItem(ModItems.BAN_LIST.getDefaultInstance());
         SREArmorPlayerComponent armor = SREArmorPlayerComponent.KEY.get(player);
         if (armor != null) {
             armor.addArmor();
