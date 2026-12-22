@@ -14,6 +14,20 @@ import net.minecraft.network.chat.Component;
 import org.agmas.pathsrole.util.ForcedSpawnPosStorage;
 
 public class ForceSpawnPosCommand {
+    static boolean sameSpawn(AreasWorldComponent.PosWithOrientation a, AreasWorldComponent.PosWithOrientation b) {
+        return a != null && a.pos.equals(b.pos) && a.yaw == b.yaw && a.pitch == b.pitch;
+    }
+
+    static boolean applyIfChanged(AreasWorldComponent.PosWithOrientation current, AreasWorldComponent.PosWithOrientation pos) {
+        if (!ForcedSpawnPosStorage.isForced()) {
+            ForcedSpawnPosStorage.setOriginalSpawnPos(current);
+        } else if (sameSpawn(current, pos) && sameSpawn(ForcedSpawnPosStorage.getForcedSpawnPos(), pos)) {
+            return false;
+        }
+        ForcedSpawnPosStorage.setForcedSpawnPos(pos);
+        return true;
+    }
+
     public static void register() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> dispatcher.register(
             LiteralArgumentBuilder.<CommandSourceStack>literal("forceSpawnPos")
@@ -32,12 +46,10 @@ public class ForceSpawnPosCommand {
                         float pitch = FloatArgumentType.getFloat(context, "pitch");
                         AreasWorldComponent.PosWithOrientation pos = new AreasWorldComponent.PosWithOrientation(x, y, z, yaw, pitch);
                         AreasWorldComponent areas = AreasWorldComponent.KEY.get(context.getSource().getLevel());
-                        if (!ForcedSpawnPosStorage.isForced()) {
-                            ForcedSpawnPosStorage.setOriginalSpawnPos(areas.getSpawnPos());
+                        if (applyIfChanged(areas.getSpawnPos(), pos)) {
+                            areas.setSpawnPos(pos);
+                            areas.sync();
                         }
-                        ForcedSpawnPosStorage.setForcedSpawnPos(pos);
-                        areas.setSpawnPos(pos);
-                        areas.sync();
                         context.getSource().sendSuccess(() -> Component.translatable("commands.pathsrole.forceSpawnPos.set",
                             String.format("%.1f", x), String.format("%.1f", y), String.format("%.1f", z),
                             String.format("%.1f", yaw), String.format("%.1f", pitch)

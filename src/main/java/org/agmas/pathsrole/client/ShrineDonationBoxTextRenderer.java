@@ -56,6 +56,13 @@ public final class ShrineDonationBoxTextRenderer {
     private static Object lastScanLevel = null;
     private static List<Label> cachedLabels = List.of();
 
+    public static void clear() {
+        lastScanLevel = null;
+        lastScanOrigin = null;
+        lastScanTick = Long.MIN_VALUE;
+        cachedLabels = List.of();
+    }
+
     public static void render(WorldRenderContext context) {
         Minecraft client = Minecraft.getInstance();
 

@@ -14,6 +14,16 @@ import net.minecraft.network.chat.Component;
 import org.agmas.pathsrole.util.ForcedReadyAreaStorage;
 
 public class ForceReadyAreaCommand {
+    static boolean applyIfChanged(AABB current, AABB area) {
+        if (!ForcedReadyAreaStorage.isForced()) {
+            ForcedReadyAreaStorage.setOriginalReadyArea(current);
+        } else if (area.equals(current) && area.equals(ForcedReadyAreaStorage.getForcedReadyArea())) {
+            return false;
+        }
+        ForcedReadyAreaStorage.setForcedReadyArea(area);
+        return true;
+    }
+
     public static void register() {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> dispatcher.register(
             LiteralArgumentBuilder.<CommandSourceStack>literal("forceReadyArea")
@@ -34,12 +44,10 @@ public class ForceReadyAreaCommand {
                         double z2 = DoubleArgumentType.getDouble(context, "z2");
                         AABB area = new AABB(Math.min(x1, x2), Math.min(y1, y2), Math.min(z1, z2), Math.max(x1, x2), Math.max(y1, y2), Math.max(z1, z2));
                         AreasWorldComponent areas = AreasWorldComponent.KEY.get(context.getSource().getLevel());
-                        if (!ForcedReadyAreaStorage.isForced()) {
-                            ForcedReadyAreaStorage.setOriginalReadyArea(areas.getReadyArea());
+                        if (applyIfChanged(areas.getReadyArea(), area)) {
+                            areas.setReadyArea(area);
+                            areas.sync();
                         }
-                        ForcedReadyAreaStorage.setForcedReadyArea(area);
-                        areas.setReadyArea(area);
-                        areas.sync(); // 同步准备区到所有客户端
                         context.getSource().sendSuccess(() -> Component.translatable("commands.pathsrole.forceReadyArea.set",
                             String.format("%.1f", area.minX), String.format("%.1f", area.minY), String.format("%.1f", area.minZ),
                             String.format("%.1f", area.maxX), String.format("%.1f", area.maxY), String.format("%.1f", area.maxZ)

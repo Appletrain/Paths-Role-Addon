@@ -104,12 +104,27 @@ implements RoleClientBootstrap.Initializer {
         org.agmas.pathsrole.client.HabiCoreClientGuardCompat.registerClientGuards();
         PigFormOffsets.loadFromJson();
 
+        net.fabricmc.fabric.api.resource.ResourceManagerHelper.get(net.minecraft.server.packs.PackType.CLIENT_RESOURCES)
+                .registerReloadListener(new net.fabricmc.fabric.api.resource.SimpleSynchronousResourceReloadListener() {
+                    @Override public net.minecraft.resources.ResourceLocation getFabricId() {
+                        return net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("pathsrole", "doll_skins");
+                    }
+                    @Override public void onResourceManagerReload(net.minecraft.server.packs.resources.ResourceManager manager) {
+                        org.agmas.pathsrole.client.renderer.SkinCache.invalidate();
+                    }
+                });
+
         // 断线/换服时必须清空所有会话态：隐藏名单、皮肤缓存、黑名单缓存、HUD 平滑值、人偶表单…
         // 原来一个 DISCONNECT 监听都没有，换服后会把上一个服务器/上一局的状态带过去。
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             try {
                 hiddenPlayerUuids.clear();
-                org.agmas.pathsrole.client.renderer.SkinCache.invalidate();
+                client.execute(() -> {
+                    if (client.getConnection() != null && client.getConnection() != handler) return;
+                    org.agmas.pathsrole.client.ShrineDonationBoxTextRenderer.clear();
+                    org.agmas.pathsrole.client.renderer.SkinTextureManager.clear();
+                    org.agmas.pathsrole.client.renderer.SkinCache.invalidate();
+                });
                 org.agmas.pathsrole.network.BanListResponsePayload.clearCache();
                 org.agmas.pathsrole.client.screen.DollCraftScreen.clearPersistedData();
                 org.agmas.pathsrole.client.ReimuStabilizationHud.resetClientCaches();

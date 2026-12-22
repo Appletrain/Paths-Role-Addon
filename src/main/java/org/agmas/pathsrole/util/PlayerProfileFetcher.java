@@ -10,13 +10,13 @@ import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 public class PlayerProfileFetcher {
 
     private static final String MOJANG_API_URL = "https://api.mojang.com/users/profiles/minecraft/";
     private static final String SESSION_SERVER_URL = "https://sessionserver.mojang.com/session/minecraft/profile/";
-    private static final Map<String, GameProfile> PROFILE_CACHE = new ConcurrentHashMap<>();
+    private static final Map<String, GameProfile> PROFILE_CACHE = com.google.common.cache.CacheBuilder.newBuilder()
+            .maximumSize(1024).<String, GameProfile>build().asMap();
     private static final long CACHE_TTL_MS = 300_000;
 
     public static GameProfile fetchGameProfile(String playerName) {

@@ -1,6 +1,5 @@
 package org.agmas.pathsrole.client.renderer;
 
-import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -13,12 +12,7 @@ import software.bernie.geckolib.cache.object.BakedGeoModel;
 import software.bernie.geckolib.renderer.GeoBlockRenderer;
 import org.agmas.pathsrole.content.block.PlayerDollBlockEntity;
 
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-
 public class DollBlockRenderer extends GeoBlockRenderer<PlayerDollBlockEntity> {
-
-    private static final Map<ResourceLocation, SkinLayers3DIntegration.SkinMeshes> meshCache = new ConcurrentHashMap<>();
 
     public DollBlockRenderer(BlockEntityRendererProvider.Context context) {
         super(new DollBlockModel());
@@ -115,10 +109,7 @@ public class DollBlockRenderer extends GeoBlockRenderer<PlayerDollBlockEntity> {
         ResourceLocation tex = SkinCache.getSkinTexture(ownerProfile);
         if (tex == null) return;
 
-        SkinLayers3DIntegration.SkinMeshes meshes = meshCache.computeIfAbsent(tex, id -> {
-            NativeImage img = SkinLayers3DIntegration.getSkinImage(id);
-            return SkinLayers3DIntegration.generateMeshes(img);
-        });
+        SkinLayers3DIntegration.SkinMeshes meshes = SkinLayers3DIntegration.meshes(tex);
         if (meshes == null || meshes.isEmpty()) return;
 
         float[] boneData = entity.boneData;

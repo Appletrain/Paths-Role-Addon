@@ -8,88 +8,77 @@ import net.minecraft.resources.ResourceLocation;
 import org.agmas.pathsrole.util.PlayerSkinUtil;
 
 import java.util.LinkedHashMap;
+import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.ConcurrentHashMap;
 
+/** Preview textures owned by the crafting screen. Only the client thread mutates these maps. */
 public class SkinTextureManager {
     private static final int MAX_CACHED_TEXTURES = 64;
-    private static final Map<ResourceLocation, Object> loadedTextures = new LinkedHashMap<>();
-    private static final Map<String, CompletableFuture<ResourceLocation>> loadingTextures = new ConcurrentHashMap<>();
-    private static final Map<String, Boolean> triedSkins = new ConcurrentHashMap<>();
-    private static final Map<String, ResourceLocation> nameCache = new ConcurrentHashMap<>();
-    private static final Map<String, ResourceLocation> uuidCache = new ConcurrentHashMap<>();
+    private static final LinkedHashMap<ResourceLocation, DynamicTexture> loadedTextures = new LinkedHashMap<>();
+    private static final Map<String, CompletableFuture<ResourceLocation>> loadingTextures = new java.util.HashMap<>();
+    private static final Map<String, Boolean> triedSkins = com.google.common.cache.CacheBuilder.newBuilder()
+            .maximumSize(512).<String, Boolean>build().asMap();
+    private static final Map<String, ResourceLocation> nameCache = com.google.common.cache.CacheBuilder.newBuilder()
+            .maximumSize(512).<String, ResourceLocation>build().asMap();
+    private static int generation;
 
     public static CompletableFuture<ResourceLocation> loadSkinForPlayer(String playerName) {
         return loadSkinForPlayer(playerName, null);
     }
 
     public static CompletableFuture<ResourceLocation> loadSkinForPlayer(String playerName, String skinUrl) {
-        if (playerName == null || playerName.isEmpty()) {
+        if (playerName == null || playerName.isEmpty()) return CompletableFuture.completedFuture(null);
+        boolean explicit = skinUrl != null && !skinUrl.isEmpty();
+        if (explicit && !org.agmas.pathsrole.util.SkinUrlValidator.isValidMojangTextureUrl(skinUrl)) {
             return CompletableFuture.completedFuture(null);
         }
-        String lower = playerName.toLowerCase();
-        if (skinUrl != null && !skinUrl.isEmpty()) {
-            return loadFromUrl(lower, skinUrl);
-        }
-        if (triedSkins.containsKey(lower)) {
-            return CompletableFuture.completedFuture(nameCache.get(lower));
-        }
-        if (loadingTextures.containsKey(lower)) {
-            return loadingTextures.get(lower);
-        }
-
-        CompletableFuture<ResourceLocation> future = CompletableFuture.supplyAsync(() -> {
-            try {
-                UUID uuid = PlayerSkinUtil.getUUIDFromName(playerName).get(10, java.util.concurrent.TimeUnit.SECONDS);
-                if (uuid != null) {
-                    ResourceLocation cached = uuidCache.get(uuid.toString());
-                    if (cached != null) {
-                        triedSkins.put(lower, true);
-                        nameCache.put(lower, cached);
-                        return cached;
-                    }
-                    ResourceLocation texId = PlayerSkinUtil.getSkinTextureId(uuid);
-                    if (loadedTextures.containsKey(texId)) {
-                        triedSkins.put(lower, true);
-                        nameCache.put(lower, texId);
-                        uuidCache.put(uuid.toString(), texId);
-                        return texId;
-                    }
-                    String url = PlayerSkinUtil.getSkinUrl(uuid).get(10, java.util.concurrent.TimeUnit.SECONDS);
-                    if (url != null) {
-                        NativeImage img = PlayerSkinImageLoader.downloadSkin(url).get(10, java.util.concurrent.TimeUnit.SECONDS);
-                        if (img != null) {
-                            registerTexture(texId, img);
-                            triedSkins.put(lower, true);
-                            nameCache.put(lower, texId);
-                            uuidCache.put(uuid.toString(), texId);
-                            return texId;
-                        }
-                    }
-                }
-
-                UUID offlineUuid = PlayerSkinUtil.getOfflineUUID(playerName);
-                GameProfile offlineProfile = new GameProfile(offlineUuid, playerName);
-                ResourceLocation skinCacheTex = SkinCache.getSkinTexture(offlineProfile);
-                if (skinCacheTex != null) {
-                    triedSkins.put(lower, true);
-                    nameCache.put(lower, skinCacheTex);
-                    return skinCacheTex;
-                }
-
-                triedSkins.put(lower, true);
-                return null;
-            } catch (Exception e) {
-                triedSkins.put(lower, true);
-                return null;
+        Minecraft mc = Minecraft.getInstance();
+        String name = playerName.toLowerCase(Locale.ROOT);
+        String key = explicit ? skinUrl : name;
+        if (triedSkins.containsKey(key)) return CompletableFuture.completedFuture(nameCache.get(key));
+        var pending = loadingTextures.get(key);
+        if (pending != null) return pending;
+        int request = generation;
+        CompletableFuture<ResourceLocation> result = explicit
+                ? load(PlayerSkinUtil.getSkinTextureIdFromUrl(skinUrl), CompletableFuture.completedFuture(skinUrl), request, mc)
+                : PlayerSkinUtil.getUUIDFromName(playerName).thenComposeAsync(uuid -> {
+                    if (generation != request || uuid == null) return CompletableFuture.completedFuture(null);
+                    ResourceLocation id = PlayerSkinUtil.getSkinTextureId(uuid);
+                    if (loadedTextures.containsKey(id)) return CompletableFuture.completedFuture(id);
+                    return load(id, PlayerSkinUtil.getSkinUrl(uuid), request, mc);
+                }, mc);
+        var future = result.handleAsync((texture, error) -> {
+            if (generation != request) return null;
+            if (texture == null && !explicit) {
+                texture = SkinCache.getSkinTexture(new GameProfile(PlayerSkinUtil.getOfflineUUID(playerName), playerName));
             }
-        });
-
-        loadingTextures.put(lower, future);
-        future.whenComplete((r, e) -> loadingTextures.remove(lower));
+            triedSkins.put(key, true);
+            if (texture != null) {
+                nameCache.put(key, texture);
+                nameCache.put(name, texture);
+            }
+            return texture;
+        }, mc);
+        loadingTextures.put(key, future);
+        future.whenComplete((texture, error) -> loadingTextures.remove(key, future));
         return future;
+    }
+
+    private static CompletableFuture<ResourceLocation> load(ResourceLocation id, CompletableFuture<String> url,
+                                                             int request, Minecraft mc) {
+        if (loadedTextures.containsKey(id)) return CompletableFuture.completedFuture(id);
+        return url.thenCompose(link -> link == null ? CompletableFuture.<NativeImage>completedFuture(null)
+                        : PlayerSkinImageLoader.downloadSkin(link))
+                .thenApplyAsync(image -> {
+                    if (image == null) return null;
+                    if (request != generation) {
+                        image.close();
+                        return null;
+                    }
+                    registerTexture(id, image);
+                    return id;
+                }, mc);
     }
 
     public static boolean isTextureLoaded(ResourceLocation texId) {
@@ -97,17 +86,17 @@ public class SkinTextureManager {
     }
 
     public static boolean hasTriedSkin(String name) {
-        return name == null || name.isEmpty() || triedSkins.containsKey(name.toLowerCase());
+        return name == null || name.isEmpty() || triedSkins.containsKey(name.toLowerCase(Locale.ROOT));
     }
 
     public static ResourceLocation getCachedTexture(String name) {
         if (name == null || name.isEmpty()) return null;
-        return nameCache.get(name.toLowerCase());
+        return nameCache.get(name.toLowerCase(Locale.ROOT));
     }
 
     public static void clearTriedSkin(String name) {
         if (name == null || name.isEmpty()) return;
-        String lower = name.toLowerCase();
+        String lower = name.toLowerCase(Locale.ROOT);
         triedSkins.remove(lower);
         loadingTextures.remove(lower);
         nameCache.remove(lower);
@@ -116,85 +105,36 @@ public class SkinTextureManager {
     public static void registerTexture(ResourceLocation texId, NativeImage image) {
         if (image == null) return;
         Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.getTextureManager() == null) return;
-        synchronized (loadedTextures) {
-            if (!loadedTextures.containsKey(texId)) {
-                DynamicTexture tex = new DynamicTexture(image);
-                mc.getTextureManager().register(texId, tex);
-                loadedTextures.put(texId, tex);
-                trimLoadedTextures(mc);
-            }
+        if (loadedTextures.containsKey(texId)) {
+            image.close();
+            return;
         }
-    }
-
-    private static void trimLoadedTextures(Minecraft mc) {
-        if (mc == null || mc.getTextureManager() == null) return;
-        while (loadedTextures.size() > MAX_CACHED_TEXTURES) {
-            var it = loadedTextures.entrySet().iterator();
-            if (!it.hasNext()) break;
-            var entry = it.next();
-            mc.getTextureManager().release(entry.getKey());
-            it.remove();
-        }
+        DynamicTexture texture = new DynamicTexture(image);
+        mc.getTextureManager().register(texId, texture);
+        loadedTextures.put(texId, texture);
+        if (loadedTextures.size() > MAX_CACHED_TEXTURES) releaseTexture(loadedTextures.firstEntry().getKey());
     }
 
     public static void cleanupByPlayerName(String playerName) {
-        if (playerName == null || playerName.isEmpty()) return;
-        String lower = playerName.toLowerCase();
-        triedSkins.remove(lower);
-        loadingTextures.remove(lower);
-        nameCache.remove(lower);
+        clearTriedSkin(playerName);
     }
 
     public static void releaseTexture(ResourceLocation texId) {
-        if (texId == null) return;
-        Minecraft mc = Minecraft.getInstance();
-        if (mc == null || mc.getTextureManager() == null) return;
-        synchronized (loadedTextures) {
-            if (loadedTextures.containsKey(texId)) {
-                mc.getTextureManager().release(texId);
-                loadedTextures.remove(texId);
-            }
-        }
+        if (texId == null || loadedTextures.remove(texId) == null) return;
+        nameCache.entrySet().removeIf(entry -> {
+            if (!texId.equals(entry.getValue())) return false;
+            triedSkins.remove(entry.getKey());
+            return true;
+        });
+        Minecraft.getInstance().getTextureManager().release(texId);
     }
 
-    private static CompletableFuture<ResourceLocation> loadFromUrl(String playerName, String skinUrl) {
-        if (!org.agmas.pathsrole.util.SkinUrlValidator.isValidMojangTextureUrl(skinUrl)) {
-            return CompletableFuture.completedFuture(null);
-        }
-        String key = "url_" + skinUrl.hashCode();
-        if (triedSkins.containsKey(key)) {
-            return CompletableFuture.completedFuture(nameCache.get(key));
-        }
-        if (loadingTextures.containsKey(key)) {
-            return loadingTextures.get(key);
-        }
-
-        CompletableFuture<ResourceLocation> future = CompletableFuture.supplyAsync(() -> {
-            try {
-                ResourceLocation texId = PlayerSkinUtil.getSkinTextureIdFromUrl(skinUrl);
-                if (loadedTextures.containsKey(texId)) {
-                    triedSkins.put(key, true);
-                    nameCache.put(key, texId);
-                    nameCache.put(playerName, texId);
-                    return texId;
-                }
-                NativeImage img = PlayerSkinImageLoader.downloadSkin(skinUrl).get(10, java.util.concurrent.TimeUnit.SECONDS);
-                if (img != null) {
-                    registerTexture(texId, img);
-                    triedSkins.put(key, true);
-                    nameCache.put(key, texId);
-                    nameCache.put(playerName, texId);
-                    return texId;
-                }
-            } catch (Exception ignored) {
-            }
-            triedSkins.put(key, true);
-            return null;
-        });
-
-        loadingTextures.put(key, future);
-        future.whenComplete((r, e) -> loadingTextures.remove(key));
-        return future;
+    public static void clear() {
+        generation++;
+        loadingTextures.clear();
+        triedSkins.clear();
+        nameCache.clear();
+        for (ResourceLocation id : loadedTextures.keySet()) Minecraft.getInstance().getTextureManager().release(id);
+        loadedTextures.clear();
     }
 }

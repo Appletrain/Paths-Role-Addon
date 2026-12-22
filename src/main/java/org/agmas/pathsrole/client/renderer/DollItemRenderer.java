@@ -16,13 +16,8 @@ import net.minecraft.world.item.component.CustomData;
 import software.bernie.geckolib.renderer.GeoItemRenderer;
 import org.agmas.pathsrole.content.item.PlayerDollItem;
 
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
-
 public class DollItemRenderer extends GeoItemRenderer<PlayerDollItem>
         implements BuiltinItemRendererRegistry.DynamicItemRenderer {
-
-    private static final Map<ResourceLocation, SkinLayers3DIntegration.SkinMeshes> meshCache = new ConcurrentHashMap<>();
 
     public DollItemRenderer() {
         super(new DollItemModel());
@@ -32,9 +27,6 @@ public class DollItemRenderer extends GeoItemRenderer<PlayerDollItem>
     public void renderByItem(ItemStack stack, ItemDisplayContext context, PoseStack poseStack,
                              MultiBufferSource buffer, int light, int overlay) {
         GameProfile profile = PlayerDollItem.getGameProfile(stack);
-        if (profile != null && SkinCache.isProfileComplete(profile)) {
-            SkinCache.updateCache(profile);
-        }
         ((DollItemModel) this.getGeoModel()).setProfile(profile);
 
         ResourceLocation tex = null;
@@ -71,10 +63,7 @@ public class DollItemRenderer extends GeoItemRenderer<PlayerDollItem>
         if (!SkinLayers3DIntegration.isEnabled()) return;
         if (tex == null) return;
 
-        SkinLayers3DIntegration.SkinMeshes meshes = meshCache.computeIfAbsent(tex, id -> {
-            com.mojang.blaze3d.platform.NativeImage img = SkinLayers3DIntegration.getSkinImage(id);
-            return SkinLayers3DIntegration.generateMeshes(img);
-        });
+        SkinLayers3DIntegration.SkinMeshes meshes = SkinLayers3DIntegration.meshes(tex);
         if (meshes == null || meshes.isEmpty()) return;
 
         SkinLayers3DIntegration.renderOverlay(ps, buffer, tex, meshes, boneData, light, overlay);

@@ -23,6 +23,17 @@ import java.util.Optional;
 public class SkinLayers3DIntegration {
 
     private static final boolean ENABLED;
+    // Item and block rendering run serially. renderBoneMesh resets each part before use.
+    private static final java.util.Map<ResourceLocation, SkinMeshes> MESHES =
+            com.google.common.cache.CacheBuilder.newBuilder().maximumSize(256)
+                    .<ResourceLocation, SkinMeshes>build().asMap();
+
+    static SkinMeshes meshes(ResourceLocation texture) {
+        return MESHES.computeIfAbsent(texture, SkinLayers3DIntegration::loadMeshes);
+    }
+
+    static void clearMeshes() { MESHES.clear(); }
+    static void forget(ResourceLocation texture) { MESHES.remove(texture); }
 
     private static Object meshHelper;
     private static Method create3DMeshMethod;
@@ -96,21 +107,23 @@ public class SkinLayers3DIntegration {
     /**
      * Try to get NativeImage from a registered texture.
      */
-    public static NativeImage getSkinImage(ResourceLocation textureId) {
-        if (!ENABLED) return null;
+    private static SkinMeshes loadMeshes(ResourceLocation textureId) {
+        if (!ENABLED) return SkinMeshes.EMPTY;
         try {
             Optional<net.minecraft.server.packs.resources.Resource> res =
                     Minecraft.getInstance().getResourceManager().getResource(textureId);
             if (res.isPresent()) {
-                return NativeImage.read(res.get().open());
+                try (NativeImage owned = NativeImage.read(res.get().open())) {
+                    return generateMeshes(owned);
+                }
             }
             AbstractTexture texture = Minecraft.getInstance().getTextureManager().getTexture(textureId);
             if (texture instanceof net.minecraft.client.renderer.texture.DynamicTexture dt) {
-                return dt.getPixels();
+                return generateMeshes(dt.getPixels()); // Borrowed from the texture manager.
             }
         } catch (Exception ignored) {
         }
-        return null;
+        return SkinMeshes.EMPTY;
     }
 
     /**

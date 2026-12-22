@@ -278,6 +278,9 @@ implements ModInitializer {
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             org.agmas.pathsrole.api.PlayerVisibilityAPI.clearAll();
             craftCooldowns.clear();
+            PlayerProfileFetcher.clearCache();
+            org.agmas.pathsrole.util.ForcedSpawnPosStorage.clear();
+            org.agmas.pathsrole.util.ForcedReadyAreaStorage.clear();
         });
         FlowerDollExplosionManager.registerEvents();
         org.agmas.pathsrole.content.item.TargetRevolverItem.registerEvents();
