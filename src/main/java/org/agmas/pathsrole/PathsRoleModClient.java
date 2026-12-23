@@ -90,6 +90,7 @@ implements RoleClientBootstrap.Initializer {
 
     private static final int BOUNTY_HUNTER_COLOR = 0xFFB22222;
     private static final int KILLER_TEAM_COLOR = 0xFF8B5A2B;
+    private static final int REIMU_INSTINCT_COLOR = 0xFFFF00FF;
 
     /**
      * 检查指定玩家是否被当前客户端隐藏（受 {@link org.agmas.pathsrole.api.PlayerVisibilityAPI} 控制）。
@@ -287,10 +288,14 @@ implements RoleClientBootstrap.Initializer {
                 if (isPlayerHidden(targetPlayer.getUUID())) {
                     return TrueFalseAndCustomResult.disallow();
                 }
-                if (RoleClient.game() != null && RoleClient.game().isRole(targetPlayer, ModRoles.REIMU)) {
-                    SRERole selfRole = RoleClient.game().getRole(self);
+                // SRE 5.1 会在客户端隐藏其他玩家的职业，不能用 RoleClient.isRole 识别灵梦；
+                // 改用所有人都会同步到的灵梦组件，并在直觉开启时直接返回品红色。
+                if (PathsroleComponents.REIMU_PLAYER_KEY.peek(targetPlayer) != null) {
+                    SRERole selfRole = RoleClient.game() != null ? RoleClient.game().getRole(self) : null;
                     if (selfRole != null && (selfRole.isKillerTeam() || selfRole.isNeutralForKiller() || selfRole.isNeutrals())) {
-                        return TrueFalseAndCustomResult.pass();
+                        return hasInstinct
+                                ? TrueFalseAndCustomResult.custom(REIMU_INSTINCT_COLOR)
+                                : TrueFalseAndCustomResult.disallow();
                     }
                     return TrueFalseAndCustomResult.disallow();
                 }
