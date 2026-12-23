@@ -39,6 +39,14 @@ public final class PathsPresentation {
         LivingEntityFeatureRendererRegistrationCallback.EVENT.register((type, renderer, helper, context) -> {
             if (renderer instanceof PlayerRenderer players) helper.register(new ShionButterflyHatLayer(players));
         });
+        // 阴谋家选目标时客户端名单里不显示紫苑（用同步过来的紫苑组件判断，无需知道她的职业）
+        io.wifi.starrailexpress.api.TargetSelectionFilter.registerClientUuidBlocker(uuid -> {
+            if (uuid == null) return false;
+            Minecraft client = Minecraft.getInstance();
+            if (client == null || client.level == null) return false;
+            var target = client.level.getPlayerByUUID(uuid);
+            return target != null && PathsroleComponents.SHION_PLAYER_KEY.peek(target) != null;
+        });
         PlayerPoseRenderRegistry.BEFORE_PLAYER.register(PigFormRenderer::render);
         PlayerPoseRenderRegistry.ARM_POSE.register((player, hand, pose) -> {
             var stack = player.getItemInHand(hand);

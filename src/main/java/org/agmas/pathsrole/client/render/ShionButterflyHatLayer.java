@@ -12,9 +12,7 @@ import net.minecraft.resources.ResourceLocation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 
-import io.wifi.starrailexpress.api.SRERole;
-import io.wifi.starrailexpress.api.role.RoleClient;
-import org.agmas.pathsrole.init.ModRoles;
+import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.joml.Matrix4f;
 import org.joml.Quaternionf;
 
@@ -41,13 +39,13 @@ public class ShionButterflyHatLayer extends RenderLayer<AbstractClientPlayer, Pl
 
         if (player == null || poseStack == null || bufferSource == null) return;
         if (this.model == null || this.model.head == null) return;
-        if (RoleClient.game() == null) return;
         // 隐身/被隐藏的玩家不画蝴蝶结，否则隐身时帽子会悬空暴露位置
         if (net.minecraft.client.Minecraft.getInstance().player != null
                 && player.isInvisibleTo(net.minecraft.client.Minecraft.getInstance().player)) return;
 
-        SRERole role = RoleClient.game().getRole(player.getUUID());
-        if (role == null || !role.identifier().equals(ModRoles.SHION_ID)) return;
+        // 新版上游对客户端隐藏了其他玩家的职业，不能再按职业判断；
+        // 紫苑专属组件只挂在紫苑身上且同步给所有客户端，用它判断即可。
+        if (PathsroleComponents.SHION_PLAYER_KEY.peek(player) == null) return;
 
         poseStack.pushPose();
         try {

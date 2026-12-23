@@ -100,6 +100,7 @@ implements ModInitializer {
         PathsroleComponents.init();
         PathsRules.register();
         org.agmas.pathsrole.compat.HabiCoreTargetGuardCompat.registerServerGuards();
+        registerShionConspiratorImmunity();
         org.agmas.pathsrole.content.entity.FlowerDollConfig.load();
         ModBlocks.init();
         ModBlockEntities.init();
@@ -303,6 +304,34 @@ implements ModInitializer {
         registerBroomAttack();
         registerSparkitemWarning();
         LOGGER.info("Paths Role Mod loaded!");
+    }
+
+    /**
+     * 紫苑不被阴谋家（noellesroles:conspirator）猜测：
+     * - 注册受保护职业：猜职业列表与服务端校验都不允许选择“紫苑”这个职业；
+     * - 注册目标拦截（仅阴谋家 → 紫苑）：阴谋家不能把紫苑选为猜测目标；
+     * - 客户端名单过滤见 PathsPresentation（阴谋家选人界面不显示紫苑）。
+     */
+    private static void registerShionConspiratorImmunity() {
+        io.wifi.starrailexpress.api.TargetSelectionFilter.registerProtectedRolePredicate(
+                roleId -> ModRoles.SHION_ID.equals(roleId));
+        final ResourceLocation conspiratorId = ResourceLocation.fromNamespaceAndPath("noellesroles", "conspirator");
+        io.wifi.starrailexpress.api.TargetSelectionFilter.registerServerTargetBlocker((caster, targetUuid) -> {
+            if (caster == null || targetUuid == null || caster.level() == null) {
+                return false;
+            }
+            io.wifi.starrailexpress.cca.SREGameWorldComponent gameWorld =
+                    io.wifi.starrailexpress.cca.SREGameWorldComponent.KEY.getNullable(caster.level());
+            if (gameWorld == null) {
+                return false;
+            }
+            io.wifi.starrailexpress.api.SRERole casterRole = gameWorld.getRole(caster);
+            if (casterRole == null || !conspiratorId.equals(casterRole.identifier())) {
+                return false;
+            }
+            Player target = caster.level().getPlayerByUUID(targetUuid);
+            return target != null && gameWorld.isRole(target, ModRoles.SHION);
+        });
     }
 
     public static ResourceLocation id(String path) {
