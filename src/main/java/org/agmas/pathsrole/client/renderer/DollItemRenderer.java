@@ -27,17 +27,12 @@ public class DollItemRenderer extends GeoItemRenderer<PlayerDollItem>
     public void renderByItem(ItemStack stack, ItemDisplayContext context, PoseStack poseStack,
                              MultiBufferSource buffer, int light, int overlay) {
         GameProfile profile = PlayerDollItem.getGameProfile(stack);
-        ((DollItemModel) this.getGeoModel()).setProfile(profile);
-
-        ResourceLocation tex = null;
-        if (profile != null) {
-            tex = SkinCache.getSkinTexture(profile);
-        }
+        DollItemModel itemModel = (DollItemModel) this.getGeoModel();
+        itemModel.setProfile(profile);
+        itemModel.setSkinUrl(PlayerDollItem.getSkinUrl(stack));
 
         float[] boneData = getBoneDataFromStack(stack);
-        if (boneData != null && boneData.length > 0) {
-            applyBoneData(boneData);
-        }
+        applyBoneData(boneData);
 
         if (boneData != null && boneData.length > 21 && boneData[21] > 0) {
             float scale = boneData[21];
@@ -47,26 +42,12 @@ public class DollItemRenderer extends GeoItemRenderer<PlayerDollItem>
             poseStack.scale(scale, 1f, scale);
             poseStack.translate(-0.5f, 0f, -0.5f);
             super.renderByItem(stack, context, poseStack, buffer, light, overlay);
-            render3DOverlay(poseStack, buffer, tex, boneData, light, overlay);
             poseStack.popPose();
         } else {
             super.renderByItem(stack, context, poseStack, buffer, light, overlay);
-            render3DOverlay(poseStack, buffer, tex, boneData, light, overlay);
         }
 
         renderEquippedItems(stack, poseStack, buffer, light, overlay);
-    }
-
-    private void render3DOverlay(PoseStack ps, MultiBufferSource buffer,
-                                  ResourceLocation tex, float[] boneData,
-                                  int light, int overlay) {
-        if (!SkinLayers3DIntegration.isEnabled()) return;
-        if (tex == null) return;
-
-        SkinLayers3DIntegration.SkinMeshes meshes = SkinLayers3DIntegration.meshes(tex);
-        if (meshes == null || meshes.isEmpty()) return;
-
-        SkinLayers3DIntegration.renderOverlay(ps, buffer, tex, meshes, boneData, light, overlay);
     }
 
     private float[] getBoneDataFromStack(ItemStack stack) {
@@ -102,33 +83,7 @@ public class DollItemRenderer extends GeoItemRenderer<PlayerDollItem>
     private void applyBoneData(float[] boneData) {
         var model = getGeoModel().getBakedModel(
                 getGeoModel().getModelResource((PlayerDollItem) null));
-        if (model == null) return;
-        if (boneData.length > 2) {
-            model.getBone("Head").ifPresent(b -> { b.setRotX(safe(boneData[0])); b.setRotY(safe(boneData[1])); b.setRotZ(safe(boneData[2])); });
-        }
-        if (boneData.length > 5) {
-            model.getBone("RightArm").ifPresent(b -> { b.setRotX(safe(boneData[3])); b.setRotY(safe(boneData[4])); b.setRotZ(safe(boneData[5])); });
-        }
-        if (boneData.length > 8) {
-            model.getBone("LeftArm").ifPresent(b -> { b.setRotX(safe(boneData[6])); b.setRotY(safe(boneData[7])); b.setRotZ(safe(boneData[8])); });
-        }
-        if (boneData.length > 11) {
-            model.getBone("RightLeg").ifPresent(b -> { b.setRotX(safe(boneData[9])); b.setRotY(safe(boneData[10])); b.setRotZ(safe(boneData[11])); });
-        }
-        if (boneData.length > 14) {
-            model.getBone("RightLeg").ifPresent(b -> { b.setPosX(safe(boneData[12])); b.setPosY(safe(boneData[13])); b.setPosZ(safe(boneData[14])); });
-        }
-        if (boneData.length > 17) {
-            model.getBone("LeftLeg").ifPresent(b -> { b.setRotX(safe(boneData[15])); b.setRotY(safe(boneData[16])); b.setRotZ(safe(boneData[17])); });
-        }
-        if (boneData.length > 20) {
-            model.getBone("LeftLeg").ifPresent(b -> { b.setPosX(safe(boneData[18])); b.setPosY(safe(boneData[19])); b.setPosZ(safe(boneData[20])); });
-        }
-    }
-
-    private static float safe(float v) {
-        if (Float.isNaN(v) || Float.isInfinite(v)) return 0f;
-        return v;
+        DollBlockRenderer.resetAndApplyBones(model, boneData);
     }
 
     private void renderEquippedItems(ItemStack dollStack, PoseStack poseStack,

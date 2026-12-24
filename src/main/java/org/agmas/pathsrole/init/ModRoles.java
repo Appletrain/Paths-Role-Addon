@@ -32,6 +32,7 @@ import org.agmas.pathsrole.Paths;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 
+import org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.ReimuInstinctVisibility;
 import org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.ReimuShopHandler;
 import org.agmas.pathsrole.game.roles.paths.elation.kira.KiraShopHandler;
 import io.wifi.starrailexpress.cca.SREPlayerTaskComponent;
@@ -46,6 +47,7 @@ import org.jetbrains.annotations.Nullable;
 public class ModRoles {
     private static final Map<UUID, Long> PIG_FLIGHT_END_TICKS = new HashMap<>();
     public static final ResourceLocation REIMU_ID = PathsRoleMod.id("reimu");
+    public static final int REIMU_INSTINCT_COLOR = ReimuInstinctVisibility.REIMU_INSTINCT_COLOR;
     public static final ResourceLocation BOUNTY_HUNTER_ID = PathsRoleMod.id("bounty_hunter");
     public static final ResourceLocation SHION_ID = PathsRoleMod.id("shion");
     public static final ResourceLocation KIRA_ID = PathsRoleMod.id("kira");
@@ -83,7 +85,7 @@ public class ModRoles {
             }
             return super.afterShieldAllowDeath(victim, killer, deathReason, spawnBody);
         }
-    }.setComponentKey(registered(PathsroleComponents.REIMU_PLAYER_KEY)).setCanSeeCoin(true).setCanUseInstinct(false).setBeSeenInstinctType(InstinctType.NONE, InstinctType.custom(0xFF00FF)).setCanIgnoreBlackout(true).setDefaultEnableChance(1);
+    }.setComponentKey(registered(PathsroleComponents.REIMU_PLAYER_KEY)).setCanSeeCoin(true).setCanUseInstinct(false).setBeSeenInstinctType(InstinctType.NONE, InstinctType.custom(REIMU_INSTINCT_COLOR)).setCanIgnoreBlackout(true).setDefaultEnableChance(1);
     public static final SRERole BOUNTY_HUNTER = (SRERole)new NormalRole(BOUNTY_HUNTER_ID, 0xFFB08060, false, false, SRERole.MoodType.FAKE, -1, false){
 
         public Paths path = Paths.THE_HUNT;

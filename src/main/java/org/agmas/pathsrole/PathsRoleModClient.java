@@ -288,9 +288,11 @@ implements RoleClientBootstrap.Initializer {
                 if (isPlayerHidden(targetPlayer.getUUID())) {
                     return TrueFalseAndCustomResult.disallow();
                 }
-                // SRE 5.1 会在客户端隐藏其他玩家的职业，不能用 RoleClient.isRole 识别灵梦；
-                // 改用所有人都会同步到的灵梦组件，并在直觉开启时直接返回品红色。
-                if (PathsroleComponents.REIMU_PLAYER_KEY.peek(targetPlayer) != null) {
+                // Role View v2 enforces Reimu's instinct visibility/color server-side via ReimuInstinctVisibility;
+                // keep this client fallback using the synced Reimu component (or locally known role) so SRE 5.1 role
+                // hiding does not break the magenta killer-instinct highlight.
+                if (PathsroleComponents.REIMU_PLAYER_KEY.peek(targetPlayer) != null
+                        || (RoleClient.game() != null && RoleClient.game().isRole(targetPlayer, ModRoles.REIMU))) {
                     SRERole selfRole = RoleClient.game() != null ? RoleClient.game().getRole(self) : null;
                     if (selfRole != null && (selfRole.isKillerTeam() || selfRole.isNeutralForKiller() || selfRole.isNeutrals())) {
                         return hasInstinct

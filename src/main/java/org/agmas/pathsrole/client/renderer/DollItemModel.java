@@ -12,15 +12,20 @@ public class DollItemModel extends GeoModel<PlayerDollItem> {
     private static final ResourceLocation ALEX_MODEL = ResourceLocation.fromNamespaceAndPath("pathsrole", "geo/steve.geo.json");
 
     private GameProfile currentProfile;
+    private String currentSkinUrl;
 
     public void setProfile(GameProfile profile) {
         this.currentProfile = profile;
     }
 
+    public void setSkinUrl(String skinUrl) {
+        this.currentSkinUrl = skinUrl;
+    }
+
     @Override
     public ResourceLocation getModelResource(PlayerDollItem obj) {
         if (currentProfile != null) {
-            PlayerSkin.Model model = SkinCache.getSkinModel(currentProfile);
+            PlayerSkin.Model model = SkinCache.getSkinModel(currentProfile, currentSkinUrl);
             if (model == PlayerSkin.Model.SLIM) {
                 return ALEX_MODEL;
             }
@@ -31,8 +36,9 @@ public class DollItemModel extends GeoModel<PlayerDollItem> {
 
     @Override
     public ResourceLocation getTextureResource(PlayerDollItem obj) {
-        if (currentProfile != null) {
-            return SkinCache.getSkinTexture(currentProfile);
+        ResourceLocation tex = SkinCache.getSkinTexture(currentProfile, currentSkinUrl);
+        if (tex != null) {
+            return tex;
         }
         return net.minecraft.client.resources.DefaultPlayerSkin.getDefaultTexture();
     }

@@ -21,42 +21,80 @@ public class SkinCache {
             com.google.common.cache.CacheBuilder.newBuilder().maximumSize(512).<String, Boolean>build().asMap());
     private static int generation;
 
-    record SkinCacheEntry(ResourceLocation texture, PlayerSkin.Model model, String property, long retryAt) {}
+    record SkinCacheEntry(ResourceLocation texture, PlayerSkin.Model model, String property, String skinUrl, long retryAt) {}
 
     public static ResourceLocation getSkinTexture(GameProfile profile) {
-        return profile == null ? null : lookup(profile).texture;
+        return getSkinTexture(profile, null);
+    }
+
+    public static ResourceLocation getSkinTexture(GameProfile profile, String fallbackSkinUrl) {
+        if (profile == null) {
+            return getTextureFromUrl(fallbackSkinUrl);
+        }
+        return lookup(profile, fallbackSkinUrl).texture;
     }
 
     public static PlayerSkin.Model getSkinModel(GameProfile profile) {
-        return profile == null ? PlayerSkin.Model.WIDE : lookup(profile).model;
+        return getSkinModel(profile, null);
+    }
+
+    public static PlayerSkin.Model getSkinModel(GameProfile profile, String fallbackSkinUrl) {
+        return profile == null ? PlayerSkin.Model.WIDE : lookup(profile, fallbackSkinUrl).model;
     }
 
     // A profile can be completed asynchronously. Never pin its initial default skin.
-    private static SkinCacheEntry lookup(GameProfile profile) {
-        return lookup(profile, net.minecraft.Util.getMillis(),
-                owner -> Minecraft.getInstance().getSkinManager().getInsecureSkin(owner));
+    private static SkinCacheEntry lookup(GameProfile profile, String fallbackSkinUrl) {
+        return lookup(profile, fallbackSkinUrl, net.minecraft.Util.getMillis(),
+                owner -> Minecraft.getInstance().getSkinManager().getInsecureSkin(owner),
+                SkinCache::getTextureFromUrl);
     }
 
     static SkinCacheEntry lookup(GameProfile profile, long now, java.util.function.Function<GameProfile, PlayerSkin> resolve) {
-        return lookup(profile, now, resolve, SkinCache::getTextureFromProfileUrl);
+        return lookup(profile, null, now, resolve, SkinCache::getTextureFromUrl);
     }
 
     static SkinCacheEntry lookup(GameProfile profile, long now, java.util.function.Function<GameProfile, PlayerSkin> resolve,
                                  java.util.function.Function<GameProfile, ResourceLocation> fallback) {
+        return lookup(profile, null, now, resolve, ignoredUrl -> fallback.apply(profile));
+    }
+
+    static SkinCacheEntry lookup(GameProfile profile, String fallbackSkinUrl, long now,
+                                 java.util.function.Function<GameProfile, PlayerSkin> resolve,
+                                 java.util.function.Function<String, ResourceLocation> urlFallback) {
         String key = getCacheKey(profile);
         SkinCacheEntry entry = cache.get(key);
         String property = isProfileComplete(profile) ? profile.getProperties().get("textures").iterator().next().value() : null;
-        if (entry != null && now < entry.retryAt && java.util.Objects.equals(property, entry.property)) return entry;
+        String profileUrl = GameProfileHelper.extractSkinUrl(profile);
+        String validFallback = org.agmas.pathsrole.util.SkinUrlValidator.isValidSkinTextureUrl(fallbackSkinUrl)
+                ? fallbackSkinUrl.trim() : null;
+        String effectiveUrl = profileUrl != null ? profileUrl : validFallback;
+
+        if (entry != null && now < entry.retryAt
+                && java.util.Objects.equals(property, entry.property)
+                && java.util.Objects.equals(effectiveUrl, entry.skinUrl)) {
+            return entry;
+        }
         PlayerSkin skin = resolve.apply(profile);
         ResourceLocation texture = skin.texture();
+        PlayerSkin.Model model = skin.model();
         // A downloaded fallback has no model metadata. Keep checking until the skin manager is ready.
         boolean pending = isDefaultTexture(texture);
-        if (property != null && pending) {
-            ResourceLocation alternate = fallback.apply(profile);
-            if (alternate != null) texture = alternate;
+        if ((property != null || effectiveUrl != null) && pending) {
+            ResourceLocation alternate = urlFallback.apply(effectiveUrl);
+            if (alternate != null) {
+                texture = alternate;
+                String profileModel = GameProfileHelper.extractSkinModel(profile);
+                if ("slim".equalsIgnoreCase(profileModel)) {
+                    model = PlayerSkin.Model.SLIM;
+                } else if ("default".equalsIgnoreCase(profileModel)) {
+                    model = PlayerSkin.Model.WIDE;
+                }
+            }
         }
-        long retry = property == null || pending ? now + 250L : Long.MAX_VALUE;
-        entry = new SkinCacheEntry(texture, skin.model(), property, retry);
+        boolean nonMojangUrl = effectiveUrl != null && !org.agmas.pathsrole.util.SkinUrlValidator.isValidMojangTextureUrl(effectiveUrl);
+        long retry = (property == null && effectiveUrl == null) || (pending && !(nonMojangUrl && !isDefaultTexture(texture)))
+                ? now + 250L : Long.MAX_VALUE;
+        entry = new SkinCacheEntry(texture, model, property, effectiveUrl, retry);
         cache.put(key, entry);
         return entry;
     }
@@ -64,31 +102,31 @@ public class SkinCache {
     public static void updateCache(GameProfile profile) {
         if (isProfileComplete(profile)) {
             invalidate(profile);
-            lookup(profile);
+            lookup(profile, null);
         }
     }
 
-    private static ResourceLocation getTextureFromProfileUrl(GameProfile profile) {
-        String url = GameProfileHelper.extractSkinUrl(profile);
-        if (!org.agmas.pathsrole.util.SkinUrlValidator.isValidMojangTextureUrl(url)) return null;
-        ResourceLocation existing = urlToTexture.get(url);
-        if (existing != null || failedUrls.contains(url) || !downloadingUrls.add(url)) return existing;
+    private static ResourceLocation getTextureFromUrl(String url) {
+        if (!org.agmas.pathsrole.util.SkinUrlValidator.isValidSkinTextureUrl(url)) return null;
+        String cleanUrl = url.trim();
+        ResourceLocation existing = urlToTexture.get(cleanUrl);
+        if (existing != null || failedUrls.contains(cleanUrl) || !downloadingUrls.add(cleanUrl)) return existing;
         int request = generation;
         Minecraft mc = Minecraft.getInstance();
-        PlayerSkinImageLoader.downloadSkin(url).whenCompleteAsync((image, failure) -> {
+        PlayerSkinImageLoader.downloadSkin(cleanUrl).whenCompleteAsync((image, failure) -> {
             if (generation != request) {
                 if (image != null) image.close();
                 return;
             }
-            downloadingUrls.remove(url);
+            downloadingUrls.remove(cleanUrl);
             if (image == null) {
-                failedUrls.add(url);
+                failedUrls.add(cleanUrl);
                 return;
             }
             ResourceLocation id = ResourceLocation.fromNamespaceAndPath("pathsrole", "skin_cache_"
-                    + UUID.nameUUIDFromBytes(url.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+                    + UUID.nameUUIDFromBytes(cleanUrl.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
             mc.getTextureManager().register(id, new DynamicTexture(image));
-            urlToTexture.put(url, id);
+            urlToTexture.put(cleanUrl, id);
             if (urlToTexture.size() > 256) {
                 ResourceLocation old = urlToTexture.pollFirstEntry().getValue();
                 cache.values().removeIf(entry -> old.equals(entry.texture));

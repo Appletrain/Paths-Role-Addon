@@ -22,6 +22,10 @@ public class PlayerSkinUtil {
 
     private static final String MOJANG_API = "https://api.mojang.com";
     private static final String SESSION_SERVER = "https://sessionserver.mojang.com";
+    private static final String LITTLESKIN_CSL = "https://littleskin.cn/csl/";
+    private static final String LITTLESKIN_TEXTURES = "https://littleskin.cn/textures/";
+    private static final String BLESSINGSKIN_CSL = "http://skin.prinzeugen.net/";
+    private static final String BLESSINGSKIN_TEXTURES = "http://skin.prinzeugen.net/textures/";
 
     public static UUID getOfflineUUID(String name) {
         return UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
@@ -29,41 +33,96 @@ public class PlayerSkinUtil {
 
     public static CompletableFuture<UUID> getUUIDFromName(String name) {
         return CompletableFuture.supplyAsync(() -> {
-            if (!SkinUrlValidator.isValidPlayerName(name)) {
-                return null;
-            }
-            String url = MOJANG_API + "/users/profiles/minecraft/" + name;
-            if (!SkinUrlValidator.isValidMojangApiUrl(url)) {
-                return getOfflineUUID(name);
-            }
-            try {
-                HttpRequest req = HttpRequest.newBuilder()
-                        .uri(URI.create(url))
-                        .timeout(java.time.Duration.ofSeconds(5))
-                        .GET().build();
-                HttpResponse<InputStream> resp = HTTP_CLIENT.send(req, HttpResponse.BodyHandlers.ofInputStream());
-                if (resp.statusCode() == 200) {
-                    byte[] bodyBytes = SkinUrlValidator.readBoundedBytes(resp.body(), SkinUrlValidator.MAX_JSON_BYTES);
-                    if (bodyBytes != null && bodyBytes.length > 0) {
-                        JsonObject json = GSON.fromJson(new String(bodyBytes, StandardCharsets.UTF_8), JsonObject.class);
-                        if (json != null && json.has("id")) {
-                            return uuidFromString(json.get("id").getAsString());
-                        }
-                    }
-                } else if (resp.body() != null) {
-                    resp.body().close();
-                }
-            } catch (Exception ignored) {
-            }
-            return getOfflineUUID(name);
+            UUID mojang = fetchMojangUuidSync(name);
+            return mojang != null ? mojang : (SkinUrlValidator.isValidPlayerName(name) ? getOfflineUUID(name) : null);
         });
     }
 
+    private static UUID fetchMojangUuidSync(String name) {
+        if (!SkinUrlValidator.isValidPlayerName(name)) {
+            return null;
+        }
+        String url = MOJANG_API + "/users/profiles/minecraft/" + name;
+        if (!SkinUrlValidator.isValidMojangApiUrl(url)) {
+            return null;
+        }
+        try {
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .timeout(java.time.Duration.ofSeconds(5))
+                    .GET().build();
+            HttpResponse<InputStream> resp = HTTP_CLIENT.send(req, HttpResponse.BodyHandlers.ofInputStream());
+            if (resp.statusCode() == 200) {
+                byte[] bodyBytes = SkinUrlValidator.readBoundedBytes(resp.body(), SkinUrlValidator.MAX_JSON_BYTES);
+                if (bodyBytes != null && bodyBytes.length > 0) {
+                    JsonObject json = GSON.fromJson(new String(bodyBytes, StandardCharsets.UTF_8), JsonObject.class);
+                    if (json != null && json.has("id")) {
+                        return uuidFromString(json.get("id").getAsString());
+                    }
+                }
+            } else if (resp.body() != null) {
+                resp.body().close();
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
     public static CompletableFuture<String> getSkinUrlForName(String name) {
-        return getUUIDFromName(name).thenCompose(uuid -> {
-            if (uuid == null) return CompletableFuture.completedFuture(null);
-            return getSkinUrl(uuid);
+        return CompletableFuture.supplyAsync(() -> {
+            if (!SkinUrlValidator.isValidPlayerName(name)) {
+                return null;
+            }
+            UUID mojangUuid = fetchMojangUuidSync(name);
+            if (mojangUuid != null) {
+                String mojangUrl = getSkinUrl(mojangUuid).join();
+                if (mojangUrl != null) {
+                    return mojangUrl;
+                }
+            }
+            String lsUrl = fetchCslSkinUrlWithCaseFallback(name, LITTLESKIN_CSL, LITTLESKIN_TEXTURES);
+            if (lsUrl != null) {
+                return lsUrl;
+            }
+            return fetchCslSkinUrlWithCaseFallback(name, BLESSINGSKIN_CSL, BLESSINGSKIN_TEXTURES);
         });
+    }
+
+    private static String fetchCslSkinUrlWithCaseFallback(String name, String apiBaseUrl, String textureBaseUrl) {
+        String url = fetchCslSkinUrlSync(apiBaseUrl + name + ".json", textureBaseUrl);
+        if (url != null) {
+            return url;
+        }
+        String lower = name.toLowerCase(java.util.Locale.ROOT);
+        if (!lower.equals(name)) {
+            return fetchCslSkinUrlSync(apiBaseUrl + lower + ".json", textureBaseUrl);
+        }
+        return null;
+    }
+
+    private static String fetchCslSkinUrlSync(String apiUrl, String textureBaseUrl) {
+        if (!SkinUrlValidator.isValidSkinApiUrl(apiUrl)) {
+            return null;
+        }
+        try {
+            HttpRequest req = HttpRequest.newBuilder()
+                    .uri(URI.create(apiUrl))
+                    .header("User-Agent", "PathsRole/1.1.0")
+                    .timeout(java.time.Duration.ofSeconds(5))
+                    .GET().build();
+            HttpResponse<InputStream> resp = HTTP_CLIENT.send(req, HttpResponse.BodyHandlers.ofInputStream());
+            if (resp.statusCode() == 200) {
+                byte[] bodyBytes = SkinUrlValidator.readBoundedBytes(resp.body(), SkinUrlValidator.MAX_JSON_BYTES);
+                if (bodyBytes != null && bodyBytes.length > 0) {
+                    var skin = PlayerProfileFetcher.parseCslSkin(new String(bodyBytes, StandardCharsets.UTF_8), textureBaseUrl);
+                    return skin != null ? skin.url() : null;
+                }
+            } else if (resp.body() != null) {
+                resp.body().close();
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
     }
 
     public static CompletableFuture<String> getSkinUrl(UUID uuid) {
@@ -101,7 +160,7 @@ public class PlayerSkinUtil {
                             JsonObject texObj = textures.getAsJsonObject("textures");
                             if (texObj != null && texObj.has("SKIN")) {
                                 String skinUrl = texObj.getAsJsonObject("SKIN").get("url").getAsString();
-                                return SkinUrlValidator.isValidMojangTextureUrl(skinUrl) ? skinUrl : null;
+                                return SkinUrlValidator.isValidSkinTextureUrl(skinUrl) ? skinUrl : null;
                             }
                         }
                     }
@@ -115,7 +174,7 @@ public class PlayerSkinUtil {
     }
 
     public static CompletableFuture<byte[]> downloadSkinBytes(String url) {
-        if (!SkinUrlValidator.isValidMojangTextureUrl(url)) {
+        if (!SkinUrlValidator.isValidSkinTextureUrl(url)) {
             return CompletableFuture.completedFuture(null);
         }
         return CompletableFuture.supplyAsync(() -> {

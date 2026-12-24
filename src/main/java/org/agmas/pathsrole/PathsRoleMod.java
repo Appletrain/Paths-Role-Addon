@@ -180,8 +180,11 @@ implements ModInitializer {
 
                 java.util.concurrent.CompletableFuture.runAsync(() -> {
                     var resolvedProfile = onlineProfile;
-                    if (resolvedProfile == null) {
-                        resolvedProfile = PlayerProfileFetcher.fetchGameProfile(playerName);
+                    if (resolvedProfile == null || !resolvedProfile.getProperties().containsKey("textures")) {
+                        var fetched = PlayerProfileFetcher.fetchGameProfile(playerName);
+                        if (fetched != null && (resolvedProfile == null || fetched.getProperties().containsKey("textures"))) {
+                            resolvedProfile = fetched;
+                        }
                     }
                     final var finalProfile = resolvedProfile;
 
@@ -189,7 +192,7 @@ implements ModInitializer {
                     if (skinUrl == null && finalProfile != null) {
                         skinUrl = GameProfileHelper.extractSkinUrl(finalProfile);
                     }
-                    final String finalSkinUrl = SkinUrlValidator.isValidMojangTextureUrl(skinUrl) ? skinUrl : null;
+                    final String finalSkinUrl = SkinUrlValidator.isValidSkinTextureUrl(skinUrl) ? skinUrl : null;
 
                     if (!server.isRunning()) {
                         return;

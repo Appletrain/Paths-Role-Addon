@@ -18,6 +18,7 @@ import net.minecraft.world.entity.player.Player;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.content.entity.FlowerDollExplosionManager;
 import org.agmas.pathsrole.content.item.TargetRevolverItem;
+import org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.ReimuInstinctVisibility;
 import org.agmas.pathsrole.init.ModItems;
 import org.agmas.pathsrole.init.ModRoles;
 
@@ -32,6 +33,7 @@ final class PathsRules {
     }
 
     static void register() {
+        ReimuInstinctVisibility.register();
         MechanicIds.registerRoleImmunities(ModRoles.REIMU_ID, Set.of(MechanicIds.DUEL,
                 MechanicIds.DEVOUR, MechanicIds.CUPID_LINK, MechanicIds.OOB_FORCE_KILL));
         WinPopulationFilterApi.register(player -> !active(player, ModRoles.REIMU));

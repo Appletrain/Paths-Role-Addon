@@ -22,10 +22,7 @@ public class DollBlockRenderer extends GeoBlockRenderer<PlayerDollBlockEntity> {
     public void render(PlayerDollBlockEntity entity, float partialTick, PoseStack poseStack,
                        MultiBufferSource bufferSource, int packedLight, int packedOverlay) {
 
-        float[] boneData = entity.boneData;
-        if (boneData != null && boneData.length > 0) {
-            applyBoneDataToModel(entity, boneData);
-        }
+        applyBoneDataToModel(entity, entity.boneData);
 
         double squish = entity.squash;
         double lastSquish = squish * 3;
@@ -48,8 +45,6 @@ public class DollBlockRenderer extends GeoBlockRenderer<PlayerDollBlockEntity> {
 
         super.render(entity, partialTick, poseStack, bufferSource, packedLight, packedOverlay);
 
-        render3DOverlay(entity, poseStack, bufferSource, packedLight, packedOverlay);
-
         renderEquippedItems(entity, poseStack, bufferSource, packedLight, packedOverlay);
 
         poseStack.popPose();
@@ -62,58 +57,47 @@ public class DollBlockRenderer extends GeoBlockRenderer<PlayerDollBlockEntity> {
         ResourceLocation modelLoc = getGeoModel().getModelResource(entity);
         BakedGeoModel model = getGeoModel().getBakedModel(modelLoc);
         if (model == null) return;
+        resetAndApplyBones(model, boneData);
+    }
 
+    static void resetAndApplyBones(BakedGeoModel model, float[] boneData) {
+        if (model == null) return;
         setBone(model, "Head", boneData, 0);
         setBone(model, "RightArm", boneData, 3);
         setBone(model, "LeftArm", boneData, 6);
         setBone(model, "RightLeg", boneData, 9);
-        if (boneData.length > 14) {
-            setBonePosition(model, "RightLeg", boneData[12], boneData[13], boneData[14]);
-        }
-        if (boneData.length > 17) {
-            setBone(model, "LeftLeg", boneData, 15);
-        }
-        if (boneData.length > 20) {
-            setBonePosition(model, "LeftLeg", boneData[18], boneData[19], boneData[20]);
-        }
+        setBonePosition(model, "RightLeg", boneData, 12);
+        setBone(model, "LeftLeg", boneData, 15);
+        setBonePosition(model, "LeftLeg", boneData, 18);
     }
 
     private static void setBone(BakedGeoModel model, String name, float[] data, int offset) {
-        if (data == null || data.length < offset + 3) return;
+        boolean has = data != null && data.length >= offset + 3;
+        float rx = has ? safe(data[offset]) : 0f;
+        float ry = has ? safe(data[offset + 1]) : 0f;
+        float rz = has ? safe(data[offset + 2]) : 0f;
         model.getBone(name).ifPresent(b -> {
-            b.setRotX(safe(data[offset]));
-            b.setRotY(safe(data[offset + 1]));
-            b.setRotZ(safe(data[offset + 2]));
+            b.setRotX(rx);
+            b.setRotY(ry);
+            b.setRotZ(rz);
         });
     }
 
-    private static void setBonePosition(BakedGeoModel model, String name, float px, float py, float pz) {
+    private static void setBonePosition(BakedGeoModel model, String name, float[] data, int offset) {
+        boolean has = data != null && data.length >= offset + 3;
+        float px = has ? safe(data[offset]) : 0f;
+        float py = has ? safe(data[offset + 1]) : 0f;
+        float pz = has ? safe(data[offset + 2]) : 0f;
         model.getBone(name).ifPresent(b -> {
-            b.setPosX(safe(px));
-            b.setPosY(safe(py));
-            b.setPosZ(safe(pz));
+            b.setPosX(px);
+            b.setPosY(py);
+            b.setPosZ(pz);
         });
     }
 
     private static float safe(float v) {
         if (Float.isNaN(v) || Float.isInfinite(v)) return 0f;
         return v;
-    }
-
-    private void render3DOverlay(PlayerDollBlockEntity entity, PoseStack ps,
-                                  MultiBufferSource bufferSource, int light, int overlay) {
-        if (!SkinLayers3DIntegration.isEnabled()) return;
-
-        com.mojang.authlib.GameProfile ownerProfile = entity.getOwnerProfile();
-        if (ownerProfile == null) return;
-        ResourceLocation tex = SkinCache.getSkinTexture(ownerProfile);
-        if (tex == null) return;
-
-        SkinLayers3DIntegration.SkinMeshes meshes = SkinLayers3DIntegration.meshes(tex);
-        if (meshes == null || meshes.isEmpty()) return;
-
-        float[] boneData = entity.boneData;
-        SkinLayers3DIntegration.renderOverlay(ps, bufferSource, tex, meshes, boneData, light, overlay);
     }
 
     private void renderEquippedItems(PlayerDollBlockEntity entity, PoseStack poseStack,

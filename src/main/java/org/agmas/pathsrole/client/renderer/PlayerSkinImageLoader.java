@@ -18,13 +18,14 @@ public class PlayerSkinImageLoader {
             .build();
 
     public static CompletableFuture<NativeImage> downloadSkin(String url) {
-        if (!SkinUrlValidator.isValidMojangTextureUrl(url)) {
+        if (!SkinUrlValidator.isValidSkinTextureUrl(url)) {
             return CompletableFuture.completedFuture(null);
         }
         return CompletableFuture.supplyAsync(() -> {
             try {
                 HttpRequest req = HttpRequest.newBuilder()
                         .uri(URI.create(url.trim()))
+                        .header("User-Agent", "PathsRole/1.1.0")
                         .timeout(java.time.Duration.ofSeconds(10))
                         .GET().build();
                 HttpResponse<InputStream> resp = HTTP_CLIENT.send(req, HttpResponse.BodyHandlers.ofInputStream());

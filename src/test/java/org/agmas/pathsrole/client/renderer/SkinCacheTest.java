@@ -50,4 +50,43 @@ class SkinCacheTest {
             SkinCache.invalidate(profile);
         }
     }
+
+    @Test void fallbackSkinUrlResolvesWhenProfileLacksTexturesProperty() {
+        GameProfile profile = new GameProfile(UUID.randomUUID(), "OfflinePlayer");
+        String mojangUrl = "http://textures.minecraft.net/texture/f550966dcdcd0ea05744047074a73c069285b2008bb1e856fb3a124960252382";
+        ResourceLocation downloaded = ResourceLocation.fromNamespaceAndPath("pathsrole", "skin_cache_fallback");
+        PlayerSkin defaultSkin = new PlayerSkin(ResourceLocation.withDefaultNamespace("textures/entity/player/wide/makena.png"),
+                null, null, null, PlayerSkin.Model.WIDE, false);
+        try {
+            var entry = SkinCache.lookup(profile, mojangUrl, 0, ignored -> defaultSkin,
+                    url -> mojangUrl.equals(url) ? downloaded : null);
+            assertEquals(downloaded, entry.texture());
+        } finally {
+            SkinCache.invalidate(profile);
+        }
+    }
+
+    @Test void littleSkinTexturePropertyResolvesSlimModelAndStopsPolling() {
+        UUID id = UUID.randomUUID();
+        String lsUrl = "https://littleskin.cn/textures/44d56dfc8f02854c7bcc85deb2f92185fb1397d66907068b5e049ea4f16a9cb0";
+        GameProfile profile = new GameProfile(id, "CrackedPlayer");
+        profile.getProperties().put("textures",
+                org.agmas.pathsrole.util.GameProfileHelper.createTexturesProperty(id, "CrackedPlayer", lsUrl, true));
+        ResourceLocation downloaded = ResourceLocation.fromNamespaceAndPath("pathsrole", "skin_cache_ls");
+        PlayerSkin defaultSkin = new PlayerSkin(ResourceLocation.withDefaultNamespace("textures/entity/player/slim/makena.png"),
+                null, null, null, PlayerSkin.Model.WIDE, false);
+        int[] calls = {0};
+        try {
+            var entry = SkinCache.lookup(profile, null, 0, ignored -> { calls[0]++; return defaultSkin; },
+                    url -> lsUrl.equals(url) ? downloaded : null);
+            assertEquals(downloaded, entry.texture());
+            assertEquals(PlayerSkin.Model.SLIM, entry.model());
+            assertSame(entry, SkinCache.lookup(profile, null, 10_000, ignored -> { calls[0]++; return defaultSkin; },
+                    url -> downloaded));
+            assertEquals(1, calls[0]);
+            assertFalse(SkinLayers3DIntegration.isEnabled());
+        } finally {
+            SkinCache.invalidate(profile);
+        }
+    }
 }

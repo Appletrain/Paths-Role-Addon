@@ -15,7 +15,7 @@ public class DollBlockModel extends GeoModel<PlayerDollBlockEntity> {
     public ResourceLocation getModelResource(PlayerDollBlockEntity obj) {
         GameProfile profile = obj.getOwnerProfile();
         if (profile != null) {
-            PlayerSkin.Model model = SkinCache.getSkinModel(profile);
+            PlayerSkin.Model model = SkinCache.getSkinModel(profile, obj.getSkinUrl());
             if (model == PlayerSkin.Model.SLIM) {
                 return ALEX_MODEL;
             }
@@ -26,8 +26,9 @@ public class DollBlockModel extends GeoModel<PlayerDollBlockEntity> {
     @Override
     public ResourceLocation getTextureResource(PlayerDollBlockEntity obj) {
         GameProfile profile = obj.getOwnerProfile();
-        if (profile != null) {
-            return SkinCache.getSkinTexture(profile);
+        ResourceLocation tex = SkinCache.getSkinTexture(profile, obj.getSkinUrl());
+        if (tex != null) {
+            return tex;
         }
         return net.minecraft.client.resources.DefaultPlayerSkin.getDefaultTexture();
     }

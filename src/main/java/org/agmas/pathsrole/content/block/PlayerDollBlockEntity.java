@@ -92,7 +92,7 @@ public class PlayerDollBlockEntity extends BlockEntity implements GeoBlockEntity
     }
 
     public void setSkinUrl(String url) {
-        this.skinUrl = org.agmas.pathsrole.util.SkinUrlValidator.isValidMojangTextureUrl(url) ? url : "";
+        this.skinUrl = org.agmas.pathsrole.util.SkinUrlValidator.isValidSkinTextureUrl(url) ? url : "";
         this.skinTexture = null;
         this.skinLoadingAttempted = false;
         this.setChanged();
@@ -143,7 +143,7 @@ public class PlayerDollBlockEntity extends BlockEntity implements GeoBlockEntity
             tag.putString("PlayerName", this.playerName);
         }
         if (this.skinUrl != null && !this.skinUrl.isEmpty()
-                && org.agmas.pathsrole.util.SkinUrlValidator.isValidMojangTextureUrl(this.skinUrl)) {
+                && org.agmas.pathsrole.util.SkinUrlValidator.isValidSkinTextureUrl(this.skinUrl)) {
             tag.putString("SkinUrl", this.skinUrl);
         }
         if (this.boneData != null && this.boneData.length > 0) {
@@ -206,7 +206,7 @@ public class PlayerDollBlockEntity extends BlockEntity implements GeoBlockEntity
         }
         if (tag.contains("SkinUrl")) {
             String url = tag.getString("SkinUrl");
-            if (org.agmas.pathsrole.util.SkinUrlValidator.isValidMojangTextureUrl(url)) {
+            if (org.agmas.pathsrole.util.SkinUrlValidator.isValidSkinTextureUrl(url)) {
                 this.skinUrl = url;
             } else {
                 this.skinUrl = "";

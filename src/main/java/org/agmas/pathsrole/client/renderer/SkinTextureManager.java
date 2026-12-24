@@ -30,7 +30,7 @@ public class SkinTextureManager {
     public static CompletableFuture<ResourceLocation> loadSkinForPlayer(String playerName, String skinUrl) {
         if (playerName == null || playerName.isEmpty()) return CompletableFuture.completedFuture(null);
         boolean explicit = skinUrl != null && !skinUrl.isEmpty();
-        if (explicit && !org.agmas.pathsrole.util.SkinUrlValidator.isValidMojangTextureUrl(skinUrl)) {
+        if (explicit && !org.agmas.pathsrole.util.SkinUrlValidator.isValidSkinTextureUrl(skinUrl)) {
             return CompletableFuture.completedFuture(null);
         }
         Minecraft mc = Minecraft.getInstance();
@@ -42,11 +42,11 @@ public class SkinTextureManager {
         int request = generation;
         CompletableFuture<ResourceLocation> result = explicit
                 ? load(PlayerSkinUtil.getSkinTextureIdFromUrl(skinUrl), CompletableFuture.completedFuture(skinUrl), request, mc)
-                : PlayerSkinUtil.getUUIDFromName(playerName).thenComposeAsync(uuid -> {
-                    if (generation != request || uuid == null) return CompletableFuture.completedFuture(null);
-                    ResourceLocation id = PlayerSkinUtil.getSkinTextureId(uuid);
+                : PlayerSkinUtil.getSkinUrlForName(playerName).thenComposeAsync(resolvedUrl -> {
+                    if (generation != request || resolvedUrl == null) return CompletableFuture.completedFuture(null);
+                    ResourceLocation id = PlayerSkinUtil.getSkinTextureIdFromUrl(resolvedUrl);
                     if (loadedTextures.containsKey(id)) return CompletableFuture.completedFuture(id);
-                    return load(id, PlayerSkinUtil.getSkinUrl(uuid), request, mc);
+                    return load(id, CompletableFuture.completedFuture(resolvedUrl), request, mc);
                 }, mc);
         var future = result.handleAsync((texture, error) -> {
             if (generation != request) return null;

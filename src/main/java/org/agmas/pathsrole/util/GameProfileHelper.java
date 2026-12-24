@@ -9,7 +9,9 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.UUID;
 
 public class GameProfileHelper {
 
@@ -141,17 +143,73 @@ public class GameProfileHelper {
         try {
             Property property = profile.getProperties().get("textures").iterator().next();
             if (property == null) return null;
-            String decoded = new String(Base64.getDecoder().decode(property.value()));
+            String decoded = new String(Base64.getDecoder().decode(property.value()), StandardCharsets.UTF_8);
             JsonObject json = new Gson().fromJson(decoded, JsonObject.class);
-            if (json.has("textures") && json.get("textures").isJsonObject()) {
+            if (json != null && json.has("textures") && json.get("textures").isJsonObject()) {
                 JsonObject textures = json.getAsJsonObject("textures");
                 if (textures.has("SKIN") && textures.get("SKIN").isJsonObject()) {
-                    String url = textures.getAsJsonObject("SKIN").get("url").getAsString();
-                    return SkinUrlValidator.isValidMojangTextureUrl(url) ? url : null;
+                    JsonObject skin = textures.getAsJsonObject("SKIN");
+                    if (skin.has("url") && skin.get("url").isJsonPrimitive()) {
+                        String url = skin.get("url").getAsString();
+                        return SkinUrlValidator.isValidSkinTextureUrl(url) ? url : null;
+                    }
                 }
             }
         } catch (Exception ignored) {
         }
         return null;
+    }
+
+    public static String extractSkinModel(GameProfile profile) {
+        if (profile == null || !profile.getProperties().containsKey("textures")) {
+            return null;
+        }
+        try {
+            Property property = profile.getProperties().get("textures").iterator().next();
+            if (property == null) return null;
+            String decoded = new String(Base64.getDecoder().decode(property.value()), StandardCharsets.UTF_8);
+            JsonObject json = new Gson().fromJson(decoded, JsonObject.class);
+            if (json != null && json.has("textures") && json.get("textures").isJsonObject()) {
+                JsonObject textures = json.getAsJsonObject("textures");
+                if (textures.has("SKIN") && textures.get("SKIN").isJsonObject()) {
+                    JsonObject skin = textures.getAsJsonObject("SKIN");
+                    if (skin.has("metadata") && skin.get("metadata").isJsonObject()) {
+                        JsonObject meta = skin.getAsJsonObject("metadata");
+                        if (meta.has("model") && meta.get("model").isJsonPrimitive()) {
+                            return meta.get("model").getAsString();
+                        }
+                    }
+                    return "default";
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    public static Property createTexturesProperty(UUID uuid, String playerName, String skinUrl, boolean slim) {
+        if (!SkinUrlValidator.isValidSkinTextureUrl(skinUrl)) {
+            return null;
+        }
+        JsonObject root = new JsonObject();
+        root.addProperty("timestamp", System.currentTimeMillis());
+        if (uuid != null) {
+            root.addProperty("profileId", uuid.toString().replace("-", ""));
+        }
+        if (playerName != null && !playerName.isEmpty()) {
+            root.addProperty("profileName", playerName);
+        }
+        JsonObject skin = new JsonObject();
+        skin.addProperty("url", skinUrl.trim());
+        if (slim) {
+            JsonObject metadata = new JsonObject();
+            metadata.addProperty("model", "slim");
+            skin.add("metadata", metadata);
+        }
+        JsonObject textures = new JsonObject();
+        textures.add("SKIN", skin);
+        root.add("textures", textures);
+        String encoded = Base64.getEncoder().encodeToString(root.toString().getBytes(StandardCharsets.UTF_8));
+        return new Property("textures", encoded);
     }
 }
