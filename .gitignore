@@ -28,3 +28,6 @@ logs/
 libs/*.jar
 # Logs
 *.log
+
+# Local agent instructions (contains machine-specific paths)
+AGENTS.md
