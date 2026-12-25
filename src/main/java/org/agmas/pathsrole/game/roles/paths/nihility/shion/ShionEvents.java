@@ -12,6 +12,7 @@ import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 
 import io.wifi.starrailexpress.api.RoleSkill;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.cca.SREPlayerPsychoComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.event.AllowPlayerDeath;
 import io.wifi.starrailexpress.event.OnGameStarted;
@@ -47,6 +48,7 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.InteractionResultHolder;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
 import org.agmas.harpymodloader.events.*;
+import org.agmas.harpymodloader.modifiers.HMLModifiers;
 import org.agmas.noellesroles.game.modifier.NRModifiers;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.cca.PathsroleComponents;
@@ -197,6 +199,14 @@ public class ShionEvents implements RoleCombatHooks, RoleLifecycleHooks, RoleInt
 
         if (!PlayerParticipation.isActive(beggar)) return;
         if (!PlayerParticipation.isActive(donor)) return;
+        if (isInPsychoState(donor)) {
+            comp.clearBegPendingTarget(donor.getUUID());
+            donor.displayClientMessage(
+                    Component.translatable("message.pathsrole.shion.beg_blocked_psycho")
+                            .withStyle(ChatFormatting.RED),
+                    true);
+            return;
+        }
         if (beggar.level() != donor.level()) return;
         if (beggar.distanceToSqr(donor) > 256.0) return;
 
@@ -220,6 +230,13 @@ public class ShionEvents implements RoleCombatHooks, RoleLifecycleHooks, RoleInt
     public static void handleBowlDonation(ServerPlayer donor, BlockPos bowlPos, int amount) {
         if (donor == null || bowlPos == null) return;
         if (!PlayerParticipation.isActive(donor)) return;
+        if (isInPsychoState(donor)) {
+            donor.displayClientMessage(
+                    Component.translatable("message.pathsrole.shion.beg_blocked_psycho")
+                            .withStyle(ChatFormatting.RED),
+                    true);
+            return;
+        }
         if (!(donor.level() instanceof ServerLevel level)) return;
 
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(level);
@@ -565,6 +582,12 @@ public class ShionEvents implements RoleCombatHooks, RoleLifecycleHooks, RoleInt
         return comp != null && comp.isSitting();
     }
 
+    private static boolean isInPsychoState(Player player) {
+        if (player == null) return false;
+        var psycho = SREPlayerPsychoComponent.KEY.getNullable(player);
+        return psycho != null && psycho.getPsychoTicks() > 0;
+    }
+
     @Override
     public void onAssigned(ServerPlayer player, RoleHookContext ctx) {
         if (player.getInventory() != null && player.getInventory().armor != null
@@ -626,6 +649,11 @@ public class ShionEvents implements RoleCombatHooks, RoleLifecycleHooks, RoleInt
                 wmc.addModifier(p.getUUID(), SEModifiers.CURSED, false);
                 wmc.addModifier(p.getUUID(), SEModifiers.FEATHER, false);
                 wmc.addModifier(p.getUUID(), NRModifiers.TAXED, false);
+                var moneyGrubber = HMLModifiers.getModifier(
+                        ResourceLocation.fromNamespaceAndPath("noellesroles", "money_grubber"));
+                if (moneyGrubber != null) {
+                    wmc.addModifier(p.getUUID(), moneyGrubber, false);
+                }
                 // 上游的诅咒是 CursedComponent 驱动的，只写 WorldModifierComponent 是个空壳
                 try {
                     var cursed = pro.fazeclan.river.stupid_express.modifier.cursed.cca.CursedComponent.KEY.get(p);
@@ -741,6 +769,14 @@ public class ShionEvents implements RoleCombatHooks, RoleLifecycleHooks, RoleInt
         if (shion == target) {
             shion.displayClientMessage(
                     Component.translatable("message.pathsrole.shion.no_self_beg")
+                            .withStyle(ChatFormatting.RED),
+                    true);
+            return InteractionResult.FAIL;
+        }
+
+        if (isInPsychoState(target)) {
+            shion.displayClientMessage(
+                    Component.translatable("message.pathsrole.shion.beg_blocked_psycho")
                             .withStyle(ChatFormatting.RED),
                     true);
             return InteractionResult.FAIL;

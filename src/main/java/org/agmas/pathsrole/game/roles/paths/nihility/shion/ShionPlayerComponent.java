@@ -48,8 +48,7 @@ ServerTickingComponent {
     private static final int MISFORTUNE_MIN_INTERVAL = 1200;
     private static final int MISFORTUNE_MAX_INTERVAL = 1200;
     private static final int MISFORTUNE_RANGE = 4;
-    private static final int MISFORTUNE_LOSS_MIN = 5;
-    private static final int MISFORTUNE_LOSS_MAX = 20;
+    private static final int MISFORTUNE_LOSS = 5;
     private static final int DEBT_PER_100_GOLD = 10;
     private static final int SHELTER_DURATION = 3000;
     private static final int BOWL_BEG_PER_PLAYER_COOLDOWN = 400;
@@ -458,8 +457,7 @@ ServerTickingComponent {
         SREPlayerShopComponent shop = SREPlayerShopComponent.KEY.get(target);
         if (shop == null) return;
 
-        int loss = MISFORTUNE_LOSS_MIN + this.player.getRandom().nextInt(
-                MISFORTUNE_LOSS_MAX - MISFORTUNE_LOSS_MIN + 1);
+        int loss = MISFORTUNE_LOSS;
         int actualLoss = Math.min(loss, shop.balance);
         if (actualLoss <= 0) return;
 
