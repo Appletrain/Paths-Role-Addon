@@ -142,7 +142,7 @@ public class ModRoles {
             }
             return original;
         }
-    }.setComponentKey(registered(PathsroleComponents.SHION_PLAYER_KEY)).setNeutrals(true).setCanSeeCoin(true).setCanUseInstinct(false).setBeSeenInstinctType(InstinctType.NONE, InstinctType.DEFAULT).setCanIgnoreBlackout(true).setOccupiedRoleCount(0).setDefaultMax(1).setDefaultEnableChance(6000);
+    }.setComponentKey(registered(PathsroleComponents.SHION_PLAYER_KEY)).setNeutrals(true).setCanSeeCoin(true).setCanUseInstinct(false).setBeSeenInstinctType(InstinctType.NONE, InstinctType.NONE).setCanIgnoreBlackout(true).setOccupiedRoleCount(0).setDefaultMax(1).setDefaultEnableChance(6000);
     public static final SRERole KIRA = (SRERole)new NormalRole(KIRA_ID, 0xFFFFD700, false, true, SRERole.MoodType.FAKE, Integer.MAX_VALUE, true){
 
         public Paths path = Paths.ELATION;
