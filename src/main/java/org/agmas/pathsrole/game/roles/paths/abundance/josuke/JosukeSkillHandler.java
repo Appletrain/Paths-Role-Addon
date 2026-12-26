@@ -1,13 +1,9 @@
 package org.agmas.pathsrole.game.roles.paths.abundance.josuke;
 
 import io.wifi.starrailexpress.contract.combat.PlayerEliminationEvents;
-import io.wifi.starrailexpress.api.role.RoleRuntime;
 import io.wifi.starrailexpress.game.GameUtils;
 import org.agmas.pathsrole.init.ModRoles;
-import io.wifi.starrailexpress.compat.TrainVoicePlugin;
-import net.fabricmc.loader.api.FabricLoader;
 import io.wifi.starrailexpress.contract.match.PlayerParticipation;
-import net.minecraft.world.level.GameType;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.content.entity.PlayerBodyEntity;
 import net.minecraft.ChatFormatting;
@@ -62,7 +58,7 @@ public final class JosukeSkillHandler {
         if (!(revivedPlayer instanceof ServerPlayer revived)) {
             return InteractionResult.PASS;
         }
-        if (revived == null || !revived.isSpectator()) {
+        if (!revived.isSpectator()) {
             return InteractionResult.PASS;
         }
         JosukePlayerComponent josukeState = PathsroleComponents.JOSUKE_PLAYER_KEY.peek(josuke);
@@ -75,14 +71,10 @@ public final class JosukeSkillHandler {
             return InteractionResult.PASS;
         }
 
-        PlayerEliminationEvents.BEFORE_REVIVE.invoker().revive(revived);
+        // 统一处理复活事件、除颤器定时器、死亡惩罚、语音及回放，避免同一玩家留有旧的复活任务。
+        GameUtils.revivePlayer(revived, body.getX(), body.getY(), body.getZ());
+        // 休息区的 BEFORE_REVIVE 可能恢复暂存背包，仗助原有的清包必须在这之后执行。
         revived.getInventory().clearContent();
-        revived.teleportTo(body.getX(), body.getY(), body.getZ());
-        revived.setGameMode(GameType.ADVENTURE);
-        PlayerEliminationEvents.AFTER_REVIVE.invoker().revive(revived);
-        if (FabricLoader.getInstance().isModLoaded("voicechat")) {
-            VoiceChat.reset(revived);
-        }
         body.remove(Entity.RemovalReason.DISCARDED);
         josukeState.startReviveCooldown();
         josuke.getCooldowns().addCooldown(Items.CLOCK, REVIVE_COOLDOWN);
@@ -92,18 +84,6 @@ public final class JosukeSkillHandler {
             p.displayClientMessage(Component.translatable("message.pathsrole.josuke.revived", revived.getDisplayName())
                     .withStyle(ChatFormatting.GREEN), true);
         });
-        if (RoleRuntime.replay() != null) {
-            var replayGameWorld = SREGameWorldComponent.KEY.get(serverLevel);
-            RoleRuntime.replay().recordPlayerRevival(revived.getUUID(),
-                    replayGameWorld != null ? replayGameWorld.getRole(revived) : null);
-        }
         return InteractionResult.CONSUME;
     }
-
-    private static final class VoiceChat {
-        private static void reset(ServerPlayer player) {
-            TrainVoicePlugin.resetPlayerVoiceState(player);
-        }
-    }
-
 }

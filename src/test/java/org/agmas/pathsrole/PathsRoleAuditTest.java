@@ -221,6 +221,12 @@ class PathsRoleAuditTest {
         assertTrue(zhKiraInfo.contains("30秒") && !zhKiraInfo.contains("3分钟"));
         assertTrue(enKiraInfo.contains("30 seconds") && !enKiraInfo.contains("3 minutes"));
 
+        for (String key : List.of("star.role.pathsrole.kira.desc", "info.screen.roleid.pathsrole.kira",
+                "info.screen.roleid.kira", "role.pathsrole.kira.intro")) {
+            assertTrue(zh.get(key).getAsString().contains("奖励 40 金币/人，冷却 10 秒"), key);
+            assertTrue(en.get(key).getAsString().contains("+40 coins reward, 10s cooldown"), key);
+        }
+
         String zhShionDetail = zh.get("role.pathsrole.shion.detail").getAsString();
         String enShionDetail = en.get("role.pathsrole.shion.detail").getAsString();
         assertTrue(zhShionDetail.contains("60 秒") && zhShionDetail.contains("4 格")
@@ -249,17 +255,24 @@ class PathsRoleAuditTest {
     }
 
     @Test
-    void josukeUsesTheOptionalVoiceResetApiWithoutReflectiveLookup() throws IOException, URISyntaxException {
+    void josukeUsesStandardRevivalWithoutDuplicateEffects() throws IOException, URISyntaxException {
         Path roles = getCompiledMainRoot().resolve("org/agmas/pathsrole/game/roles/paths/abundance/josuke");
         var handler = extractConstantPoolUtf8(roles.resolve("JosukeSkillHandler.class"));
-        assertTrue(handler.contains("voicechat"));
-        assertTrue(handler.contains("isModLoaded"));
-        assertFalse(handler.contains("io/wifi/starrailexpress/compat/TrainVoicePlugin"));
-        var voice = extractConstantPoolUtf8(roles.resolve("JosukeSkillHandler$VoiceChat.class"));
-        assertTrue(voice.contains("io/wifi/starrailexpress/compat/TrainVoicePlugin"));
-        assertTrue(voice.contains("resetPlayerVoiceState"));
-        assertFalse(handler.contains("java/lang/reflect/Method"));
-        assertFalse(voice.contains("java/lang/reflect/Method"));
+        assertTrue(handler.contains("io/wifi/starrailexpress/game/GameUtils"));
+        assertTrue(handler.contains("revivePlayer"));
+        for (String symbol : List.of("BEFORE_REVIVE", "AFTER_REVIVE", "setGameMode", "recordPlayerRevival",
+                "io/wifi/starrailexpress/compat/TrainVoicePlugin", "java/lang/reflect/Method")) {
+            assertFalse(handler.contains(symbol), symbol);
+        }
+    }
+
+    @Test
+    void kiraAndJosukeNeverRemoveSharedSilenceEffects() throws IOException, URISyntaxException {
+        Path root = getCompiledMainRoot().resolve("org/agmas/pathsrole");
+        for (String path : List.of("network/PacketHandler.class",
+                "game/roles/paths/elation/kira/KiraPlayerComponent.class")) {
+            assertFalse(extractConstantPoolUtf8(root.resolve(path)).contains("VOICE_SILENCE"), path);
+        }
     }
 
     @Test

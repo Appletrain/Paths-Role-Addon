@@ -23,6 +23,7 @@ import java.util.UUID;
 
 public class KiraPlayerComponent implements ServerTickingComponent, ClientTickingComponent, RoleComponent {
     public static final SafeSparseRoleSlotKey<KiraPlayerComponent> KEY = PathsroleComponents.KIRA_PLAYER_KEY;
+    static final KiraMarkEffects MARK_EFFECTS = new KiraMarkEffects();
     private final Player player;
     private SREGameWorldComponent gameWorldComponent = null;
     
@@ -31,7 +32,7 @@ public class KiraPlayerComponent implements ServerTickingComponent, ClientTickin
     public static final int MAX_MARKS = 3;
 
     public static final int MARK_COOLDOWN_TICKS = 10 * 20;
-    public static final int DETONATE_COOLDOWN_TICKS = 100;
+    public static final int DETONATE_COOLDOWN_TICKS = 10 * 20;
     public static final int BITES_THE_DUST_ROLLBACK_TICKS = 30 * 20;
     public static final int JEB_TRIGGER_TICKS = 200;
     private int markCooldown = 0;
@@ -76,23 +77,22 @@ public class KiraPlayerComponent implements ServerTickingComponent, ClientTickin
         return this.player;
     }
     
-    /** 清掉所有被标记目标身上的永久静音与 JEB 修饰符（对局结束/重开时调用） */
+    private void releaseMarkEffects(UUID target) {
+        if (player instanceof ServerPlayer && MARK_EFFECTS.release(player.getUUID(), target)) {
+            removeJebModifier(target);
+        }
+    }
+
     private void clearMarkedEffects() {
-        if (player == null || player.level() == null) {
-            return;
-        }
-        for (UUID uuid : new java.util.HashSet<>(markedPlayers)) {
-            Player target = player.level().getPlayerByUUID(uuid);
-            if (target instanceof ServerPlayer serverPlayer) {
-                serverPlayer.removeEffect(org.agmas.noellesroles.init.ModEffects.VOICE_SILENCE);
-            }
-            removeJebModifier(uuid);
-        }
+        for (UUID target : markedPlayers) releaseMarkEffects(target);
+    }
+
+    public static void onManualJebChange(UUID target) {
+        MARK_EFFECTS.manualJebChange(target);
     }
 
     @Override
     public void init() {
-        // 对局结束/重开时，先把被标记目标身上的永久静音与 JEB 清掉（原来跨局泄漏）
         clearMarkedEffects();
         markedPlayers.clear();
         markTimers.clear();
@@ -138,40 +138,19 @@ public class KiraPlayerComponent implements ServerTickingComponent, ClientTickin
         markTimers.put(playerUuid, 0);
         markCooldown = MARK_COOLDOWN_TICKS;
         
-        Player targetPlayer = this.player.level().getPlayerByUUID(playerUuid);
-        if (targetPlayer != null && targetPlayer.isAlive() && targetPlayer instanceof ServerPlayer serverPlayer) {
-            serverPlayer.addEffect(new net.minecraft.world.effect.MobEffectInstance(
-                org.agmas.noellesroles.init.ModEffects.VOICE_SILENCE,
-                Integer.MAX_VALUE,
-                0,
-                false,
-                false,
-                false
-            ));
-        }
-        
+        if (player instanceof ServerPlayer) MARK_EFFECTS.mark(player.getUUID(), playerUuid);
         sync();
     }
 
     public void removeMark(UUID playerUuid) {
-        if (playerUuid == null) {
-            return;
-        }
-        
-        Player targetPlayer = this.player.level().getPlayerByUUID(playerUuid);
-        if (targetPlayer != null && targetPlayer.isAlive() && targetPlayer instanceof ServerPlayer serverPlayer) {
-            if (serverPlayer.hasEffect(org.agmas.noellesroles.init.ModEffects.VOICE_SILENCE)) {
-                serverPlayer.removeEffect(org.agmas.noellesroles.init.ModEffects.VOICE_SILENCE);
-            }
-        }
-        
-        markedPlayers.remove(playerUuid);
+        if (!markedPlayers.remove(playerUuid)) return;
         markTimers.remove(playerUuid);
-        removeJebModifier(playerUuid);
+        releaseMarkEffects(playerUuid);
         sync();
     }
 
     public void clearKiraState() {
+        clearMarkedEffects();
         markedPlayers.clear();
         markTimers.clear();
         sync();
@@ -335,14 +314,9 @@ public class KiraPlayerComponent implements ServerTickingComponent, ClientTickin
             UUID targetUuid = iterator.next();
             Player targetPlayer = this.player.level().getPlayerByUUID(targetUuid);
             if (targetPlayer == null || !targetPlayer.isAlive() || targetPlayer.isSpectator()) {
-                if (targetPlayer != null && targetPlayer instanceof ServerPlayer serverPlayer) {
-                    if (serverPlayer.hasEffect(org.agmas.noellesroles.init.ModEffects.VOICE_SILENCE)) {
-                        serverPlayer.removeEffect(org.agmas.noellesroles.init.ModEffects.VOICE_SILENCE);
-                    }
-                }
                 iterator.remove();
                 markTimers.remove(targetUuid);
-                removeJebModifier(targetUuid);
+                releaseMarkEffects(targetUuid);
                 sync();
             }
         }
@@ -410,8 +384,10 @@ public class KiraPlayerComponent implements ServerTickingComponent, ClientTickin
             return;
         }
 
-        if (!worldModifierComponent.isModifier(targetUuid,
-                pro.fazeclan.river.stupid_express.constants.SEModifiers.JEB_)) {
+        boolean present = worldModifierComponent.isModifier(targetUuid,
+                pro.fazeclan.river.stupid_express.constants.SEModifiers.JEB_);
+        MARK_EFFECTS.claimJeb(player.getUUID(), targetUuid, present);
+        if (!present) {
             worldModifierComponent.addModifier(targetUuid,
                     pro.fazeclan.river.stupid_express.constants.SEModifiers.JEB_);
         }
@@ -484,6 +460,7 @@ public class KiraPlayerComponent implements ServerTickingComponent, ClientTickin
         hasMarkedPosition = tag.getBoolean("HasMarkedPosition");
         
         CompoundTag marksTag = tag.getCompound("MarkedPlayers");
+        clearMarkedEffects();
         markedPlayers.clear();
         markTimers.clear();
         for (String key : marksTag.getAllKeys()) {
@@ -491,6 +468,7 @@ public class KiraPlayerComponent implements ServerTickingComponent, ClientTickin
                 UUID uuid = UUID.fromString(key);
                 markedPlayers.add(uuid);
                 markTimers.put(uuid, marksTag.getInt(key));
+                if (player instanceof ServerPlayer) MARK_EFFECTS.mark(player.getUUID(), uuid);
             } catch (IllegalArgumentException e) {
             }
         }

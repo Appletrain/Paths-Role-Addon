@@ -15,7 +15,10 @@ import net.minecraft.world.level.Level;
 import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
 
+import io.wifi.starrailexpress.api.WorldInteractionRules;
 import io.wifi.starrailexpress.cca.AreasWorldComponent;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import io.wifi.starrailexpress.cca.SREGameTimeComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
@@ -42,7 +45,24 @@ import org.agmas.noellesroles.init.ModEffects;
 
 public class KiraEvents implements RoleCombatHooks, RoleInteractionHooks, RoleWinHooks {
     public static void registerEvents() {
+        WorldInteractionRules.registerMicrophoneMute(KiraPlayerComponent.MARK_EFFECTS::isMuted);
+        ServerLifecycleEvents.SERVER_STOPPED.register(server -> KiraPlayerComponent.MARK_EFFECTS.clear());
+        ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
+            ServerPlayer leaving = handler.getPlayer();
+            var own = PathsroleComponents.KIRA_PLAYER_KEY.peek(leaving);
+            if (own != null) own.clearKiraState();
+            if (!KiraPlayerComponent.MARK_EFFECTS.isMuted(leaving.getUUID())) return;
+            for (ServerPlayer other : server.getPlayerList().getPlayers()) {
+                var state = PathsroleComponents.KIRA_PLAYER_KEY.peek(other);
+                if (state != null) state.removeMark(leaving.getUUID());
+            }
+        });
         OnGameEnd.EVENT.register((serverLevel, gameWorldComponent) -> {
+            for (ServerPlayer player : serverLevel.players()) {
+                var state = PathsroleComponents.KIRA_PLAYER_KEY.peek(player);
+                if (state != null) state.clearKiraState();
+            }
+            KiraPlayerComponent.MARK_EFFECTS.clear();
             JosukeFistPunchHandler.PUNCH_RECORDS.clear();
         });
 

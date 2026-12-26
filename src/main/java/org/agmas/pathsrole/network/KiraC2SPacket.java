@@ -14,6 +14,7 @@ public record KiraC2SPacket(UUID player, int action) implements CustomPacketPayl
     public static final CustomPacketPayload.Type<KiraC2SPacket> ID = new CustomPacketPayload.Type<>(KIRA_PAYLOAD_ID);
     public static final StreamCodec<RegistryFriendlyByteBuf, KiraC2SPacket> CODEC;
 
+    public static final UUID ALL_TARGETS = new UUID(0, 0);
     public static final int ACTION_MARK = 0;
     public static final int ACTION_DETONATE = 1;
     public static final int ACTION_TOGGLE_JEB = 2;
@@ -22,6 +23,14 @@ public record KiraC2SPacket(UUID player, int action) implements CustomPacketPayl
     public KiraC2SPacket(UUID player, int action) {
         this.player = player;
         this.action = action;
+    }
+
+    enum Detonation { ALL, SINGLE, INVALID }
+
+    Detonation resolveDetonation(UUID actor, boolean activeTarget) {
+        if (action != ACTION_DETONATE || player == null) return Detonation.INVALID;
+        if (ALL_TARGETS.equals(player)) return Detonation.ALL;
+        return activeTarget && !player.equals(actor) ? Detonation.SINGLE : Detonation.INVALID;
     }
 
     public boolean isValidAction() {

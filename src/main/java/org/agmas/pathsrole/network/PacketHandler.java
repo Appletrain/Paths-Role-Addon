@@ -112,10 +112,12 @@ public class PacketHandler {
                         handleKiraMark(player, targetPlayer, targetUuid, kiraComponent, shopComponent);
                     }
                 } else if (action == KiraC2SPacket.ACTION_DETONATE) {
-                    if (targetUuid != null && targetPlayer != null && targetPlayer != player) {
-                        handleKiraDetonate(player, targetPlayer, targetUuid, kiraComponent, shopComponent);
-                    } else {
-                        handleKiraDetonateAll(player, kiraComponent, shopComponent);
+                    boolean active = targetPlayer instanceof ServerPlayer && PlayerParticipation.isActive(targetPlayer);
+                    switch (payload.resolveDetonation(player.getUUID(), active)) {
+                        case ALL -> handleKiraDetonateAll(player, kiraComponent, shopComponent);
+                        case SINGLE -> handleKiraDetonate(player, targetPlayer, targetUuid, kiraComponent, shopComponent);
+                        case INVALID -> player.displayClientMessage(
+                                Component.translatable("message.pathsrole.kira.no_valid_targets").withStyle(ChatFormatting.RED), true);
                     }
                 } else if (action == KiraC2SPacket.ACTION_TOGGLE_JEB) {
                     if (targetPlayer != null) {
@@ -266,7 +268,7 @@ public class PacketHandler {
             GameUtils.killPlayer(serverTarget, true, player, PathsRoleMod.id("kira_bomb"));
             boolean killed = wasAlive && !PlayerParticipation.isActive(serverTarget);
 
-            kiraComponent.setDetonateCooldown(200);
+            kiraComponent.setDetonateCooldown(KiraPlayerComponent.DETONATE_COOLDOWN_TICKS);
 
             if (killed) {
                 kiraComponent.removeMark(targetUuid);
@@ -376,7 +378,7 @@ public class PacketHandler {
         }
 
         shopComponent.award(kills * 40, LedgerCategory.MODIFIER_EFFECT);
-        kiraComponent.setDetonateCooldown(200);
+        kiraComponent.setDetonateCooldown(KiraPlayerComponent.DETONATE_COOLDOWN_TICKS);
 
         player.displayClientMessage(
             Component.translatable("message.pathsrole.kira.detonated_all", kills),
@@ -402,6 +404,7 @@ public class PacketHandler {
         if (worldModifierComponent == null) {
             return;
         }
+        KiraPlayerComponent.onManualJebChange(targetUuid);
         if (worldModifierComponent.isModifier(targetUuid, SEModifiers.JEB_)) {
             worldModifierComponent.removeModifier(targetUuid, SEModifiers.JEB_);
             player.displayClientMessage(
@@ -436,15 +439,6 @@ public class PacketHandler {
 
         if (targetUuid == null || targetUuid.equals(new UUID(0, 0))) {
             boolean cleared = clearKiraMarksOnPlayer(player.serverLevel(), player.getUUID());
-            if (player.hasEffect(ModEffects.VOICE_SILENCE)) {
-                player.removeEffect(ModEffects.VOICE_SILENCE);
-                cleared = true;
-            }
-            WorldModifierComponent wmc = WorldModifierComponent.KEY.get(player.level());
-            if (wmc != null && wmc.isModifier(player.getUUID(), SEModifiers.JEB_)) {
-                wmc.removeModifier(player.getUUID(), SEModifiers.JEB_);
-                cleared = true;
-            }
             if (cleared) {
                 player.displayClientMessage(
                     Component.translatable("message.pathsrole.josuke.self_cleared")
@@ -470,23 +464,9 @@ public class PacketHandler {
         }
 
         boolean cleared = clearKiraMarksOnPlayer(player.serverLevel(), targetUuid);
-        if (target instanceof ServerPlayer serverTarget) {
-            if (serverTarget.hasEffect(ModEffects.VOICE_SILENCE)) {
-                serverTarget.removeEffect(ModEffects.VOICE_SILENCE);
-                cleared = true;
-            }
-        }
-        WorldModifierComponent wmc = WorldModifierComponent.KEY.get(player.level());
-        if (wmc != null && wmc.isModifier(targetUuid, SEModifiers.JEB_)) {
-            wmc.removeModifier(targetUuid, SEModifiers.JEB_);
-            cleared = true;
-        }
         if (cleared) {
             target.displayClientMessage(
                 Component.translatable("message.pathsrole.josuke.clear_kira"), true);
-        }
-
-        if (cleared) {
             player.displayClientMessage(
                 Component.translatable("message.pathsrole.josuke.cleared",
                     target.getDisplayName()).withStyle(ChatFormatting.GREEN), true);
