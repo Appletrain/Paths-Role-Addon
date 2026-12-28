@@ -78,7 +78,7 @@ import java.util.UUID;
  *  - 定义后不能再被摸；同阵营玩家才能在 READY（启用后 10s 窗口）右键拿起团子。
  *  - 团子被拿起后变成持有者背包里的一件自定义 GeckoLib 物品：
  *    刀 = pathsrole:dango_knife（玩家皮肤粒子渲染），盾 = pathsrole:dango_shield（玩家皮肤粒子渲染）；
- *    刀攻击一次，或盾按上游保安盾规则「举盾（右键长按）+ 正面格挡一次」后，团子进入 100s 粒子态（真实体、可低空飞、无敌、不能穿墙）。
+ *    刀攻击一次，或盾按上游保安盾规则「举盾（右键长按）+ 正面格挡一次」后，团子进入 200s 粒子态（真实体、可低空飞、无敌、不能穿墙）。
  *  - 致命伤不会真的死：进入 60s 粒子散落的死亡/碎裂状态状态；60s 内接上游 IS_RESTING 严格判定为非存活（杀手可获胜），
  *    醒来“焕然一新”：阵营回未定义。被拉下车 / 跳车出界（上游 FELL_OUT_OF_TRAIN）同样转入该状态并拉回安全位置，不再卡成旁观。
  */
@@ -482,7 +482,7 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     /**
      * 对齐上游保安盾 RiotShieldHandler：
      * 持有者必须举着团子盾（isUsingItem，右键长按），攻击者在视线水平前方 60° 内，
-     * 才消耗这面盾（一次性耐久 maxDamage=1，格挡一次即碎；团子进入 100s 粒子态）并取消这次致死；否则正常结算。
+     * 才消耗这面盾（一次性耐久 maxDamage=1，格挡一次即碎；团子进入 200s 粒子态）并取消这次致死；否则正常结算。
      * 注意：本回调的 victim 是“持有团子盾的玩家”（不是团子玩家本人）；团子玩家自身的处死请求由 allowDeath 拦截进碎裂状态。
      */
     private static boolean allowGuardShieldBlock(Player victim, @Nullable Player attacker, ResourceLocation deathReason) {
@@ -519,7 +519,7 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         double dot = l2.x * dir.x + l2.z * dir.z;
         if (dot < Math.cos(Math.toRadians(60.0D))) return true;
 
-        // 格挡成功：和上游保安盾同款音效 + 一次性耐久（非创造掉 1 点直接碎掉）→ 团子进入 100s 粒子态
+        // 格挡成功：和上游保安盾同款音效 + 一次性耐久（非创造掉 1 点直接碎掉）→ 团子进入 200s 粒子态
         holder.level().playSound(null, holder.blockPosition(), SoundEvents.SHIELD_BLOCK, SoundSource.PLAYERS, 1.0F, 1.0F);
         if (!holder.isCreative()) {
             shieldStack.hurtAndBreak(1, holder, mainHand ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND);
@@ -761,7 +761,7 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
      *  - 目标必须存活、同世界、4.25 格内，且通过上游 WeaponRaycastUtils.hasWeaponLineOfSight 多取样视线校验；
      *  - 命中先调用上游 role.onUseKnife(holder) 与 role.onUseKnifeHit(holder, target)，均不拒绝才走
      *    GameUtils.killPlayer(target, true, holder, GameConstants.DeathReasons.KNIFE)（含击杀奖励/小脑惩罚）；
-     *  - 用完后清刀/一次性耐久、结束使用并让团子进入 100 秒粒子态。
+     *  - 用完后清刀/一次性耐久、结束使用并让团子进入 200 秒粒子态。
      * 致死原因用上游 GameConstants.DeathReasons.KNIFE（starrailexpress:knife_stab），
      * 使上游 XiaoNaoHandler 的 isXiaoNaoReason 正常命中；创造模式测试杀手会被上游首行存活判定跳过，
      * 额外走 applyCreativeInnocentKillFallback 复刻同款小脑惩罚。

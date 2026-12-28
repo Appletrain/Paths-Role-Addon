@@ -50,7 +50,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 团子（丰饶）玩家的状态机。
  *
  * 阶段：NORMAL（普通团子）→ READY（启用待拿起 10s 窗口）
- *      → HELD（被同阵营玩家拿在背包/手里）→ PARTICLE（粒子态 100s，可低空飞、无敌）→ NORMAL
+ *      → HELD（被同阵营玩家拿在背包/手里）→ PARTICLE（粒子态 200s，可低空飞、无敌）→ NORMAL
  *      → HARDENED（变硬 5s，当前体型 ×2 = 1 格 / 2 格立方体无敌）→ NORMAL
  *      → CONCUSSION（假死倒地 60s）→ NORMAL（焕然一新：阵营回未定义）
  */
@@ -94,7 +94,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     // ===== 时间（tick） =====
     public static final int READY_WINDOW_TICKS = 10 * 20;
     public static final int READY_TIMEOUT_COOLDOWN_TICKS = 30 * 20;
-    public static final int PARTICLE_TICKS = 100 * 20;
+    public static final int PARTICLE_TICKS = 200 * 20;
     public static final int HARDEN_TICKS = 5 * 20;
     public static final int HARDEN_COOLDOWN_TICKS = 200 * 20;
     public static final int CONCUSSION_TICKS = 60 * 20;
@@ -1057,7 +1057,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         return true;
     }
 
-    /** 刀（或盾）被用掉一次之后：团子进入 100 秒粒子态。 */
+    /** 刀（或盾）被用掉一次之后：团子进入 200 秒粒子态。 */
     public void onFormUsedByHolder() {
         if (phase != PHASE_HELD) return;
         if (player instanceof ServerPlayer sp) {
