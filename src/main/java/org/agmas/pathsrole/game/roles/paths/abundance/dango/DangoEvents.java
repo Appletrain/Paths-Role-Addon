@@ -29,6 +29,7 @@ import io.wifi.starrailexpress.util.ShopEntry;
 import io.wifi.starrailexpress.util.WeaponRaycastUtils;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -56,6 +57,9 @@ import net.minecraft.world.phys.Vec3;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
 import org.agmas.harpymodloader.events.GameInitializeEvent;
 import org.agmas.harpymodloader.events.ModifierAssigned;
+import org.agmas.harpymodloader.events.ModifierRemoved;
+import org.agmas.harpymodloader.modifiers.HMLModifiers;
+import org.agmas.harpymodloader.modifiers.SREModifier;
 import org.agmas.harpymodloader.events.ResetPlayerEvent;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.pathsrole.PathsRoleMod;
@@ -68,6 +72,7 @@ import org.jetbrains.annotations.Nullable;
 import pro.fazeclan.river.stupid_express.constants.SEModifiers;
 import software.bernie.geckolib.animatable.GeoItem;
 
+import java.util.HashSet;
 import java.util.UUID;
 
 /**
@@ -235,6 +240,12 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         ResetPlayerEvent.EVENT.register(DangoEvents::resetPlayer);
         // 开局（角色/修饰符分配完之后、发初始物品之后）给团子挂上游“轻灵”修饰符（feather：不与其他玩家碰撞）
         OnGameStarted.EVENT.register(DangoEvents::grantDangoFeatherOnGameStart);
+
+        // 团子不能拿平民专用词条：上游按 isInnocent() 判定 civilianOnly，团子未认主时按平民口径会被随机分到
+        // 分裂人格/精力充沛/远征/内向等平民专属词条。服务器启动时把团子加入这些词条的不可应用名单，并监听兜底移除。
+        excludeDangoFromCivilianOnlyModifiers();
+        ServerLifecycleEvents.SERVER_STARTING.register(server -> excludeDangoFromCivilianOnlyModifiers());
+        ModifierAssigned.EVENT.register(DangoEvents::stripCivilianOnlyModifierFromDango);
 
         // 玩家断线：立刻清理其团子状态 / 阵营主视图 / 抱持索引 / 按键限频记录，避免离线残留污染下一局
         net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> {
@@ -770,6 +781,48 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         if (comp == null || comp.isReleased() || comp.getPhase() != DangoPlayerComponent.PHASE_CARRIED) return false;
         comp.releaseCarried(dangoPlayer);
         return true;
+    }
+
+    /** 把团子排除在所有 civilianOnly 平民专用词条的随机分配之外（对齐上游 NRModifiers.excludeLeonFromAllModifiers 的做法）。 */
+    private static void excludeDangoFromCivilianOnlyModifiers() {
+        try {
+            for (SREModifier modifier : HMLModifiers.MODIFIERS) {
+                if (modifier == null || !modifier.civilianOnly) continue;
+                if (modifier.cannotBeAppliedTo == null) {
+                    modifier.cannotBeAppliedTo = new HashSet<>();
+                }
+                modifier.cannotBeAppliedTo.add(ModRoles.DANGO);
+            }
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] failed to exclude dango from civilian-only modifiers", t);
+        }
+    }
+
+    /** 兜底：任何途径（强制分配/其它模组直接加词条）把平民专用词条分给团子时立即移除。 */
+    private static void stripCivilianOnlyModifierFromDango(Player player, SREModifier modifier) {
+        if (modifier == null || !modifier.civilianOnly) return;
+        if (!(player instanceof ServerPlayer sp) || sp.isRemoved() || sp.level() == null
+                || sp.level().isClientSide()) return;
+        try {
+            SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(sp.level());
+            SRERole role = game == null ? null : game.getRole(sp);
+            boolean isDango = role != null && role.identifier() != null
+                    && ModRoles.DANGO_ID.equals(role.identifier());
+            if (!isDango) {
+                // 角色表尚未同步时再看同步组件
+                DangoPlayerComponent comp = peek(sp);
+                isDango = comp != null && !comp.isReleased();
+            }
+            if (!isDango) return;
+            WorldModifierComponent wmc = WorldModifierComponent.KEY.getNullable(sp.level());
+            if (wmc == null || !wmc.isModifier(sp.getUUID(), modifier)) return;
+            wmc.removeModifier(sp.getUUID(), modifier);
+            ModifierRemoved.EVENT.invoker().removeModifier(sp, modifier);
+            PathsRoleMod.LOGGER.info("[pathsrole] stripped civilian-only modifier {} from dango {}",
+                    modifier.identifier(), sp.getUUID());
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] failed to strip civilian-only modifier from dango", t);
+        }
     }
 
     /**
