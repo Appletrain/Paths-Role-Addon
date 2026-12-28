@@ -202,10 +202,15 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
 
         // 被变成其他角色：释放团子状态、渲染与视角
         org.agmas.harpymodloader.events.ModdedRoleRemoved.EVENT.register((removedPlayer, oldRole) -> {
-            if (oldRole == null || !ModRoles.DANGO_ID.equals(oldRole.identifier())) return;
-            if (removedPlayer instanceof ServerPlayer sp) {
-                DangoPlayerComponent comp = peek(sp);
-                if (comp != null) comp.releaseDangoState(sp);
+            try {
+                if (oldRole == null || oldRole.identifier() == null
+                        || !ModRoles.DANGO_ID.equals(oldRole.identifier())) return;
+                if (removedPlayer instanceof ServerPlayer sp && !sp.isRemoved()) {
+                    DangoPlayerComponent comp = peek(sp);
+                    if (comp != null) comp.releaseDangoState(sp);
+                }
+            } catch (Throwable t) {
+                PathsRoleMod.LOGGER.warn("[pathsrole] failed to release dango on role removal", t);
             }
         });
 
@@ -254,14 +259,19 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     }
 
     /** 断线清理：不依赖对局仍在运行，直接复位组件状态并移除全局索引/阵营记录。 */
-    private static void onPlayerDisconnect(ServerPlayer sp) {
+    private static void onPlayerDisconnect(@Nullable ServerPlayer sp) {
         if (sp == null) return;
-        DangoPlayerComponent comp = peek(sp);
-        if (comp != null) comp.forceResetForRound();
-        DangoItems.clearAllDangoItems(sp);
-        ModRoles.clearActiveDangoState(sp.getUUID());
-        DangoPlayerComponent.clearHolderIndexesFor(sp.getUUID());
-        DangoKeyPayload.clearPlayerRate(sp.getUUID());
+        try {
+            DangoPlayerComponent comp = peek(sp);
+            if (comp != null) comp.forceResetForRound();
+            DangoItems.clearAllDangoItems(sp);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] failed to reset dango state on disconnect for {}", sp.getUUID(), t);
+        } finally {
+            ModRoles.clearActiveDangoState(sp.getUUID());
+            DangoPlayerComponent.clearHolderIndexesFor(sp.getUUID());
+            DangoKeyPayload.clearPlayerRate(sp.getUUID());
+        }
     }
 
     /** 无法被阴谋家猜测。 */
@@ -273,7 +283,8 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
             SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(caster.level());
             if (gameWorld == null) return false;
             SRERole casterRole = gameWorld.getRole(caster);
-            if (casterRole == null || !conspiratorId.equals(casterRole.identifier())) return false;
+            if (casterRole == null || casterRole.identifier() == null
+                    || !conspiratorId.equals(casterRole.identifier())) return false;
             Player target = caster.level().getPlayerByUUID(targetUuid);
             return target != null && gameWorld.isRole(target, ModRoles.DANGO);
         });
@@ -283,7 +294,17 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     // 体型
     // ============================================================
 
-    private static EntityDimensions dangoDimensions(Player player, Pose pose, EntityDimensions current) {
+    private static EntityDimensions dangoDimensions(@Nullable Player player, Pose pose, EntityDimensions current) {
+        if (player == null) return current;
+        try {
+            return dangoDimensionsInternal(player, current);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] dangoDimensions failed for {}", player.getUUID(), t);
+            return current;
+        }
+    }
+
+    private static EntityDimensions dangoDimensionsInternal(Player player, EntityDimensions current) {
         DangoPlayerComponent comp = peek(player);
         if (comp == null || comp.isReleased()) return current;
         int phase = comp.getPhase();
@@ -300,9 +321,20 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     // 右键团子：摸（定阵营）/ 同阵营拿起
     // ============================================================
 
-    public static InteractionResult useEntity(ServerPlayer actor, Entity target, InteractionHand hand) {
+    public static InteractionResult useEntity(@Nullable ServerPlayer actor, @Nullable Entity target, @Nullable InteractionHand hand) {
         if (actor == null || target == null || hand == null) return InteractionResult.PASS;
-        if (!(target instanceof ServerPlayer dangoPlayer) || actor == dangoPlayer) return InteractionResult.PASS;
+        if (actor.isRemoved() || actor.level() == null || actor.level().isClientSide()) return InteractionResult.PASS;
+        try {
+            return useEntityInternal(actor, target, hand);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] dango useEntity failed actor={} target={}",
+                    actor.getUUID(), target.getUUID(), t);
+            return InteractionResult.PASS;
+        }
+    }
+
+    private static InteractionResult useEntityInternal(ServerPlayer actor, Entity target, InteractionHand hand) {
+        if (!(target instanceof ServerPlayer dangoPlayer) || actor == dangoPlayer || dangoPlayer.isRemoved()) return InteractionResult.PASS;
         if (dangoPlayer.level() == null || dangoPlayer.level().isClientSide()) return InteractionResult.PASS;
         DangoPlayerComponent comp = peek(dangoPlayer);
         if (comp == null || comp.isReleased()) return InteractionResult.PASS;
@@ -358,8 +390,20 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     @Nullable
     private static PlayerEliminationEvents.Kill beforeKill(@Nullable PlayerEliminationEvents.Kill attempt) {
         if (attempt == null) return null;
+        try {
+            return beforeKillInternal(attempt);
+        } catch (Throwable t) {
+            Player v = attempt.victim();
+            PathsRoleMod.LOGGER.warn("[pathsrole] dango beforeKill failed victim={} reason={}; passing kill through",
+                    v != null ? v.getUUID() : null, attempt.reason(), t);
+            return attempt;
+        }
+    }
+
+    @Nullable
+    private static PlayerEliminationEvents.Kill beforeKillInternal(PlayerEliminationEvents.Kill attempt) {
         Player victim = attempt.victim();
-        if (!(victim instanceof ServerPlayer sp) || sp.level() == null || sp.level().isClientSide()) return attempt;
+        if (!(victim instanceof ServerPlayer sp) || sp.isRemoved() || sp.level() == null || sp.level().isClientSide()) return attempt;
         DangoPlayerComponent comp = peek(sp);
         if (comp == null || comp.isReleased()) return attempt;
         // 服务端防护：只拦截进行中对局里当前角色仍是团子的玩家；对局结束/角色被替换后不再吞掉处死请求
@@ -399,8 +443,18 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     }
 
     private static boolean allowDamage(net.minecraft.world.entity.LivingEntity entity, DamageSource source, float amount) {
+        try {
+            return allowDamageInternal(entity, source, amount);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] dango allowDamage failed entity={}; allowing damage",
+                    entity != null ? entity.getUUID() : null, t);
+            return true;
+        }
+    }
+
+    private static boolean allowDamageInternal(net.minecraft.world.entity.LivingEntity entity, DamageSource source, float amount) {
         if (!(entity instanceof ServerPlayer sp) || source == null) return true;
-        if (sp.level() == null || sp.level().isClientSide()) return true;
+        if (sp.isRemoved() || sp.level() == null || sp.level().isClientSide()) return true;
         if (sp.isSpectator() || sp.isDeadOrDying()) return true;
         // 服务端防护：对局未运行 / 当前角色已不是团子时，残留组件不得继续拦伤
         if (!isActiveDango(sp)) return true;
@@ -418,20 +472,38 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
             final ResourceLocation deathReason = DangoUpstream.deathReasonFromDamage(source);
             var server = sp.getServer();
             if (server == null) return false;
-            server.execute(() -> {
-                if (sp.isRemoved() || sp.isSpectator() || sp.isDeadOrDying()) return;
-                // 统一生命周期：幂等进入碎裂状态 + 仅在真实转移时补发击杀结算（重复致命伤不会重复发奖）
-                DangoLifecycle.down(sp, killer, deathReason);
-            });
+            try {
+                server.execute(() -> {
+                    try {
+                        if (sp.isRemoved() || sp.level() == null || sp.isSpectator() || sp.isDeadOrDying()) return;
+                        // 统一生命周期：幂等进入碎裂状态 + 仅在真实转移时补发击杀结算（重复致命伤不会重复发奖）
+                        DangoLifecycle.down(sp, killer, deathReason);
+                    } catch (Throwable t) {
+                        PathsRoleMod.LOGGER.warn("[pathsrole] dango delayed downing task failed for {}", sp.getUUID(), t);
+                    }
+                });
+            } catch (Throwable t) {
+                PathsRoleMod.LOGGER.warn("[pathsrole] failed to schedule dango downing task for {}", sp.getUUID(), t);
+            }
             return false;
         }
         return true;
     }
 
     private static boolean afterShieldAllowDeathWithKiller(Player victim, Player killer, ResourceLocation deathReason) {
+        try {
+            return afterShieldAllowDeathWithKillerInternal(victim, killer, deathReason);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] dango afterShieldAllowDeath failed victim={}; allowing death",
+                    victim != null ? victim.getUUID() : null, t);
+            return true;
+        }
+    }
+
+    private static boolean afterShieldAllowDeathWithKillerInternal(Player victim, Player killer, ResourceLocation deathReason) {
         if (victim == null) return true;
         if (!(victim instanceof ServerPlayer sp)) return true;
-        if (sp.level() == null || sp.level().isClientSide()) return true;
+        if (sp.isRemoved() || sp.level() == null || sp.level().isClientSide()) return true;
         if (sp.isSpectator() || sp.isDeadOrDying()) return true; // 已经真的死了：放行，别把人卡在假死/旁观里
         if (!isActiveDango(sp)) return true;
         DangoPlayerComponent comp = peek(sp);
@@ -457,16 +529,24 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     private static Decision handleLethal(@Nullable ServerPlayer victim, @Nullable ServerPlayer killer,
                                          @Nullable ResourceLocation deathReason) {
         if (victim == null) return Decision.PASS;
-        if (victim.isSpectator() || victim.isDeadOrDying()) return Decision.PASS;
-        if (!isActiveDango(victim)) return Decision.PASS;
-        DangoPlayerComponent comp = peek(victim);
-        if (comp == null || comp.isReleased()) return Decision.PASS;
-        int phase = comp.getPhase();
-        if (phase == DangoPlayerComponent.PHASE_NORMAL || phase == DangoPlayerComponent.PHASE_READY) {
-            DangoLifecycle.down(victim, killer, deathReason);
+        try {
+            if (victim.isRemoved() || victim.isSpectator() || victim.isDeadOrDying()) return Decision.PASS;
+            if (victim.level() == null || victim.level().isClientSide()) return Decision.PASS;
+            if (!isActiveDango(victim)) return Decision.PASS;
+            DangoPlayerComponent comp = peek(victim);
+            if (comp == null || comp.isReleased()) return Decision.PASS;
+            int phase = comp.getPhase();
+            if (phase == DangoPlayerComponent.PHASE_NORMAL || phase == DangoPlayerComponent.PHASE_READY) {
+                DangoLifecycle.down(victim, killer, deathReason);
+            }
+            return Decision.DENY;
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] dango handleLethal failed victim={}; passing",
+                    victim.getUUID(), t);
+            return Decision.PASS;
         }
-        return Decision.DENY;
     }
+
 
     // ============================================================
     // 持有者使用：保安盾式举盾格挡 / 上游小刀捅人 / 右键丢弃（潜行+右键）
@@ -474,7 +554,8 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
 
     /** 团子刀/盾的持有者与目标都要兼容创造模式测试玩家（否则测试时刀找不到目标、盾举着也不格挡）。 */
     public static boolean isDangoCombatAlive(@Nullable Player player) {
-        if (player == null || player.isSpectator() || player.isDeadOrDying() || !player.isAlive()) return false;
+        if (player == null || player.isRemoved() || player.level() == null || player.level().isClientSide()) return false;
+        if (player.isSpectator() || player.isDeadOrDying() || !player.isAlive()) return false;
         if (GameUtils.isPlayerAliveAndSurvival(player)) return true;
         return player.isCreative() && !GameUtils.isPlayerSpectator(player);
     }
@@ -487,10 +568,20 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
      */
     private static boolean allowGuardShieldBlock(Player victim, @Nullable Player attacker, ResourceLocation deathReason) {
         if (victim == null || attacker == null) return true;
-        if (attacker.isSpectator() || !isDangoCombatAlive(victim)) return true;
+        try {
+            return allowGuardShieldBlockInternal(victim, attacker, deathReason);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] dango shield block check failed victim={}; allowing death",
+                    victim.getUUID(), t);
+            return true;
+        }
+    }
+
+    private static boolean allowGuardShieldBlockInternal(Player victim, Player attacker, ResourceLocation deathReason) {
+        if (attacker.isRemoved() || attacker.isSpectator() || !isDangoCombatAlive(victim)) return true;
         if (deathReason == null || !SHIELD_BLOCKABLE_REASONS.contains(deathReason)) return true;
         if (!(victim instanceof ServerPlayer holder)) return true;
-        if (holder.level() == null || holder.level().isClientSide()) return true;
+        if (holder.isRemoved() || holder.level() == null || holder.level().isClientSide()) return true;
         if (!victim.isUsingItem()) return true;
         // 服务端防护：正在使用的物品必须就是团子盾（不能拿着任意可“使用”的物品——食物/弓/药水等——冒充举盾），
         // 并且使用的物品必须与当前使用的那个手槽位一致
@@ -603,6 +694,15 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         if (player == null || player.isRemoved() || player.level() == null
                 || player.level().isClientSide() || player.serverLevel() == null) return;
         if (!DangoKeyPayload.isValidAction(action)) return;
+        try {
+            handleKeyPayloadInternal(player, action);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] handleKeyPayload failed player={} action={}",
+                    player.getUUID(), action, t);
+        }
+    }
+
+    private static void handleKeyPayloadInternal(ServerPlayer player, int action) {
         switch (action) {
             case DangoKeyPayload.ACTION_DROP -> {
                 // 服务器防护：只处理确实抱着团子、正在持有团子（含物品被挪进背包）、或主/副手拿着团子物品的玩家，
@@ -684,17 +784,21 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         if (game == null || modifiers == null) return;
         for (ServerPlayer sp : level.players()) {
             if (sp == null || sp.isRemoved()) continue;
-            SRERole role = game.getRole(sp);
-            if (role == null || !ModRoles.DANGO_ID.equals(role.identifier())) continue;
-            if (modifiers.isModifier(sp.getUUID(), SEModifiers.FEATHER)) continue;
-            modifiers.addModifier(sp.getUUID(), SEModifiers.FEATHER);
-            ModifierAssigned.EVENT.invoker().assignModifier(sp, SEModifiers.FEATHER);
+            try {
+                SRERole role = game.getRole(sp);
+                if (role == null || role.identifier() == null || !ModRoles.DANGO_ID.equals(role.identifier())) continue;
+                if (modifiers.isModifier(sp.getUUID(), SEModifiers.FEATHER)) continue;
+                modifiers.addModifier(sp.getUUID(), SEModifiers.FEATHER);
+                ModifierAssigned.EVENT.invoker().assignModifier(sp, SEModifiers.FEATHER);
+            } catch (Throwable t) {
+                PathsRoleMod.LOGGER.warn("[pathsrole] failed to grant dango feather to {}", sp.getUUID(), t);
+            }
         }
     }
 
     /** 实体是否为“正被抱在手上的团子玩家”（无碰撞/不被推动判断，双端可用）。 */
     public static boolean isCarriedDangoEntity(Entity entity) {
-        if (!(entity instanceof Player player)) return false;
+        if (!(entity instanceof Player player) || player.isRemoved()) return false;
         DangoPlayerComponent comp = peek(player);
         return comp != null && !comp.isReleased() && comp.getPhase() == DangoPlayerComponent.PHASE_CARRIED;
     }
@@ -707,26 +811,47 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         if (holder == null || holder.isRemoved() || stack == null) return false;
         UUID dangoId = readDangoUuid(stack);
         if (dangoId == null) return false;
-        if (holder.level() != null) {
-            Player target = holder.level().getPlayerByUUID(dangoId);
-            DangoPlayerComponent comp = resolveHeldDango(holder, dangoId);
-            if (comp != null && target instanceof ServerPlayer dangoPlayer) {
-                comp.detachToNormal(dangoPlayer);
+        try {
+            if (holder.level() != null) {
+                Player target = holder.level().getPlayerByUUID(dangoId);
+                DangoPlayerComponent comp = resolveHeldDango(holder, dangoId);
+                if (comp != null && target instanceof ServerPlayer dangoPlayer && !dangoPlayer.isRemoved()) {
+                    comp.detachToNormal(dangoPlayer);
+                }
             }
+            stripDangoItemFromHolder(holder, dangoId);
+            holder.stopUsingItem();
+            return true;
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] handleDangoItemDrop failed holder={} dango={}",
+                    holder.getUUID(), dangoId, t);
+            // 兜底：至少把残留团子物品清掉，避免无限复制/掉落
+            try {
+                stripDangoItemFromHolder(holder, dangoId);
+            } catch (Throwable ignored) {
+            }
+            return true;
         }
-        stripDangoItemFromHolder(holder, dangoId);
-        holder.stopUsingItem();
-        return true;
     }
 
     private static InteractionResultHolder<ItemStack> onUseItem(@Nullable Player player, @Nullable Level world, @Nullable InteractionHand hand) {
         if (player == null || world == null || hand == null) {
             return InteractionResultHolder.pass(ItemStack.EMPTY);
         }
+        try {
+            return onUseItemInternal(player, world, hand);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] dango onUseItem failed player={}", player.getUUID(), t);
+            return InteractionResultHolder.pass(ItemStack.EMPTY);
+        }
+    }
+
+    private static InteractionResultHolder<ItemStack> onUseItemInternal(Player player, Level world, InteractionHand hand) {
         ItemStack stack = player.getItemInHand(hand);
         if (world.isClientSide() || !(player instanceof ServerPlayer sp)) {
             return InteractionResultHolder.pass(stack);
         }
+        if (sp.isRemoved()) return InteractionResultHolder.pass(stack);
         // 抱着团子的主人不能使用任何物品（替代原 ServerCarryControlMixin 对 handleUseItem 的拦截）
         if (isCarryingDango(sp)) {
             return InteractionResultHolder.fail(stack);
@@ -767,8 +892,18 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
      * 额外走 applyCreativeInnocentKillFallback 复刻同款小脑惩罚。
      */
     public static boolean stabWithDangoKnife(ServerPlayer holder, @Nullable ServerPlayer target) {
-        if (holder == null || target == null || holder == target || holder.level() == null
-                || holder.level().isClientSide()) return false;
+        if (holder == null || target == null || holder == target || holder.isRemoved() || target.isRemoved()
+                || holder.level() == null || holder.level().isClientSide()) return false;
+        try {
+            return stabWithDangoKnifeInternal(holder, target);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] dango knife stab failed holder={} target={}",
+                    holder.getUUID(), target.getUUID(), t);
+            return false;
+        }
+    }
+
+    private static boolean stabWithDangoKnifeInternal(ServerPlayer holder, ServerPlayer target) {
         if (!isDangoCombatAlive(holder)) return false;
         ItemStack stack = holder.getMainHandItem();
         UUID dangoId = readDangoUuid(stack);
@@ -892,10 +1027,11 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
 
     /** 该物品是不是一名正被该玩家拿着的团子（返回团子组件，否则 null）。 */
     @Nullable
-    private static DangoPlayerComponent resolveHeldDango(ServerPlayer holder, UUID dangoId) {
-        if (holder == null || dangoId == null || holder.level() == null) return null;
+    private static DangoPlayerComponent resolveHeldDango(@Nullable ServerPlayer holder, @Nullable UUID dangoId) {
+        if (holder == null || dangoId == null || holder.isRemoved() || holder.level() == null
+                || holder.level().isClientSide()) return null;
         Player target = holder.level().getPlayerByUUID(dangoId);
-        if (!(target instanceof ServerPlayer dangoPlayer)) return null;
+        if (!(target instanceof ServerPlayer dangoPlayer) || dangoPlayer.isRemoved()) return null;
         DangoPlayerComponent comp = peek(dangoPlayer);
         if (comp == null || comp.isReleased() || comp.getPhase() != DangoPlayerComponent.PHASE_HELD) return null;
         UUID h = comp.getHolderUuid();
@@ -943,17 +1079,26 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     private static void resetAll(@Nullable ServerLevel level) {
         if (level == null) return;
         for (ServerPlayer sp : level.players()) {
-            DangoPlayerComponent comp = peek(sp);
-            if (comp != null) comp.forceResetForRound();
-            DangoItems.clearAllDangoItems(sp);
+            if (sp == null) continue;
+            try {
+                DangoPlayerComponent comp = peek(sp);
+                if (comp != null) comp.forceResetForRound();
+                DangoItems.clearAllDangoItems(sp);
+            } catch (Throwable t) {
+                PathsRoleMod.LOGGER.warn("[pathsrole] failed to reset dango state for {}", sp.getUUID(), t);
+            }
         }
     }
 
-    private static void resetPlayer(Player player) {
+    private static void resetPlayer(@Nullable Player player) {
         if (player instanceof ServerPlayer sp) {
-            DangoPlayerComponent comp = peek(sp);
-            if (comp != null) comp.cancelPetting(false);
-            DangoItems.clearAllDangoItems(sp);
+            try {
+                DangoPlayerComponent comp = peek(sp);
+                if (comp != null) comp.cancelPetting(false);
+                DangoItems.clearAllDangoItems(sp);
+            } catch (Throwable t) {
+                PathsRoleMod.LOGGER.warn("[pathsrole] failed to reset dango player {}", sp.getUUID(), t);
+            }
         }
     }
 

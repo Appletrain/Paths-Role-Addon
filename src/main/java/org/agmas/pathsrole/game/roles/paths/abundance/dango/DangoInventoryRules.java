@@ -35,49 +35,75 @@ public final class DangoInventoryRules implements InventoryRules {
 
     @Override
     public boolean beforeClick(AbstractContainerMenu menu, Player player, int slotId, int button, ClickType type) {
-        if (menu == null || player == null) return false;
-        // 团子本人在对局中不能整理/移动容器物品（沿用旧 LOCK_INVENTORY 对容器点击的封锁；快捷栏切换不受影响）
-        if (DangoEvents.isActiveDango(player)) return true;
-        ItemStack carried = menu.getCarried();
-        Slot slot = slotId >= 0 && slotId < menu.slots.size() ? menu.slots.get(slotId) : null;
-        boolean dangoInvolved = isDangoStack(carried) || (slot != null && isDangoStack(slot.getItem()));
-        // SWAP 点击：button 0..8 为快捷栏格、40 为副手格（对应 F 键交换），都要检查被换出的物品
-        if (!dangoInvolved && type == ClickType.SWAP && (button >= 0 && button < 9 || button == 40)) {
-            dangoInvolved = isDangoStack(player.getInventory().getItem(button));
-        }
-        if (!dangoInvolved) return false;
-        // 非玩家背包容器（箱子/末影箱/合成格/熔炉等）的槽位：任何涉及团子物品的点击一律拒绝
-        if (slot != null && !(slot.container instanceof Inventory)) return true;
-        if (type == ClickType.QUICK_MOVE) {
-            // 快捷移动（Shift 点击）：只要当前界面里存在非玩家背包容器就保守拒绝，团子物品只能在背包内整理
-            for (Slot other : menu.slots) {
-                if (other != null && !(other.container instanceof Inventory)) return true;
+        if (menu == null || player == null || type == null) return false;
+        try {
+            // 团子本人在对局中不能整理/移动容器物品（沿用旧 LOCK_INVENTORY 对容器点击的封锁；快捷栏切换不受影响）
+            if (DangoEvents.isActiveDango(player)) return true;
+            if (player.isRemoved() || player.level() == null || player.level().isClientSide()) return false;
+            ItemStack carried = menu.getCarried();
+            Slot slot = slotId >= 0 && slotId < menu.slots.size() ? menu.slots.get(slotId) : null;
+            boolean dangoInvolved = isDangoStack(carried) || (slot != null && isDangoStack(slot.getItem()));
+            // SWAP 点击：button 0..8 为快捷栏格、40 为副手格（对应 F 键交换），都要检查被换出的物品
+            if (!dangoInvolved && type == ClickType.SWAP && (button >= 0 && button < 9 || button == 40)) {
+                var inv = player.getInventory();
+                if (inv != null && button >= 0 && button < inv.getContainerSize()) {
+                    dangoInvolved = isDangoStack(inv.getItem(button));
+                }
             }
+            if (!dangoInvolved) return false;
+            // 非玩家背包容器（箱子/末影箱/合成格/熔炉等）的槽位：任何涉及团子物品的点击一律拒绝
+            if (slot != null && !(slot.container instanceof Inventory)) return true;
+            if (type == ClickType.QUICK_MOVE) {
+                // 快捷移动（Shift 点击）：只要当前界面里存在非玩家背包容器就保守拒绝，团子物品只能在背包内整理
+                for (Slot other : menu.slots) {
+                    if (other != null && !(other.container instanceof Inventory)) return true;
+                }
+            }
+            return false;
+        } catch (Throwable t) {
+            org.agmas.pathsrole.PathsRoleMod.LOGGER.warn("[pathsrole] dango beforeClick failed player={} slot={}",
+                    player.getUUID(), slotId, t);
+            // 出错时保守拒绝任何涉及团子物品的点击，普通点击放行
+            return DangoEvents.isActiveDango(player);
         }
-        return false;
     }
 
     @Override
     public void afterClick(ServerPlayer player) {
-        if (player == null || player.containerMenu == null) return;
-        AbstractContainerMenu menu = player.containerMenu;
-        boolean changed = false;
-        for (Slot slot : menu.slots) {
-            if (slot == null || slot.container instanceof Inventory) continue;
-            if (isDangoStack(slot.getItem())) {
-                slot.set(ItemStack.EMPTY);
-                slot.setChanged();
-                changed = true;
+        if (player == null || player.isRemoved() || player.containerMenu == null) return;
+        try {
+            AbstractContainerMenu menu = player.containerMenu;
+            boolean changed = false;
+            for (Slot slot : menu.slots) {
+                if (slot == null || slot.container instanceof Inventory) continue;
+                if (isDangoStack(slot.getItem())) {
+                    slot.set(ItemStack.EMPTY);
+                    slot.setChanged();
+                    changed = true;
+                }
             }
-        }
-        if (changed) {
-            menu.broadcastChanges();
+            if (changed) {
+                menu.broadcastChanges();
+            }
+        } catch (Throwable t) {
+            org.agmas.pathsrole.PathsRoleMod.LOGGER.warn("[pathsrole] dango afterClick cleanup failed player={}",
+                    player.getUUID(), t);
         }
     }
 
     @Override
     public boolean blockDrop(ServerPlayer player, ItemStack stack, boolean selected, boolean randomly, boolean retain) {
         if (player == null || stack == null) return false;
+        try {
+            return blockDropInternal(player, stack, selected);
+        } catch (Throwable t) {
+            org.agmas.pathsrole.PathsRoleMod.LOGGER.warn("[pathsrole] dango blockDrop failed player={}",
+                    player.getUUID(), t);
+            return isDangoStack(stack) || DangoEvents.isActiveDango(player) || DangoEvents.isCarryingDango(player);
+        }
+    }
+
+    private boolean blockDropInternal(ServerPlayer player, ItemStack stack, boolean selected) {
         // 团子刀/盾任何路径都不掉落：改为团子脱离并清理物品
         if (isDangoStack(stack) && DangoEvents.handleDangoItemDrop(player, stack)) {
             return true;

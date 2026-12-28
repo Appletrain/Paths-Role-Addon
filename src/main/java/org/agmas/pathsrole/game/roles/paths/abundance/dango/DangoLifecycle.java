@@ -29,8 +29,8 @@ public final class DangoLifecycle {
      */
     public static boolean down(@Nullable ServerPlayer victim, @Nullable ServerPlayer killer,
                                @Nullable ResourceLocation reason) {
-        if (victim == null || victim.level() == null || victim.level().isClientSide()) return false;
-        if (victim.isSpectator() || victim.isDeadOrDying()) return false;
+        if (victim == null || victim.isRemoved() || victim.level() == null || victim.level().isClientSide()) return false;
+        if (victim.isSpectator() || victim.isDeadOrDying() || !victim.isAlive()) return false;
         if (!DangoEvents.isActiveDango(victim)) return false;
         DangoPlayerComponent comp = DangoEvents.peek(victim);
         if (comp == null || comp.isReleased()) return false;

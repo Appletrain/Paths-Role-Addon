@@ -644,7 +644,8 @@ public class ModRoles {
     }
 
     /** 团子技能按键反馈（actionbar，只给自己看）。 */
-    private static void dangoMessage(ServerPlayer player, String key) {
+    private static void dangoMessage(@org.jetbrains.annotations.Nullable ServerPlayer player, String key) {
+        if (player == null || player.isRemoved()) return;
         player.displayClientMessage(Component.translatable(key), true);
     }
 

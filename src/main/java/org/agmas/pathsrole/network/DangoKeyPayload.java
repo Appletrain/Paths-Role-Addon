@@ -81,10 +81,13 @@ public record DangoKeyPayload(int action) implements CustomPacketPayload {
             int action = payload.action();
             if (!isValidAction(action)) return;
             ServerPlayer player = context.player();
+            if (player.isRemoved()) return;
             if (!allowKeyRate(player, action)) return;
             try {
                 context.server().execute(() -> {
                     try {
+                        if (player.isRemoved() || player.hasDisconnected() || player.level() == null
+                                || player.level().isClientSide() || player.serverLevel() == null) return;
                         DangoEvents.handleKeyPayload(player, action);
                     } catch (Throwable t) {
                         PathsRoleMod.LOGGER.warn("[pathsrole] 处理团子按键包失败 action={} player={}",

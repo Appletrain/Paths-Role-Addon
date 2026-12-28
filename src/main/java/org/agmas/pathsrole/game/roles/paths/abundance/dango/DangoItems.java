@@ -8,6 +8,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import org.agmas.pathsrole.PathsRoleMod;
@@ -35,20 +36,31 @@ public final class DangoItems {
 
     public static ItemStack createDangoStack(int form, @Nullable UUID dangoUuid, @Nullable ServerLevel level) {
         if (dangoUuid == null) return ItemStack.EMPTY;
-        boolean shield = form == DangoPlayerComponent.FORM_SHIELD;
-        ItemStack stack = new ItemStack(shield ? ModItems.DANGO_SHIELD : ModItems.DANGO_KNIFE);
-        CompoundTag tag = new CompoundTag();
-        tag.putString(TAG_DANGO_UUID, dangoUuid.toString());
-        tag.putInt(TAG_DANGO_FORM, form);
-        CustomData.set(DataComponents.CUSTOM_DATA, stack, tag);
-        stack.set(DataComponents.CUSTOM_NAME, Component.translatable(shield
-                ? "item.pathsrole.dango_shield"
-                : "item.pathsrole.dango_knife"));
-        // GeckoLib GeoItem 实例 id（动画/材质实例用）：服务端给每个团子物品分配唯一 id
-        if (level != null) {
-            GeoItem.getOrAssignId(stack, level);
+        try {
+            boolean shield = form == DangoPlayerComponent.FORM_SHIELD;
+            Item item = shield ? ModItems.DANGO_SHIELD : ModItems.DANGO_KNIFE;
+            if (item == null) return ItemStack.EMPTY;
+            ItemStack stack = new ItemStack(item);
+            CompoundTag tag = new CompoundTag();
+            tag.putString(TAG_DANGO_UUID, dangoUuid.toString());
+            tag.putInt(TAG_DANGO_FORM, form);
+            CustomData.set(DataComponents.CUSTOM_DATA, stack, tag);
+            stack.set(DataComponents.CUSTOM_NAME, Component.translatable(shield
+                    ? "item.pathsrole.dango_shield"
+                    : "item.pathsrole.dango_knife"));
+            // GeckoLib GeoItem 实例 id（动画/材质实例用）：服务端给每个团子物品分配唯一 id
+            if (level != null) {
+                try {
+                    GeoItem.getOrAssignId(stack, level);
+                } catch (Throwable ignored) {
+                    // 渲染 id 分配失败不影响服务端物品逻辑
+                }
+            }
+            return stack;
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] failed to create dango stack form={} uuid={}", form, dangoUuid, t);
+            return ItemStack.EMPTY;
         }
-        return stack;
     }
 
     /**
@@ -59,7 +71,7 @@ public final class DangoItems {
         if (holder == null || dangoId == null || holder.isRemoved() || holder.level() == null
                 || holder.level().isClientSide() || holder.getServer() == null) return false;
         ServerPlayer dangoPlayer = holder.getServer().getPlayerList().getPlayer(dangoId);
-        if (dangoPlayer == null) return false;
+        if (dangoPlayer == null || dangoPlayer.isRemoved()) return false;
         DangoPlayerComponent comp = PathsroleComponents.DANGO_PLAYER_KEY.peek(dangoPlayer);
         return comp != null && !comp.isReleased() && comp.getPhase() == DangoPlayerComponent.PHASE_HELD
                 && holder.getUUID().equals(comp.getHolderUuid());
@@ -68,13 +80,15 @@ public final class DangoItems {
     @Nullable
     public static UUID readDangoUuid(@Nullable ItemStack stack) {
         if (stack == null || stack.isEmpty()) return null;
-        CustomData data = stack.get(DataComponents.CUSTOM_DATA);
-        if (data == null) return null;
-        CompoundTag tag = data.copyTag();
-        if (!tag.contains(TAG_DANGO_UUID)) return null;
         try {
-            return UUID.fromString(tag.getString(TAG_DANGO_UUID));
-        } catch (IllegalArgumentException e) {
+            CustomData data = stack.get(DataComponents.CUSTOM_DATA);
+            if (data == null) return null;
+            CompoundTag tag = data.copyTag();
+            if (tag == null || !tag.contains(TAG_DANGO_UUID)) return null;
+            String raw = tag.getString(TAG_DANGO_UUID);
+            if (raw == null || raw.isEmpty()) return null;
+            return UUID.fromString(raw);
+        } catch (Throwable e) {
             return null;
         }
     }
@@ -92,9 +106,20 @@ public final class DangoItems {
     }
 
     /** 持有者身上是否还有该团子的物品：背包槽位 + 当前容器菜单槽位（合成格/盔甲格/箱子）+ 鼠标光标里的物品 + 末影箱。 */
-    public static boolean holderHasDangoItem(ServerPlayer holder, UUID dangoUuid) {
+    public static boolean holderHasDangoItem(@Nullable ServerPlayer holder, @Nullable UUID dangoUuid) {
         if (holder == null || dangoUuid == null) return false;
+        try {
+            return holderHasDangoItemInternal(holder, dangoUuid);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] holderHasDangoItem failed holder={} dango={}",
+                    holder.getUUID(), dangoUuid, t);
+            return false;
+        }
+    }
+
+    private static boolean holderHasDangoItemInternal(ServerPlayer holder, UUID dangoUuid) {
         Inventory inv = holder.getInventory();
+        if (inv == null) return false;
         for (int i = 0; i < inv.getContainerSize(); i++) {
             if (dangoUuid.equals(readDangoUuid(inv.getItem(i)))) return true;
         }
@@ -140,9 +165,19 @@ public final class DangoItems {
      * 清掉持有者身上所有该团子的物品：背包 + 鼠标光标/容器槽位 + 末影箱。
      * 鼠标把团子物品抓在手里、拖进合成格、点到栏外/退出界面时都以这里为准，绝不留下第二个盾牌/刀。
      */
-    public static void stripDangoItemFromHolder(ServerPlayer holder, UUID dangoUuid) {
-        if (holder == null || dangoUuid == null) return;
+    public static void stripDangoItemFromHolder(@Nullable ServerPlayer holder, @Nullable UUID dangoUuid) {
+        if (holder == null || holder.isRemoved() || dangoUuid == null) return;
+        try {
+            stripDangoItemFromHolderInternal(holder, dangoUuid);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] stripDangoItemFromHolder failed holder={} dango={}",
+                    holder.getUUID(), dangoUuid, t);
+        }
+    }
+
+    private static void stripDangoItemFromHolderInternal(ServerPlayer holder, UUID dangoUuid) {
         Inventory inv = holder.getInventory();
+        if (inv == null) return;
         boolean changed = false;
         for (int i = 0; i < inv.getContainerSize(); i++) {
             ItemStack s = inv.getItem(i);
@@ -152,7 +187,7 @@ public final class DangoItems {
             }
         }
         changed |= stripDangoFromMenu(holder.containerMenu, dangoUuid);
-        if (holder.inventoryMenu != holder.containerMenu) {
+        if (holder.inventoryMenu != null && holder.inventoryMenu != holder.containerMenu) {
             changed |= stripDangoFromMenu(holder.inventoryMenu, dangoUuid);
         }
         changed |= stripDangoFromContainer(holder.getEnderChestInventory(), dangoUuid);
@@ -188,10 +223,22 @@ public final class DangoItems {
      * 把持有者身上（背包/光标/容器槽位/末影箱）该团子的物品栈替换成新形态的团子物品栈。
      * HELD 状态下切换刀/盾时使用；会返回是否有至少一处被替换。
      */
-    public static boolean replaceDangoStack(ServerPlayer holder, UUID dangoUuid, ItemStack replacement) {
-        if (holder == null || dangoUuid == null || replacement == null || replacement.isEmpty()) return false;
+    public static boolean replaceDangoStack(@Nullable ServerPlayer holder, @Nullable UUID dangoUuid,
+                                            @Nullable ItemStack replacement) {
+        if (holder == null || holder.isRemoved() || dangoUuid == null || replacement == null || replacement.isEmpty()) return false;
+        try {
+            return replaceDangoStackInternal(holder, dangoUuid, replacement);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] replaceDangoStack failed holder={} dango={}",
+                    holder.getUUID(), dangoUuid, t);
+            return false;
+        }
+    }
+
+    private static boolean replaceDangoStackInternal(ServerPlayer holder, UUID dangoUuid, ItemStack replacement) {
         boolean changed = false;
         Inventory inv = holder.getInventory();
+        if (inv == null) return false;
         for (int i = 0; i < inv.getContainerSize(); i++) {
             if (dangoUuid.equals(readDangoUuid(inv.getItem(i)))) {
                 inv.setItem(i, replacement.copy());
@@ -199,7 +246,7 @@ public final class DangoItems {
             }
         }
         changed |= replaceDangoInMenu(holder.containerMenu, dangoUuid, replacement);
-        if (holder.inventoryMenu != holder.containerMenu) {
+        if (holder.inventoryMenu != null && holder.inventoryMenu != holder.containerMenu) {
             changed |= replaceDangoInMenu(holder.inventoryMenu, dangoUuid, replacement);
         }
         changed |= replaceDangoInContainer(holder.getEnderChestInventory(), dangoUuid, replacement);
@@ -246,9 +293,18 @@ public final class DangoItems {
     }
 
     /** 清掉该玩家身上所有带团子标记的物品（整局重置/退出清理）；保留其它物品。 */
-    public static void clearAllDangoItems(ServerPlayer sp) {
+    public static void clearAllDangoItems(@Nullable ServerPlayer sp) {
         if (sp == null) return;
+        try {
+            clearAllDangoItemsInternal(sp);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] clearAllDangoItems failed player={}", sp.getUUID(), t);
+        }
+    }
+
+    private static void clearAllDangoItemsInternal(ServerPlayer sp) {
         Inventory inv = sp.getInventory();
+        if (inv == null) return;
         boolean changed = false;
         for (int i = 0; i < inv.getContainerSize(); i++) {
             if (readDangoUuid(inv.getItem(i)) != null) {
@@ -257,7 +313,7 @@ public final class DangoItems {
             }
         }
         changed |= clearAnyDangoFromMenu(sp.containerMenu);
-        if (sp.inventoryMenu != sp.containerMenu) {
+        if (sp.inventoryMenu != null && sp.inventoryMenu != sp.containerMenu) {
             changed |= clearAnyDangoFromMenu(sp.inventoryMenu);
         }
         var ender = sp.getEnderChestInventory();
@@ -281,21 +337,26 @@ public final class DangoItems {
     }
 
     /** 只移除背包里的团子刀/盾物品（带 pathsrole_dango_uuid 标记），不动钥匙/信等其它物品。 */
-    public static void clearDangoItemsOnly(ServerPlayer sp) {
+    public static void clearDangoItemsOnly(@Nullable ServerPlayer sp) {
         if (sp == null) return;
-        var inv = sp.getInventory();
-        boolean changed = false;
-        for (int i = 0; i < inv.getContainerSize(); i++) {
-            if (readDangoUuid(inv.getItem(i)) != null) {
-                inv.setItem(i, ItemStack.EMPTY);
-                changed = true;
+        try {
+            var inv = sp.getInventory();
+            if (inv == null) return;
+            boolean changed = false;
+            for (int i = 0; i < inv.getContainerSize(); i++) {
+                if (readDangoUuid(inv.getItem(i)) != null) {
+                    inv.setItem(i, ItemStack.EMPTY);
+                    changed = true;
+                }
             }
-        }
-        if (changed) {
-            inv.setChanged();
-            if (sp.containerMenu != null) {
-                sp.containerMenu.broadcastChanges();
+            if (changed) {
+                inv.setChanged();
+                if (sp.containerMenu != null) {
+                    sp.containerMenu.broadcastChanges();
+                }
             }
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] clearDangoItemsOnly failed player={}", sp.getUUID(), t);
         }
     }
 
@@ -331,6 +392,6 @@ public final class DangoItems {
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(player.level());
         if (gameWorld == null || !gameWorld.isRunning()) return false;
         var role = gameWorld.getRole(player);
-        return role != null && ModRoles.DANGO_ID.equals(role.identifier());
+        return role != null && role.identifier() != null && ModRoles.DANGO_ID.equals(role.identifier());
     }
 }

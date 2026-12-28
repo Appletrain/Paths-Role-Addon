@@ -57,7 +57,7 @@ public class DangoKnifeItem extends Item implements GeoItem, SREItemProperties.L
     @Override
     public void inventoryTick(ItemStack stack, Level level, Entity entity, int slot, boolean selected) {
         if (level == null || level.isClientSide || stack == null || stack.isEmpty()) return;
-        if (!(entity instanceof ServerPlayer holder)) return;
+        if (!(entity instanceof ServerPlayer holder) || holder.isRemoved()) return;
         UUID dangoId = DangoItems.readDangoUuid(stack);
         if (dangoId == null) return;
         if (!DangoItems.isLiveHeldDangoItem(holder, dangoId)) {
@@ -67,7 +67,7 @@ public class DangoKnifeItem extends Item implements GeoItem, SREItemProperties.L
                     && (using == stack || ItemStack.isSameItemSameComponents(using, stack));
             stack.setCount(0);
             if (usingThisStack) holder.stopUsingItem();
-            holder.getInventory().setChanged();
+            if (holder.getInventory() != null) holder.getInventory().setChanged();
             if (holder.containerMenu != null) holder.containerMenu.broadcastChanges();
         }
     }
@@ -119,14 +119,20 @@ public class DangoKnifeItem extends Item implements GeoItem, SREItemProperties.L
         int elapsed = duration - timeLeft;
         // 手动松手才允许击杀：自然超时不会进入 releaseUsing；这里再排除 timeLeft<=0 / 超出时长等边界
         if (timeLeft <= 0 || elapsed < CHARGE_TICKS || elapsed >= duration) return;
-        ServerPlayer target = findKnifeTarget(holder);
-        if (target != null) {
-            DangoEvents.stabWithDangoKnife(holder, target);
+        try {
+            ServerPlayer target = findKnifeTarget(holder);
+            if (target != null) {
+                DangoEvents.stabWithDangoKnife(holder, target);
+            }
+        } catch (Throwable t) {
+            org.agmas.pathsrole.PathsRoleMod.LOGGER.warn("[pathsrole] dango knife release failed holder={}",
+                    holder.getUUID(), t);
         }
     }
 
     /** 和上游普通小刀一致：从眼睛沿视线方向在 4 格内找存活玩家（实心命中盒判定）；兼容创造模式测试目标。 */
     private static ServerPlayer findKnifeTarget(ServerPlayer holder) {
+        if (holder == null || holder.isRemoved() || holder.level() == null) return null;
         double reach = 4.0D;
         Vec3 start = holder.getEyePosition();
         Vec3 look = holder.getViewVector(1.0F);

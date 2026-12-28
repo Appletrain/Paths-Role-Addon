@@ -28,7 +28,7 @@ public final class DangoPredicates {
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(player.level());
         if (gameWorld == null || !gameWorld.isRunning()) return false;
         SRERole role = gameWorld.getRole(player);
-        return role != null && ModRoles.DANGO_ID.equals(role.identifier());
+        return role != null && role.identifier() != null && ModRoles.DANGO_ID.equals(role.identifier());
     }
 
     /**
@@ -55,6 +55,6 @@ public final class DangoPredicates {
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(player.level());
         if (gameWorld == null) return false;
         SRERole role = gameWorld.getRole(player);
-        return role != null && ModRoles.DANGO_ID.equals(role.identifier());
+        return role != null && role.identifier() != null && ModRoles.DANGO_ID.equals(role.identifier());
     }
 }

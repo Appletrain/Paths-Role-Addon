@@ -40,6 +40,7 @@ public final class DangoKillSettlement {
     public static void rewardKillerAfterDowningDango(@Nullable ServerPlayer killer, @Nullable ServerPlayer victim,
                                                      @Nullable ResourceLocation deathReason) {
         if (killer == null || victim == null || killer == victim) return;
+        if (killer.isRemoved() || victim.isRemoved()) return;
         if (killer.level() == null || killer.level().isClientSide()) return;
         if (victim.level() != killer.level()) return;
         if (!DangoEvents.isDangoCombatAlive(killer) || !DangoEvents.isActiveDango(victim)) return;

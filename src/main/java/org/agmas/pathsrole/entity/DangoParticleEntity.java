@@ -48,7 +48,8 @@ public class DangoParticleEntity extends Entity {
 
     @Nullable
     public UUID getOwnerUuid() {
-        return this.entityData.get(OWNER_UUID).orElse(null);
+        Optional<UUID> value = this.entityData.get(OWNER_UUID);
+        return value != null ? value.orElse(null) : null;
     }
 
     public void setOwnerEntityId(int id) {
@@ -68,7 +69,8 @@ public class DangoParticleEntity extends Entity {
     }
 
     /** 服务端：每 tick 贴到团子玩家位置（玩家移动已被正常碰撞限制，所以实体不会穿墙）。 */
-    public void followOwner(ServerPlayer owner) {
+    public void followOwner(@Nullable ServerPlayer owner) {
+        if (owner == null) return;
         this.setPos(owner.getX(), owner.getY(), owner.getZ());
         this.setYRot(owner.getYRot());
         this.setXRot(0.0F);
@@ -76,30 +78,39 @@ public class DangoParticleEntity extends Entity {
 
     @Override
     public void tick() {
-        super.tick();
-        if (this.level().isClientSide()) return;
+        try {
+            super.tick();
+            if (this.level() == null || this.level().isClientSide()) return;
+            if (this.isRemoved()) return;
 
-        int splat = getSplatTicks();
-        if (splat > 0) {
-            setSplatTicks(splat - 1);
-        }
+            int splat = getSplatTicks();
+            if (splat > 0) {
+                setSplatTicks(splat - 1);
+            }
 
-        UUID uuid = getOwnerUuid();
-        if (uuid == null || this.level().getServer() == null) {
-            this.discard();
-            return;
+            UUID uuid = getOwnerUuid();
+            if (uuid == null || this.level().getServer() == null) {
+                this.discard();
+                return;
+            }
+            ServerPlayer owner = this.level().getServer().getPlayerList().getPlayer(uuid);
+            if (owner == null || owner.isRemoved() || owner.isSpectator() || !owner.isAlive()) {
+                this.discard();
+                return;
+            }
+            DangoPlayerComponent comp = PathsroleComponents.DANGO_PLAYER_KEY.peek(owner);
+            if (comp == null || comp.isReleased() || comp.getPhase() != DangoPlayerComponent.PHASE_PARTICLE) {
+                this.discard();
+                return;
+            }
+            followOwner(owner);
+        } catch (Throwable t) {
+            // 粒子态投影实体出错时直接自毁，绝不能把服务端 tick 打崩
+            try {
+                this.discard();
+            } catch (Throwable ignored) {
+            }
         }
-        ServerPlayer owner = this.level().getServer().getPlayerList().getPlayer(uuid);
-        if (owner == null || owner.isRemoved() || owner.isSpectator() || !owner.isAlive()) {
-            this.discard();
-            return;
-        }
-        DangoPlayerComponent comp = PathsroleComponents.DANGO_PLAYER_KEY.peek(owner);
-        if (comp == null || comp.getPhase() != DangoPlayerComponent.PHASE_PARTICLE) {
-            this.discard();
-            return;
-        }
-        followOwner(owner);
     }
 
     @Override
@@ -134,10 +145,14 @@ public class DangoParticleEntity extends Entity {
 
     @Override
     protected void readAdditionalSaveData(CompoundTag tag) {
-        if (tag.hasUUID("Owner")) {
-            setOwnerUuid(tag.getUUID("Owner"));
+        if (tag == null) return;
+        try {
+            if (tag.hasUUID("Owner")) {
+                setOwnerUuid(tag.getUUID("Owner"));
+            }
+            setSplatTicks(tag.getInt("SplatTicks"));
+        } catch (Throwable ignored) {
         }
-        setSplatTicks(tag.getInt("SplatTicks"));
     }
 
     /** 粒子实体是团子玩家状态的临时投影，不写入存档：重启后不会残留孤儿实体（首 tick 也自检自毁）。 */
@@ -148,10 +163,14 @@ public class DangoParticleEntity extends Entity {
 
     @Override
     protected void addAdditionalSaveData(CompoundTag tag) {
-        UUID uuid = getOwnerUuid();
-        if (uuid != null) {
-            tag.putUUID("Owner", uuid);
+        if (tag == null) return;
+        try {
+            UUID uuid = getOwnerUuid();
+            if (uuid != null) {
+                tag.putUUID("Owner", uuid);
+            }
+            tag.putInt("SplatTicks", getSplatTicks());
+        } catch (Throwable ignored) {
         }
-        tag.putInt("SplatTicks", getSplatTicks());
     }
 }

@@ -199,6 +199,9 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     private int safePosCooldown;
     /** 死亡旁观 / 被变成其他角色后已释放过一次，避免每 tick 重复清理。 */
     private boolean released;
+    /** serverTick 异常日志节流（避免故障时每 tick 刷屏）。 */
+    private static final java.util.concurrent.atomic.AtomicLong LAST_TICK_ERROR_LOG_MS =
+            new java.util.concurrent.atomic.AtomicLong(0L);
 
     // 两侧共用的落地/位移检测
     private double lastX;
@@ -228,7 +231,8 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
 
     @Override
     public void init() {
-        boolean server = player != null && player.level() != null && !player.level().isClientSide();
+        if (player == null) return;
+        boolean server = player.level() != null && !player.level().isClientSide();
         if (server && player instanceof ServerPlayer sp) {
             // 初始化前清理上一轮可能残留的粒子实体 / 被抱时借走的快捷栏选中格 / 被手持时留在持有者身上的团子物品
             if (phase != PHASE_NORMAL || particleEntityId >= 0 || savedCarrierHotbarSlot >= 0 || holderUuid != null) {
@@ -271,6 +275,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
 
     @Override
     public void clear() {
+        if (player == null) return;
         if (player instanceof ServerPlayer sp) {
             // 统一清理：HELD/PARTICLE/CARRIED 残留（持有者身上物品、粒子实体、借走的快捷栏选中格）
             stripHolderArtifacts(sp);
@@ -309,11 +314,17 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     // ============================================================
 
     public void sync() {
+        if (player == null) return;
         refreshHolderIndex();
-        if (player == null || player.level() == null) return;
-        // 同步给上游 SRERole 单例：阵营/存活计数/胜利判定/杀人奖励都要跟着团子当前阵营走（按玩家 UUID 记录，多团子互不覆盖）
-        ModRoles.updateDangoState(player.getUUID(), factionKind, factionNeutralForKiller, factionNeutralForInnocent);
-        SparseRoleSlotKey.registered(PathsroleComponents.DANGO_PLAYER_KEY).sync(player);
+        if (player.level() == null) return;
+        try {
+            // 同步给上游 SRERole 单例：阵营/存活计数/胜利判定/杀人奖励都要跟着团子当前阵营走（按玩家 UUID 记录，多团子互不覆盖）
+            ModRoles.updateDangoState(player.getUUID(), factionKind, factionNeutralForKiller, factionNeutralForInnocent);
+            SparseRoleSlotKey.registered(PathsroleComponents.DANGO_PLAYER_KEY).sync(player);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] Failed to sync dango component for {}",
+                    player.getUUID(), t);
+        }
     }
 
     /** 按当前阶段与 holderUuid 更新反向索引；只替换本团子自己的旧条目，O(1) 不做全表扫描。 */
@@ -412,13 +423,18 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
 
     @Override
     public void readFromSyncNbt(CompoundTag tag, HolderLookup.Provider registryLookup) {
-        phase = tag.getInt("Phase");
-        phaseTicks = tag.getInt("PhaseTicks");
-        form = tag.getInt("Form");
+        if (tag == null) return;
+        int rawPhase = tag.getInt("Phase");
+        phase = rawPhase >= PHASE_NORMAL && rawPhase <= PHASE_CARRIED ? rawPhase : PHASE_NORMAL;
+        phaseTicks = Math.max(0, tag.getInt("PhaseTicks"));
+        int rawForm = tag.getInt("Form");
+        form = rawForm == FORM_SHIELD ? FORM_SHIELD : FORM_KNIFE;
         expanded = tag.getBoolean("Expanded");
-        splatSeq = tag.getInt("SplatSeq");
-        factionKind = tag.getInt("FactionKind");
-        factionRoleId = tag.getString("FactionRole");
+        splatSeq = Math.max(0, tag.getInt("SplatSeq"));
+        int rawFaction = tag.getInt("FactionKind");
+        factionKind = rawFaction >= FACTION_NONE && rawFaction <= FACTION_NEUTRAL ? rawFaction : FACTION_NONE;
+        String rawRole = tag.getString("FactionRole");
+        factionRoleId = rawRole == null ? "" : rawRole;
         factionNeutralForKiller = tag.getBoolean("FactionNeutralKiller");
         factionNeutralForInnocent = tag.getBoolean("FactionNeutralInnocent");
         released = tag.getBoolean("Released");
@@ -428,14 +444,15 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         holderUuid = tag.contains("Holder") ? parseUuid(tag.getString("Holder")) : null;
         masterUuid = tag.contains("Master") ? parseUuid(tag.getString("Master")) : null;
         petterUuid = tag.contains("Petter") ? parseUuid(tag.getString("Petter")) : null;
-        petTicks = tag.getInt("PetTicks");
+        petTicks = Math.max(0, tag.getInt("PetTicks"));
     }
 
     @Nullable
-    private static UUID parseUuid(String raw) {
+    private static UUID parseUuid(@Nullable String raw) {
+        if (raw == null || raw.isEmpty()) return null;
         try {
             return UUID.fromString(raw);
-        } catch (IllegalArgumentException e) {
+        } catch (Throwable e) {
             return null;
         }
     }
@@ -550,11 +567,12 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
 
     /** 被某个玩家抚摸满 3 秒：团子认其为主，归属其所在阵营，之后无法再被抚摸。 */
     public void setFactionFromToucher(@Nullable ServerPlayer toucher) {
-        if (toucher == null || toucher.level() == null) return;
+        if (toucher == null || toucher.level() == null || toucher.isRemoved()) return;
         masterUuid = toucher.getUUID();
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(toucher.level());
         SRERole role = gameWorld == null ? null : gameWorld.getRole(toucher);
-        if (role == null) {
+        String roleId = roleIdOf(role);
+        if (role == null || roleId == null || roleId.isEmpty()) {
             // 兜底：按平民处理
             factionKind = FACTION_CIVILIAN;
             factionRoleId = "";
@@ -562,21 +580,31 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
             factionNeutralForInnocent = false;
         } else if (role.canUseKiller() || role.isKillerTeam()) {
             factionKind = FACTION_KILLER;
-            factionRoleId = role.identifier().toString();
+            factionRoleId = roleId;
             factionNeutralForKiller = role.isNeutralForKiller();
             factionNeutralForInnocent = role.isNeutralForInnocent();
         } else if (role.isNeutrals() || role.isVigilanteTeam()) {
             factionKind = FACTION_NEUTRAL;
-            factionRoleId = role.identifier().toString();
+            factionRoleId = roleId;
             factionNeutralForKiller = role.isNeutralForKiller();
             factionNeutralForInnocent = role.isNeutralForInnocent();
         } else {
             factionKind = FACTION_CIVILIAN;
-            factionRoleId = role.identifier().toString();
+            factionRoleId = roleId;
             factionNeutralForKiller = false;
             factionNeutralForInnocent = false;
         }
         sync();
+    }
+
+    @Nullable
+    private static String roleIdOf(@Nullable SRERole role) {
+        if (role == null) return null;
+        try {
+            return role.identifier() == null ? null : role.identifier().toString();
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     // ============================================================
@@ -597,7 +625,8 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     public boolean startPetting(ServerPlayer petter) {
         if (petter == null || petter == player) return false;
         if (!(player instanceof ServerPlayer dango)) return false;
-        if (dango.level() == null || dango.level().isClientSide()) return false;
+        if (dango.level() == null || dango.level().isClientSide() || dango.serverLevel() == null) return false;
+        if (petter.isRemoved() || petter.level() == null || petter.level().isClientSide()) return false;
         if (phase != PHASE_NORMAL || factionKind != FACTION_NONE || petterUuid != null) return false;
         if (!isValidCarrier(petter)) return false;
         if (petter.level() != dango.level()) return false;
@@ -630,7 +659,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         petterUuid = null;
         petTicks = 0;
         petAnchorValid = false;
-        if (petter == null || petter.level() == null) {
+        if (petter == null || petter.level() == null || petter.isRemoved()) {
             sync();
             return;
         }
@@ -665,7 +694,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
             return;
         }
         Player raw = dango.level().getPlayerByUUID(petterUuid);
-        ServerPlayer petter = raw instanceof ServerPlayer ps ? ps : null;
+        ServerPlayer petter = raw instanceof ServerPlayer ps && !ps.isRemoved() ? ps : null;
         boolean valid = petter != null
                 && petter.level() == dango.level()
                 && isValidCarrier(petter)
@@ -693,9 +722,10 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     }
 
     private static void spawnPettingHearts(ServerPlayer dango, int count) {
-        if (dango.level() == null || dango.level().isClientSide() || count <= 0) return;
+        if (dango == null || count <= 0) return;
+        if (!(dango.level() instanceof ServerLevel level)) return;
         float side = Math.max(0.5F, dango.getBbWidth());
-        dango.serverLevel().sendParticles(ParticleTypes.HEART,
+        level.sendParticles(ParticleTypes.HEART,
                 dango.getX(), dango.getY() + side * 0.8D + 0.12D, dango.getZ(),
                 count, 0.22D, 0.12D, 0.22D, 0.01D);
     }
@@ -706,11 +736,12 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(candidate.level());
         SRERole role = gameWorld == null ? null : gameWorld.getRole(candidate);
         if (role == null) return false;
+        String roleId = roleIdOf(role);
         return switch (factionKind) {
             case FACTION_CIVILIAN -> role.isInnocent() && !role.isVigilanteTeam();
             case FACTION_KILLER -> role.canUseKiller() || role.isKillerTeam();
             case FACTION_NEUTRAL -> role.isNeutrals()
-                    || role.identifier().toString().equals(factionRoleId);
+                    || (roleId != null && roleId.equals(factionRoleId));
             default -> false;
         };
     }
@@ -844,7 +875,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         if (phase != PHASE_NORMAL) return false;
         if (!matchesFaction(carrier)) return false;
         if (!(player instanceof ServerPlayer sp)) return false;
-        if (sp.level() == null || sp.level().isClientSide()
+        if (sp.level() == null || sp.level().isClientSide() || sp.serverLevel() == null
                 || carrier.level() == null || carrier.level().isClientSide()
                 || carrier.serverLevel() == null) return false;
         // 服务端防护：与 startPetting 一致，校验抱人者存活/非旁观、同世界、在有效交互距离内
@@ -918,7 +949,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
 
     /** 团子玩家左键挣脱（或载体失效）：落回普通团子，阵营保留。 */
     public void releaseCarried(@Nullable ServerPlayer sp) {
-        if (sp == null || sp.level() == null) return;
+        if (sp == null || sp.level() == null || sp.level().isClientSide() || sp.serverLevel() == null) return;
         if (phase != PHASE_CARRIED) return;
         UUID carrierId = holderUuid;
         phase = PHASE_NORMAL;
@@ -983,14 +1014,14 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     }
 
     private void tickCarried(ServerPlayer sp) {
-        if (sp == null || sp.level() == null) return;
+        if (sp == null || sp.isRemoved() || sp.level() == null || sp.serverLevel() == null) return;
         if (carryGraceTicks > 0) carryGraceTicks--;
         if (holderUuid == null) {
             releaseCarried(sp);
             return;
         }
         Player carrier = sp.level().getPlayerByUUID(holderUuid);
-        if (!(carrier instanceof ServerPlayer cs) || !isValidCarrier(cs)) {
+        if (!(carrier instanceof ServerPlayer cs) || cs.isRemoved() || !isValidCarrier(cs)) {
             // 抱着自己的玩家死亡/离线/旁观：自动松手落地
             releaseCarried(sp);
             return;
@@ -1023,13 +1054,14 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     /** 同阵营玩家在 READY 窗口内右键团子：团子变成他背包里的一件物品（刀/盾）。 */
     public boolean pickUpBy(ServerPlayer holder) {
         if (petterUuid != null) cancelPetting(false);
-        if (phase != PHASE_READY || holder == null || holder == player) return false;
+        if (phase != PHASE_READY || holder == null || holder == player || holder.isRemoved()) return false;
         if (holder.serverLevel() == null || holder.level() == null || holder.level().isClientSide()) return false;
         if (!matchesFaction(holder)) return false;
         if (!(player instanceof ServerPlayer dangoPlayer)) return false;
         // 服务端防护：拿起者必须存活/非旁观、与团子同世界且在交互距离内（不能隔墙/跨维度远距离拿走）
         if (!isValidCarrier(holder)) return false;
-        if (dangoPlayer.level() == null || holder.level() != dangoPlayer.level()) return false;
+        if (dangoPlayer.level() == null || dangoPlayer.serverLevel() == null
+                || holder.level() != dangoPlayer.level()) return false;
         if (holder.distanceToSqr(dangoPlayer) > PETTING_MAX_DISTANCE * PETTING_MAX_DISTANCE) return false;
 
         var stack = DangoEvents.createDangoStack(form, dangoPlayer.getUUID(), holder.serverLevel());
@@ -1061,6 +1093,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     public void onFormUsedByHolder() {
         if (phase != PHASE_HELD) return;
         if (player instanceof ServerPlayer sp) {
+            if (sp.isRemoved() || sp.level() == null || sp.serverLevel() == null) return;
             restorePlayerFlags(sp);
             if (holderUuid != null && sp.level() != null) {
                 Player holder = sp.level().getPlayerByUUID(holderUuid);
@@ -1092,8 +1125,10 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         if (!caster.getUUID().equals(sp.getUUID())) return false;
         if (holderUuid == null) return false;
         Player holder = sp.level().getPlayerByUUID(holderUuid);
-        if (!(holder instanceof ServerPlayer hs) || hs.level() == null || hs.level().isClientSide()) return false;
+        if (!(holder instanceof ServerPlayer hs) || hs.isRemoved() || hs.level() == null
+                || hs.level().isClientSide() || hs.serverLevel() == null) return false;
         ItemStack replacement = DangoEvents.createDangoStack(newForm, sp.getUUID(), hs.serverLevel());
+        if (replacement == null || replacement.isEmpty()) return false;
         if (!DangoEvents.replaceDangoStack(hs, sp.getUUID(), replacement)) return false;
         this.form = newForm;
         this.heldSwitchCooldownTicks = HELD_SWITCH_COOLDOWN_TICKS;
@@ -1109,7 +1144,8 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
 
     /** 持有者手持物品潜行右键“丢弃”/物品离开背包：团子脱离并清掉持有者手上的团子工具，回到普通团子形态（阵营保留）。 */
     public void detachToNormal(@Nullable ServerPlayer sp) {
-        if (phase != PHASE_HELD || sp == null || sp.level() == null || sp.serverLevel() == null) return;
+        if (phase != PHASE_HELD || sp == null || sp.isRemoved() || sp.level() == null
+                || sp.level().isClientSide() || sp.serverLevel() == null) return;
         Player anchorHolder = holderUuid != null && sp.level() != null
                 ? sp.level().getPlayerByUUID(holderUuid) : null;
         if (anchorHolder instanceof ServerPlayer hs) {
@@ -1142,7 +1178,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
 
     public void startParticle() {
         if (!(player instanceof ServerPlayer sp)) return;
-        if (sp.level() == null || sp.level().isClientSide()) return;
+        if (sp.isRemoved() || sp.level() == null || sp.level().isClientSide() || sp.serverLevel() == null) return;
         if (petterUuid != null) cancelPetting(false);
         if (phase == PHASE_PARTICLE) return;
         phase = PHASE_PARTICLE;
@@ -1181,7 +1217,8 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
 
     /** 粒子态的真实实体：跟随团子玩家、有碰撞箱、负责客户端皮肤粒子群渲染。 */
     private void spawnParticleEntity(ServerPlayer sp) {
-        if (sp == null || sp.level() == null || sp.level().isClientSide()) return;
+        if (sp == null || sp.isRemoved() || sp.level() == null || sp.level().isClientSide()
+                || sp.serverLevel() == null) return;
         // 服务端防护：新建前先清理旧的已追踪实体，避免实体 id 被覆盖后旧实体永远留在世界里泄漏
         if (particleEntityId >= 0) {
             net.minecraft.world.entity.Entity old = sp.serverLevel().getEntity(particleEntityId);
@@ -1198,8 +1235,8 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         particleEntityId = entity.getId();
     }
 
-    private void discardParticleEntity(ServerPlayer sp) {
-        if (sp.level() == null || sp.level().isClientSide()) {
+    private void discardParticleEntity(@Nullable ServerPlayer sp) {
+        if (sp == null || sp.level() == null || sp.level().isClientSide() || sp.serverLevel() == null) {
             particleEntityId = -1;
             return;
         }
@@ -1213,6 +1250,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     }
 
     private void finishParticle(ServerPlayer sp) {
+        if (sp == null || sp.level() == null || sp.serverLevel() == null) return;
         discardParticleEntity(sp);
         phase = PHASE_NORMAL;
         phaseTicks = 0;
@@ -1238,7 +1276,8 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
      *  - 60s 后“焕然一新”：阵营回未定义，需要重新被摸一次。
      */
     public boolean startConcussion(ServerPlayer sp) {
-        if (sp == null || sp.level() == null || sp.level().isClientSide()) return false;
+        if (sp == null || sp.isRemoved() || sp.level() == null || sp.level().isClientSide()
+                || sp.serverLevel() == null) return false;
         if (petterUuid != null) cancelPetting(false);
         // 幂等：已处于碎裂状态时返回 false，调用方据此跳过重复的击杀结算
         if (phase == PHASE_CONCUSSION) return false;
@@ -1294,6 +1333,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     }
 
     private void finishConcussion(ServerPlayer sp) {
+        if (sp == null || sp.level() == null || sp.serverLevel() == null) return;
         phase = PHASE_NORMAL;
         phaseTicks = 0;
         form = FORM_KNIFE;
@@ -1365,7 +1405,8 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     }
 
     private void teleportToSafe(ServerPlayer sp) {
-        if (sp == null || sp.level() == null || sp.level().isClientSide()) return;
+        if (sp == null || sp.isRemoved() || sp.level() == null || sp.level().isClientSide()
+                || sp.serverLevel() == null) return;
         ServerLevel level = sp.serverLevel();
         double x, y, z;
         if (hasSafePos) {
@@ -1382,6 +1423,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
                 return;
             }
         }
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return;
         sp.teleportTo(level, x, y, z, safeYRot, 0F);
         sp.setDeltaMovement(Vec3.ZERO);
         sp.fallDistance = 0F;
@@ -1389,18 +1431,23 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     }
 
     /** 向下找脚下的地面高度（方块碰撞顶面 y）；找不到返回 NaN。 */
-    public static double findGroundY(ServerLevel level, double x, double y, double z) {
-        BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
-        int startY = Mth.floor(y - 0.01D);
-        int minY = Math.max(level.getMinBuildHeight(), startY - 48);
-        for (int by = startY; by >= minY; by--) {
-            pos.set(Mth.floor(x), by, Mth.floor(z));
-            BlockState state = level.getBlockState(pos);
-            if (state.isAir()) continue;
-            VoxelShape shape = state.getCollisionShape(level, pos);
-            if (shape.isEmpty()) continue;
-            double top = by + shape.max(Direction.Axis.Y);
-            if (top <= y + 0.3D) return top;
+    public static double findGroundY(@Nullable ServerLevel level, double x, double y, double z) {
+        if (level == null || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return Double.NaN;
+        try {
+            BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+            int startY = Math.min(Mth.floor(y - 0.01D), level.getMaxBuildHeight());
+            int minY = Math.max(level.getMinBuildHeight(), startY - 48);
+            for (int by = startY; by >= minY; by--) {
+                pos.set(Mth.floor(x), by, Mth.floor(z));
+                BlockState state = level.getBlockState(pos);
+                if (state.isAir()) continue;
+                VoxelShape shape = state.getCollisionShape(level, pos);
+                if (shape.isEmpty()) continue;
+                double top = by + shape.max(Direction.Axis.Y);
+                if (top <= y + 0.3D) return top;
+            }
+        } catch (Throwable t) {
+            return Double.NaN;
         }
         return Double.NaN;
     }
@@ -1448,7 +1495,8 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         }
     }
 
-    private void restorePlayerFlags(ServerPlayer sp) {
+    private void restorePlayerFlags(@Nullable ServerPlayer sp) {
+        if (sp == null) return;
         sp.setInvisible(false);
         sp.noPhysics = false;
         if (!sp.isCreative() && !sp.isSpectator()) {
@@ -1458,7 +1506,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
             sp.onUpdateAbilities();
         }
         restoreNoJumpingIfNeeded(sp);
-        if (player.level() != null && !player.level().isClientSide) {
+        if (sp.level() != null && !sp.level().isClientSide) {
             sp.refreshDimensions();
         }
     }
@@ -1471,10 +1519,10 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     }
 
     /** 离开粒子态/被释放后恢复地图的不可跳跃限制（仅当进入粒子态时确实移除了 no_jumping）。 */
-    private void restoreNoJumpingIfNeeded(ServerPlayer sp) {
+    private void restoreNoJumpingIfNeeded(@Nullable ServerPlayer sp) {
         if (!particleRemovedNoJumping) return;
         particleRemovedNoJumping = false;
-        if (sp.level() == null || sp.level().isClientSide()) return;
+        if (sp == null || sp.level() == null || sp.level().isClientSide()) return;
         var jumpAttr = sp.getAttribute(Attributes.JUMP_STRENGTH);
         if (jumpAttr == null) return;
         ResourceLocation id = ResourceLocation.fromNamespaceAndPath("noellesroles", "no_jumping");
@@ -1485,7 +1533,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
 
     /** 死亡旁观 / 被变成其他角色：彻底释放团子的状态、渲染与视角（不再隐形、冻结输入、跟随、假死或占着物品）。 */
     public void releaseDangoState(@Nullable ServerPlayer sp) {
-        if (released || sp == null || sp.level() == null) return;
+        if (released || sp == null || sp.isRemoved() || sp.level() == null || sp.serverLevel() == null) return;
         if (petterUuid != null) cancelPetting(true);
         released = true;
         if (phase == PHASE_PARTICLE || particleEntityId >= 0) {
@@ -1528,6 +1576,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
 
     /** 整局结束/重开时强制复位。 */
     public void forceResetForRound() {
+        if (player == null) return;
         if (player instanceof ServerPlayer sp) {
             if (phase == PHASE_PARTICLE || particleEntityId >= 0) {
                 discardParticleEntity(sp);
@@ -1588,11 +1637,13 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(sp.level());
         if (gameWorld == null || !gameWorld.isRunning()) return false;
         SRERole currentRole = gameWorld.getRole(sp);
-        return currentRole != null && ModRoles.DANGO_ID.equals(currentRole.identifier());
+        return currentRole != null && currentRole.identifier() != null
+                && ModRoles.DANGO_ID.equals(currentRole.identifier());
     }
 
     private void restoreDangoFromAdventure(ServerPlayer sp) {
-        if (sp.level() == null || sp.level().isClientSide()) return;
+        if (sp == null || sp.isRemoved() || sp.level() == null || sp.level().isClientSide()
+                || sp.serverLevel() == null) return;
         if (petterUuid != null) cancelPetting(true);
         restoreCarriedHotbarSlot(sp, holderUuid);
         discardParticleEntity(sp);
@@ -1639,7 +1690,22 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     @Override
     public void serverTick() {
         if (!(player instanceof ServerPlayer sp)) return;
-        if (sp.level() == null || sp.level().isClientSide()) return;
+        try {
+            tickServer(sp);
+        } catch (Throwable t) {
+            long now = System.currentTimeMillis();
+            long last = LAST_TICK_ERROR_LOG_MS.get();
+            if (now - last >= 5000L && LAST_TICK_ERROR_LOG_MS.compareAndSet(last, now)) {
+                PathsRoleMod.LOGGER.warn("[pathsrole] Dango serverTick failed for {} (further errors suppressed for 5s)",
+                        sp.getUUID(), t);
+            }
+        }
+    }
+
+    /** 团子服务端主 tick（异常由外层统一捕获，避免单个团子的异常状态打崩整个服务端 tick）。 */
+    private void tickServer(ServerPlayer sp) {
+        if (sp == null || sp.isRemoved() || sp.level() == null || sp.level().isClientSide()
+                || sp.serverLevel() == null) return;
         if (released) {
             // 团子重新变回冒险（从旁观/其他角色恢复、且当前仍是团子）：状态与渲染/视角全部恢复
             if (canRestoreFromAdventure(sp)) {
@@ -1652,7 +1718,8 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(sp.level());
         if (gameWorld != null && gameWorld.isRunning()) {
             SRERole currentRole = gameWorld.getRole(sp);
-            if (currentRole == null || !ModRoles.DANGO_ID.equals(currentRole.identifier())) {
+            if (currentRole == null || currentRole.identifier() == null
+                    || !ModRoles.DANGO_ID.equals(currentRole.identifier())) {
                 releaseDangoState(sp);
                 return;
             }
@@ -1712,9 +1779,16 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
      * 每 tick 锁回施法时的锚点位置，只允许转动视角。
      */
     private void tickHarden(ServerPlayer sp) {
+        if (sp == null || sp.serverLevel() == null) return;
         sp.setDeltaMovement(Vec3.ZERO);
         sp.fallDistance = 0F;
         sp.hurtMarked = true;
+        if (!Double.isFinite(hardenAnchorX) || !Double.isFinite(hardenAnchorY) || !Double.isFinite(hardenAnchorZ)) {
+            hardenAnchorX = sp.getX();
+            hardenAnchorY = sp.getY();
+            hardenAnchorZ = sp.getZ();
+            return;
+        }
         if (sp.getX() != hardenAnchorX || sp.getY() != hardenAnchorY || sp.getZ() != hardenAnchorZ) {
             sp.teleportTo(sp.serverLevel(), hardenAnchorX, hardenAnchorY, hardenAnchorZ, sp.getYRot(), sp.getXRot());
         }
@@ -1738,7 +1812,8 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         dango.setDeltaMovement(Vec3.ZERO);
         dango.fallDistance = 0F;
         dango.hurtMarked = true;
-        if (dango.getX() != petAnchorX || dango.getY() != petAnchorY || dango.getZ() != petAnchorZ) {
+        if (dango.serverLevel() != null
+                && (dango.getX() != petAnchorX || dango.getY() != petAnchorY || dango.getZ() != petAnchorZ)) {
             dango.teleportTo(dango.serverLevel(), petAnchorX, petAnchorY, petAnchorZ, dango.getYRot(), dango.getXRot());
         }
         lastX = dango.getX();
@@ -1764,6 +1839,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     }
 
     private void tickHeld(ServerPlayer sp) {
+        if (sp == null || sp.level() == null || sp.serverLevel() == null) return;
         if (holderUuid == null) {
             detachToNormal(sp);
             return;
@@ -1780,7 +1856,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
             }
         }
         Player holder = sp.level().getPlayerByUUID(holderUuid);
-        if (!(holder instanceof ServerPlayer hs) || !isValidCarrier(hs)) {
+        if (!(holder instanceof ServerPlayer hs) || hs.isRemoved() || !isValidCarrier(hs)) {
             // 持有者离线/死亡/旁观：先清掉残留工具，再复用统一的 detachToNormal（恢复标志/重置冷却/传送/同步）
             if (holder instanceof ServerPlayer hs) {
                 DangoEvents.stripDangoItemFromHolder(hs, sp.getUUID());
@@ -1814,6 +1890,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     }
 
     private void tickParticle(ServerPlayer sp) {
+        if (sp == null || sp.level() == null || sp.serverLevel() == null) return;
         ServerLevel level = sp.serverLevel();
         // 粒子态有真实实体 + 正常玩家碰撞：不可能穿墙
         sp.noPhysics = false;
@@ -1896,7 +1973,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
 
     @Nullable
     private DangoParticleEntity particleEntity(ServerPlayer sp) {
-        if (particleEntityId < 0 || sp.level() == null) return null;
+        if (particleEntityId < 0 || sp == null || sp.level() == null || sp.serverLevel() == null) return null;
         net.minecraft.world.entity.Entity e = sp.serverLevel().getEntity(particleEntityId);
         return e instanceof DangoParticleEntity dp ? dp : null;
     }
@@ -1913,6 +1990,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
      * 站地且本 tick 有水平位移时主动给一个起跳速度；落地音效已降噪为每跳三下才轻轻响一次，不再每次起跳/落地都响。
      */
     private void tickHop(ServerPlayer sp) {
+        if (sp == null || sp.level() == null) return;
         boolean onGround = sp.onGround();
         double dx = sp.getX() - lastX;
         double dz = sp.getZ() - lastZ;

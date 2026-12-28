@@ -38,7 +38,7 @@ public class DangoShieldItem extends ShieldItem implements GeoItem {
     @Override
     public void inventoryTick(ItemStack stack, Level level, Entity entity, int slot, boolean selected) {
         if (level == null || level.isClientSide || stack == null || stack.isEmpty()) return;
-        if (!(entity instanceof ServerPlayer holder)) return;
+        if (!(entity instanceof ServerPlayer holder) || holder.isRemoved()) return;
         UUID dangoId = DangoItems.readDangoUuid(stack);
         if (dangoId == null) return;
         if (!DangoItems.isLiveHeldDangoItem(holder, dangoId)) {
@@ -48,7 +48,7 @@ public class DangoShieldItem extends ShieldItem implements GeoItem {
                     && (using == stack || ItemStack.isSameItemSameComponents(using, stack));
             stack.setCount(0);
             if (usingThisStack) holder.stopUsingItem();
-            holder.getInventory().setChanged();
+            if (holder.getInventory() != null) holder.getInventory().setChanged();
             if (holder.containerMenu != null) holder.containerMenu.broadcastChanges();
         }
     }
