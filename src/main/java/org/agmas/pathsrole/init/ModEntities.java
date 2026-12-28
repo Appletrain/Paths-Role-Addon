@@ -11,6 +11,7 @@ import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.content.entity.ThrownFlowerDoll;
 import org.agmas.pathsrole.content.entity.SheerHeartEntity;
 import org.agmas.pathsrole.content.entity.YinYangOrbEntity;
+import org.agmas.pathsrole.entity.DangoParticleEntity;
 
 public class ModEntities {
     public static final EntityType<YinYangOrbEntity> YIN_YANG_ORB = Registry.register(
@@ -39,6 +40,16 @@ public class ModEntities {
         FabricEntityTypeBuilder.<SheerHeartEntity>create(MobCategory.MONSTER, SheerHeartEntity::new)
             .dimensions(EntityDimensions.fixed(0.6F, 1.8F))
             .build()
+    );
+
+    public static final EntityType<DangoParticleEntity> DANGO_PARTICLE = Registry.register(
+            BuiltInRegistries.ENTITY_TYPE,
+            PathsRoleMod.id("dango_particle"),
+            EntityType.Builder.of(DangoParticleEntity::new, MobCategory.MISC)
+                    .sized(1.0F, 1.0F)
+                    .clientTrackingRange(8)
+                    .updateInterval(1)
+                    .build("pathsrole:dango_particle")
     );
 
     public static void init() {
