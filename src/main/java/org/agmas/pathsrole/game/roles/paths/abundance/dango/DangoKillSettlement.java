@@ -132,7 +132,8 @@ public final class DangoKillSettlement {
 
     /** 对局是否仍处于开局保护期（上游 GameMode.isInOpeningSafeTime）。 */
     public static boolean isInOpeningSafeTime(@Nullable Object mode, @Nullable ServerPlayer player) {
-        if (mode == null || player == null || player.level() == null) return false;
+        if (mode == null || player == null || player.isRemoved() || player.level() == null
+                || player.level().isClientSide() || player.serverLevel() == null) return false;
         Object result = DangoUpstream.invokeUpstream(mode, "isInOpeningSafeTime", player.serverLevel());
         return result instanceof Boolean b && b;
     }
