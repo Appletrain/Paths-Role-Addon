@@ -111,7 +111,7 @@ public final class DangoItems {
                 return true;
             }
         }
-        // 末影箱兜底：正常情况下容器转移已被 mixin 拦截，这里仍扫描一遍防止历史残留/其它模组搬运
+        // 末影箱兜底：正常情况下容器转移已被上游 InventoryRules 拦截，这里仍扫描一遍防止历史残留/其它模组搬运
         if (hasDangoInContainer(holder.getEnderChestInventory(), dangoUuid)) return true;
         return false;
     }
@@ -316,7 +316,7 @@ public final class DangoItems {
     }
 
     /**
-     * 该物品栈是否属于某个“活跃团子”的合法刀/盾（用于容器防护 mixin）：
+     * 该物品栈是否属于某个“活跃团子”的合法刀/盾（用于容器防护规则（InventoryRules））：
      * 带团子 UUID，且对应团子在线、未释放、处于 HELD 阶段且 holderUuid 匹配该玩家。
      * 非活跃团子的残留物品也会被判定为 dango stack（需要拦截搬运），所以另提供带标记判定。
      */

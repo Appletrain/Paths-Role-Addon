@@ -311,7 +311,7 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         if (comp == null || comp.isReleased()) return InteractionResult.PASS;
         if (!isActiveDango(dangoPlayer)) return InteractionResult.PASS;
 
-        // 0) 正被主人抱着：右键不再放下（放下统一改为按 Q 键，由客户端原始按键轮询发送 DangoKeyPayload 触发）
+        // 0) 正被主人抱着：右键不再放下（放下统一改为按 Q 键，由客户端 DangoClientController（ClientRoleController 按键拦截）发送 DangoKeyPayload 触发）
         if (comp.getPhase() == DangoPlayerComponent.PHASE_CARRIED) {
             return InteractionResult.PASS;
         }
@@ -601,7 +601,7 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         return c != null && c.releaseCarriedByQ(carrier);
     }
 
-    /** 团子专用按键包统一入口（客户端原始按键边沿轮询 Q / 空格 发出）。 */
+    /** 团子专用按键包统一入口（客户端 DangoClientController 经 ClientRoleController 拦截 Q / 空格 后发出）。 */
     public static void handleKeyPayload(@Nullable ServerPlayer player, int action) {
         if (player == null || player.isRemoved() || player.level() == null
                 || player.level().isClientSide() || player.serverLevel() == null) return;
@@ -734,7 +734,7 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         if (isCarryingDango(sp)) {
             return InteractionResultHolder.fail(stack);
         }
-        // 抱在手上时的“放下”统一改为按 Q（客户端原始按键轮询发送 DangoKeyPayload），这里不再处理蹲下右键放下
+        // 抱在手上时的“放下”统一改为按 Q（客户端 ClientRoleController 拦截后发送 DangoKeyPayload），这里不再处理蹲下右键放下
         UUID dangoId = readDangoUuid(stack);
         if (dangoId == null || sp.level() == null) return InteractionResultHolder.pass(stack);
         Player target = sp.level().getPlayerByUUID(dangoId);

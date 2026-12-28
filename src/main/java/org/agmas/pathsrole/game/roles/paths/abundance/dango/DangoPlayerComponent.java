@@ -60,7 +60,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
 
     /**
      * 反向索引：抱人者 UUID → 正在被其抱着的团子玩家 UUID；手持者 UUID → 正在被其手持的团子玩家 UUID。
-     * 由 {@link #refreshHolderIndex()} 在每次 sync() 时按真实状态重建，包处理/mixin 热路径查询 O(1)，
+     * 由 {@link #refreshHolderIndex()} 在每次 sync() 时按真实状态重建，包处理/规则回调热路径查询 O(1)，
      * 不再每次全服遍历 ServerLevel.players()。查询方仍需校验玩家在线、阶段与 holderUuid 一致，发现脏数据即移除。
      */
     private static final Map<UUID, UUID> CARRIED_BY = new ConcurrentHashMap<>();
