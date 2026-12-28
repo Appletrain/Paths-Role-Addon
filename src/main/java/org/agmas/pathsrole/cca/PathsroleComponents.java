@@ -6,7 +6,6 @@ import io.wifi.starrailexpress.contract.state.SafeSparseRoleSlotKey;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
-import org.agmas.pathsrole.game.roles.paths.abundance.dango.DangoPlayerComponent;
 import org.agmas.pathsrole.game.roles.paths.abundance.josuke.JosukePlayerComponent;
 import org.agmas.pathsrole.game.roles.paths.abundance.pig.PigPlayerComponent;
 import org.agmas.pathsrole.game.roles.paths.elation.kira.KiraPlayerComponent;
@@ -51,11 +50,6 @@ public final class PathsroleComponents {
                     ResourceLocation.fromNamespaceAndPath("pathsrole", "pig_player"),
                     PigPlayerComponent.class,
                     PigPlayerComponent::new);
-    public static final SafeSparseRoleSlotKey<DangoPlayerComponent> DANGO_PLAYER_KEY =
-            SparseRoleSlotKey.registerSafe(
-                    ResourceLocation.fromNamespaceAndPath("pathsrole", "dango_player"),
-                    DangoPlayerComponent.class,
-                    DangoPlayerComponent::new);
 
     private PathsroleComponents() {
     }

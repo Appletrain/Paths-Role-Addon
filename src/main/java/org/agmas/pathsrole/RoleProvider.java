@@ -16,8 +16,6 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import org.agmas.harpymodloader.events.GameInitializeEvent;
 import org.agmas.harpymodloader.events.ResetPlayerEvent;
-import org.agmas.pathsrole.game.roles.paths.abundance.dango.DangoEvents;
-import org.agmas.pathsrole.game.roles.paths.abundance.dango.DangoInventoryRules;
 import org.agmas.pathsrole.game.roles.paths.abundance.josuke.JosukeEvents;
 import org.agmas.pathsrole.game.roles.paths.abundance.pig.PigEvents;
 import org.agmas.pathsrole.game.roles.paths.elation.kira.KiraEvents;
@@ -29,16 +27,6 @@ import org.agmas.pathsrole.init.ModRoles;
 public final class RoleProvider implements RoleBehaviorBootstrap {
     @Override public boolean requiresClient() { return true; }
 
-    /**
-     * 上游 RoleBootstrap.Context：注册本模组全局 InventoryRules（团子刀/盾的容器防护与禁丢弃）。
-     * 与 CoreRoleExtensionProvider 相同写法：先注册规则，再把 RoleBindings 交给 v3 register。
-     */
-    @Override
-    public void register(io.wifi.starrailexpress.api.registry.RoleBootstrap.Context context) {
-        context.registerInventoryRules(PathsRoleMod.id("dango_inventory"), DangoInventoryRules.INSTANCE);
-        RoleBehaviorBootstrap.super.register(context);
-    }
-
     @Override
     public void register(RoleBindings registrar) {
         registrar.bind(ModRoles.REIMU);
@@ -47,7 +35,6 @@ public final class RoleProvider implements RoleBehaviorBootstrap {
         registrar.bind(ModRoles.KIRA);
         registrar.bind(ModRoles.JOSUKE);
         registrar.bind(ModRoles.PIG);
-        registrar.bind(ModRoles.DANGO);
 
         registrar.hooks(RoleKey.of(ModRoles.REIMU_ID), ReimuEvents.hooks());
         registrar.hooks(RoleKey.of(ModRoles.BOUNTY_HUNTER_ID), BountyHunterEvents.hooks());
@@ -55,7 +42,6 @@ public final class RoleProvider implements RoleBehaviorBootstrap {
         registrar.hooks(RoleKey.of(ModRoles.KIRA_ID), KiraEvents.hooks());
         registrar.hooks(RoleKey.of(ModRoles.JOSUKE_ID), JosukeEvents.hooks());
         registrar.hooks(RoleKey.of(ModRoles.PIG_ID), PigEvents.hooks());
-        registrar.hooks(RoleKey.of(ModRoles.DANGO_ID), DangoEvents.hooks());
 
         // The other participant can be any role, including the same role as the target.
         registrar.hooks(RoleKey.of(ModRoles.PIG_ID), RoleScope.TARGET,
@@ -63,14 +49,6 @@ public final class RoleProvider implements RoleBehaviorBootstrap {
                     @Override public InteractionResult useEntity(ServerPlayer player, Entity target,
                                                                   InteractionHand hand, RoleHookContext ctx) {
                         return PigEvents.feed(player, target, hand);
-                    }
-                }).build());
-        // 团子的右键交互（摸 / 同阵营拿起）对任何右键它的人都生效，因此挂 TARGET 作用域
-        registrar.hooks(RoleKey.of(ModRoles.DANGO_ID), RoleScope.TARGET,
-                RoleHooks.builder().interaction(new RoleInteractionHooks() {
-                    @Override public InteractionResult useEntity(ServerPlayer player, Entity target,
-                                                                  InteractionHand hand, RoleHookContext ctx) {
-                        return DangoEvents.useEntity(player, target, hand);
                     }
                 }).build());
         registrar.hooks(RoleKey.of(ModRoles.SHION_ID), RoleScope.TARGET,
@@ -99,7 +77,6 @@ public final class RoleProvider implements RoleBehaviorBootstrap {
         ReimuEvents.registerEvents();
         BountyHunterEvents.registerEvents();
         ShionEvents.registerEvents();
-        DangoEvents.registerEvents();
 
         // Cleanup must run even after the last holder left, died or changed role.
         GameInitializeEvent.EVENT.register((level, game, ready) -> {

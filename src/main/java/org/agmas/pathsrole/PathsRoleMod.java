@@ -115,7 +115,6 @@ implements ModInitializer {
         ReimuShopHandler.init();
         ReimuPacketHandler.register();
         PacketHandler.register();
-        org.agmas.pathsrole.network.DangoKeyPayload.register();
         PayloadTypeRegistry.playS2C().register(ReimuShieldBreakPacket.ID, ReimuShieldBreakPacket.CODEC);
         PayloadTypeRegistry.playS2C().register(ShrinePurchaseCountSyncPayload.ID, ShrinePurchaseCountSyncPayload.CODEC);
         PayloadTypeRegistry.playS2C().register(PlayerVisibilityStatePayload.ID, PlayerVisibilityStatePayload.CODEC);

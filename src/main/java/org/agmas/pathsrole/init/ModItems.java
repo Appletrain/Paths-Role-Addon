@@ -25,8 +25,6 @@ import org.agmas.pathsrole.content.item.CaneItem;
 import org.agmas.pathsrole.content.item.ShrineDonationBoxItem;
 import org.agmas.pathsrole.content.item.ShrineItem;
 import org.agmas.pathsrole.content.item.TargetRevolverItem;
-import org.agmas.pathsrole.item.DangoKnifeItem;
-import org.agmas.pathsrole.item.DangoShieldItem;
 import org.agmas.pathsrole.content.item.WantedPosterItem;
 import org.agmas.pathsrole.content.item.SheerHeartAttackItem;
 import org.agmas.pathsrole.content.item.DetonateButtonItem;
@@ -53,9 +51,6 @@ public class ModItems {
     public static final PlayerDollItem PLAYER_DOLL = new PlayerDollItem(ModBlocks.PLAYER_DOLL, new Item.Properties().stacksTo(16));
     public static final SheerHeartAttackItem KIRA_SHEER_HEART_ATTACK = new SheerHeartAttackItem(new Item.Properties().stacksTo(1));
     public static final DetonateButtonItem DETONATE_BUTTON = new DetonateButtonItem(new Item.Properties().stacksTo(1));
-    // 团子变成的刀 / 盾：一次性耐久，由 GeckoLib 渲染成玩家皮肤像素块
-    public static final DangoShieldItem DANGO_SHIELD = new DangoShieldItem(new Item.Properties().stacksTo(1).durability(1).fireResistant());
-    public static final DangoKnifeItem DANGO_KNIFE = new DangoKnifeItem(new Item.Properties().stacksTo(1).durability(1).fireResistant());
 
     public static final ResourceKey<CreativeModeTab> FLOWER_ROLE_ITEMS_KEY = ResourceKey.create(
         Registries.CREATIVE_MODE_TAB,
@@ -85,8 +80,6 @@ public class ModItems {
             output.accept(CANE);
             output.accept(KIRA_SHEER_HEART_ATTACK);
             output.accept(DETONATE_BUTTON);
-            output.accept(DANGO_SHIELD);
-            output.accept(DANGO_KNIFE);
         })
         .build();
 
@@ -111,8 +104,6 @@ public class ModItems {
         Registry.register(BuiltInRegistries.ITEM, ResourceLocation.fromNamespaceAndPath("pathsrole", "player_doll"), PLAYER_DOLL);
         Registry.register(BuiltInRegistries.ITEM, ResourceLocation.fromNamespaceAndPath("pathsrole", "kira_sheer_heart_attack"), KIRA_SHEER_HEART_ATTACK);
         Registry.register(BuiltInRegistries.ITEM, ResourceLocation.fromNamespaceAndPath("pathsrole", "detonate_button"), DETONATE_BUTTON);
-        Registry.register(BuiltInRegistries.ITEM, ResourceLocation.fromNamespaceAndPath("pathsrole", "dango_shield"), DANGO_SHIELD);
-        Registry.register(BuiltInRegistries.ITEM, ResourceLocation.fromNamespaceAndPath("pathsrole", "dango_knife"), DANGO_KNIFE);
         Registry.register(BuiltInRegistries.CREATIVE_MODE_TAB, FLOWER_ROLE_ITEMS_KEY, FLOWER_ROLE_ITEMS);
     }
 }

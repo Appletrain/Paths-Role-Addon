@@ -168,10 +168,6 @@ class PathsRoleAuditTest {
         assertFalse(fabricMod.has("custom") && fabricMod.getAsJsonObject("custom").has("cardinal-components"),
                 "Permanent player CCA entries must be removed after SparseRoleSlotKey migration");
 
-        // 零 Mixin 契约：正式模组不注册任何 mixin 配置，主类常量池也不得引用 Mixin 注解。
-        // 团子玩法原本的 13 个 Mixin 已全部改用上游 5.1.0 API
-        // （InventoryRules / PlayerRuleEvents / RoleBehaviorEvents / CollisionRules / ClientRoleController /
-        //   PlayerPoseRenderRegistry.AFTER_SETUP / UseItemCallback）。
         assertFalse(fabricMod.has("mixins"));
         assertEquals(">=2.2.0", fabricMod.getAsJsonObject("depends").get("habitrain_core").getAsString());
         var providers = fabricMod.getAsJsonObject("entrypoints").getAsJsonArray("sre:role_bootstrap");
