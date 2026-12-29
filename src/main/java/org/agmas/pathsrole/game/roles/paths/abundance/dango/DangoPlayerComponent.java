@@ -1862,6 +1862,17 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
             cancelPetting(false);
         }
 
+        // 跟随的阵营全员阵亡：团子立即碎裂（进入 60s 倒地），复活后阵营回未定义、可重新认主跟随新阵营
+        if (!settlementFactionFrozen && factionKind != FACTION_NONE && phase != PHASE_CONCUSSION
+                && gameWorld != null && gameWorld.isRunning()
+                && !hasLivingFactionMember(sp)) {
+            if (sp.connection != null) {
+                sp.displayClientMessage(Component.translatable("message.pathsrole.dango.faction_wiped"), true);
+            }
+            DangoLifecycle.down(sp, null, null);
+            return;
+        }
+
         switch (phase) {
             case PHASE_READY -> tickReady(sp);
             case PHASE_HELD -> tickHeld(sp);
@@ -1893,6 +1904,35 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
                 }
             }
         }
+    }
+
+    /**
+     * 团子当前跟随的阵营里是否还有存活成员（不含团子自己）。
+     * 口径与 {@link #matchesFaction(ServerPlayer)} 一致（同阵营玩家判定），
+     * 旁观 / 死亡 / 已移除 / 非存活模式（创造测试号除外）都不算存活。
+     * 查询异常时返回 true（fail-safe），宁可漏触发一次，也不误杀团子。
+     */
+    private boolean hasLivingFactionMember(ServerPlayer self) {
+        if (self == null || self.level() == null || self.level().isClientSide()) return true;
+        try {
+            for (Player raw : self.level().players()) {
+                if (!(raw instanceof ServerPlayer other) || other == self || other.isRemoved()) continue;
+                if (!isLivingFactionMember(other)) continue;
+                if (matchesFaction(other)) return true;
+            }
+            return false;
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] dango faction survival check failed for {}", self.getUUID(), t);
+            return true;
+        }
+    }
+
+    /** 阵营成员存活判定：与持有者/抱起者同口径（冒险/生存存活，或存活且非旁观的创造测试号）。 */
+    private static boolean isLivingFactionMember(@Nullable ServerPlayer member) {
+        if (member == null || member.isRemoved() || member.level() == null || member.level().isClientSide()) return false;
+        if (member.isSpectator() || member.isDeadOrDying() || !member.isAlive()) return false;
+        if (GameUtils.isPlayerAliveAndSurvival(member)) return true;
+        return member.isCreative() && !GameUtils.isPlayerSpectator(member);
     }
 
     /**
