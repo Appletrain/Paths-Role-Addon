@@ -457,9 +457,23 @@ class PathsRoleAuditTest {
         assertTrue(events.contains("CollisionRules.cantPushableBy.add"));
         assertTrue(events.contains("isCarriedOrHeldDangoEntity"));
         assertTrue(events.contains("phase == DangoPlayerComponent.PHASE_CARRIED || phase == DangoPlayerComponent.PHASE_HELD"));
+        assertTrue(events.contains("isNonSolidDangoEntity"),
+                "knife/shield READY form must also be non-solid to avoid snagging feet");
+        assertTrue(events.contains("phase == DangoPlayerComponent.PHASE_READY\n                || phase == DangoPlayerComponent.PHASE_CARRIED\n                || phase == DangoPlayerComponent.PHASE_HELD"));
+        assertTrue(events.contains("CollisionRules.cantPushableBy.add(CollisionRules.cacheable((Entity entity) -> isNonSolidDangoEntity(entity)))"));
+
+        String modRoles = Files.readString(root.resolve("init/ModRoles.java"));
+        assertTrue(modRoles.contains("public Component getGoal()"));
+        assertTrue(modRoles.contains("public Component getDescription()"));
+        assertTrue(modRoles.contains("announcement.star.goals.dango.civilian"));
+        assertTrue(modRoles.contains("role.pathsrole.dango.faction.neutral_for_killer"));
 
         String zh = Files.readString(getProjectDir().resolve("src/main/resources/assets/pathsrole/lang/zh_cn.json"));
         String en = Files.readString(getProjectDir().resolve("src/main/resources/assets/pathsrole/lang/en_us.json"));
+        assertTrue(zh.contains("当前跟随：%s"));
+        assertTrue(en.contains("Current faction: %s"));
+        assertTrue(zh.contains("你已跟随杀手阵营"));
+        assertTrue(en.contains("You now follow the Killer faction"));
         assertTrue(zh.contains("固定 5 金币基础击杀赏金"));
         assertTrue(en.contains("fixed 5-coin base kill bounty"));
         assertTrue(zh.contains("当前跟随阵营的玩家右键拿起"));

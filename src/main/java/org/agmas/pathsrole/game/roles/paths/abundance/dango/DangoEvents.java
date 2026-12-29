@@ -273,18 +273,18 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     }
 
     /**
-     * 被抱/被手持（刀盾）的团子不参与碰撞推动（替代 EntityPushMixin）：
+     * 刀/盾形态与抱着/手持阶段的团子不参与实体碰撞推动（替代 EntityPushMixin）：
      *  - CollisionRules.cantCollide：玩家与团子之间也不产生碰撞；
      *  - CollisionRules.notPushable：isPushable() 返回 false，别的实体不会推动团子；
      *  - CollisionRules.noPush：push(Entity) 在自身或对方为团子时双向取消，团子不挤压持有者或路人；
-     *  - CollisionRules.cantPushableBy：把团子从持有者 pushEntities 候选里直接过滤掉，避免 HELD 团子与持有者
-     *    重叠站位时把持有者往左右挤开（CARRIED/HELD 都登记，复活或正常形态自动失效）。
+     *  - CollisionRules.cantPushableBy：把团子从持有者 pushEntities 候选里直接过滤掉，避免团子与持有者/
+     *    其他玩家重叠站位时互相挤开、卡脚（READY 待拿起、CARRIED 被抱、HELD 被手持都登记，恢复普通形态自动失效）。
      */
     private static void registerCarriedCollisionRules() {
-        CollisionRules.cantCollide.add(CollisionRules.cacheable((Player player) -> isCarriedOrHeldDangoEntity(player)));
-        CollisionRules.cantPushableBy.add(CollisionRules.cacheable((Entity entity) -> isCarriedOrHeldDangoEntity(entity)));
-        CollisionRules.notPushable.add(CollisionRules.cacheable((Entity entity) -> isCarriedOrHeldDangoEntity(entity)));
-        CollisionRules.noPush.add(CollisionRules.cacheable((Entity entity) -> isCarriedOrHeldDangoEntity(entity)));
+        CollisionRules.cantCollide.add(CollisionRules.cacheable((Player player) -> isNonSolidDangoEntity(player)));
+        CollisionRules.cantPushableBy.add(CollisionRules.cacheable((Entity entity) -> isNonSolidDangoEntity(entity)));
+        CollisionRules.notPushable.add(CollisionRules.cacheable((Entity entity) -> isNonSolidDangoEntity(entity)));
+        CollisionRules.noPush.add(CollisionRules.cacheable((Entity entity) -> isNonSolidDangoEntity(entity)));
     }
 
     /** 断线清理：不依赖对局仍在运行，直接复位组件状态并移除全局索引/阵营记录。 */
@@ -958,6 +958,22 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         if (comp == null || comp.isReleased()) return false;
         int phase = comp.getPhase();
         return phase == DangoPlayerComponent.PHASE_CARRIED || phase == DangoPlayerComponent.PHASE_HELD;
+    }
+
+    /**
+     * 实体是否为“不参与碰撞/推挤的团子形态”：READY 待拿起的刀/盾、CARRIED 被抱、HELD 被手持。
+     * READY 时团子外观已变成刀/盾预览，若仍保留玩家碰撞箱会把靠近/路过的玩家挤开或卡脚；
+     * 三个阶段统一不参与实体碰撞与推挤，变回普通团子 / 碎裂 / 释放后自动失效。
+     * 双端可用（组件阶段已同步），只匹配团子玩家本人，不影响其他玩家与其他角色。
+     */
+    public static boolean isNonSolidDangoEntity(Entity entity) {
+        if (!(entity instanceof Player player) || player.isRemoved()) return false;
+        DangoPlayerComponent comp = peek(player);
+        if (comp == null || comp.isReleased()) return false;
+        int phase = comp.getPhase();
+        return phase == DangoPlayerComponent.PHASE_READY
+                || phase == DangoPlayerComponent.PHASE_CARRIED
+                || phase == DangoPlayerComponent.PHASE_HELD;
     }
 
     /**
