@@ -852,8 +852,8 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         return switch (factionKind) {
             case FACTION_CIVILIAN -> role.isInnocent() && !role.isVigilanteTeam();
             case FACTION_KILLER -> factionNeutralForKiller
-                    ? role.isNeutralForKiller() && !role.canUseKiller()
-                    : role.canUseKiller() && !role.isNeutralForKiller();
+                    ? role.isNeutralForKiller()
+                    : (role.canUseKiller() || role.isKillerTeam()) && !role.isNeutralForKiller();
             case FACTION_NEUTRAL -> false;
             default -> false;
         };
