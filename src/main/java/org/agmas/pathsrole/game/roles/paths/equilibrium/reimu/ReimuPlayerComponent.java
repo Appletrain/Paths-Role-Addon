@@ -468,6 +468,8 @@ ServerTickingComponent {
     private void applyStabilizationEffects() {
         this.player.addEffect(new MobEffectInstance(ModEffects.INVINCIBLE, 5, 0, false, false, true));
         this.player.addEffect(new MobEffectInstance(MobEffects.GLOWING, 100, 0, true, false, false));
+        // 双保险：同时设置实体发光标记（随实体数据同步给所有客户端），避免仅依赖效果同步时部分客户端不描边。
+        this.player.setGlowingTag(true);
         if (this.player instanceof ServerPlayer sp) {
             Scoreboard scoreboard = sp.server.getScoreboard();
             PlayerTeam team = scoreboard.getPlayerTeam("reimu_glow");
@@ -491,6 +493,7 @@ ServerTickingComponent {
         this.player.removeEffect(ModEffects.USED_BANED);
         this.player.removeEffect(ModEffects.INVENTORY_BANED);
         this.player.removeEffect(MobEffects.GLOWING);
+        this.player.setGlowingTag(false);
         if (this.player instanceof ServerPlayer sp) {
             Scoreboard scoreboard = sp.server.getScoreboard();
             PlayerTeam team = scoreboard.getPlayerTeam("reimu_glow");

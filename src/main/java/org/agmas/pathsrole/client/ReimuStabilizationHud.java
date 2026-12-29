@@ -8,7 +8,6 @@ import net.minecraft.world.entity.player.Player;
 import org.agmas.noellesroles.client.event.CommonHudRenderCallback;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.game.roles.paths.equilibrium.reimu.ReimuPlayerComponent;
-import org.agmas.pathsrole.init.ModRoles;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -40,7 +39,9 @@ public class ReimuStabilizationHud {
             if (client.font == null) return;
 
             for (Player player : client.level.players()) {
-                if (!RoleClient.game().isRole(player, ModRoles.REIMU)) continue;
+                // 不能在这里判断 isRole(REIMU)：客户端角色表按观察者裁剪，其他玩家看不到灵梦的角色。
+                // 灵梦组件槽位只会在服务端为灵梦创建并同步给全服（shouldSyncWith=true），
+                // 因此直接用组件上的平衡读条计时即可在所有人屏幕上显示。
                 ReimuPlayerComponent comp = PathsroleComponents.getReimuComponent(player);
                 if (comp == null || comp.getStabilizationTimer() <= 0) continue;
 
