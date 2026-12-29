@@ -277,7 +277,9 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         try {
             DangoPlayerComponent comp = peek(sp);
             if (comp != null) {
-                comp.forceResetForRound();
+                // 已释放（死亡旁观/换角色）的组件不要再 forceReset：那会把 released 翻回 false，
+                // 让 isDangoAppearance 把非团子玩家误判成团子外观。releaseDangoState 已做过完整清理。
+                if (!comp.isReleased()) comp.forceResetForRound();
                 comp.clearSettlementFaction();
             }
             DangoItems.clearAllDangoItems(sp);
@@ -1158,8 +1160,8 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
             try {
                 DangoPlayerComponent comp = peek(sp);
                 if (comp != null) {
+                    if (!comp.isReleased()) comp.forceResetForRound();
                     comp.clearSettlementFaction();
-                    comp.forceResetForRound();
                 }
                 DangoItems.clearAllDangoItems(sp);
             } catch (Throwable t) {
@@ -1175,7 +1177,7 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
                 if (comp != null) {
                     comp.cancelPetting(false);
                     // 结算后的玩家复位：对局结束不再由 OnGameEnd 清理，这里补上完整复位与结算快照清理
-                    comp.forceResetForRound();
+                    if (!comp.isReleased()) comp.forceResetForRound();
                     comp.clearSettlementFaction();
                 }
                 DangoItems.clearAllDangoItems(sp);
