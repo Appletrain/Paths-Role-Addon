@@ -383,6 +383,38 @@ class PathsRoleAuditTest {
         assertEquals(0.0f, org.agmas.pathsrole.content.block.FlowerDollBlockEntity.computeSquashFactor(Double.NaN, 0.5f), 1e-6f);
     }
 
+    @Test
+    void dangoDefaultsToSpecialNeutralUntilClaimed() throws IOException {
+        String roles = Files.readString(getProjectDir().resolve("src/main/java/org/agmas/pathsrole/init/ModRoles.java"));
+        int start = roles.indexOf("public static final SRERole DANGO");
+        int end = roles.indexOf("public static void bindCommittedRoles", start);
+        assertTrue(start > 0 && end > start, "DANGO role block should be discoverable");
+        String block = roles.substring(start, end);
+
+        int innocentStart = block.indexOf("public boolean isInnocent()");
+        assertTrue(innocentStart > 0);
+        String innocentBody = block.substring(innocentStart, block.indexOf('}', innocentStart));
+        assertTrue(innocentBody.contains("dangoIsCivilianFaction()"));
+        assertFalse(innocentBody.contains("dangoIsUndefinedFaction()"),
+                "unclaimed dango must not be classified as innocent/civilian");
+
+        int neutralStart = block.indexOf("public boolean isNeutrals()");
+        assertTrue(neutralStart > 0);
+        String neutralBody = block.substring(neutralStart, block.indexOf('}', neutralStart));
+        assertTrue(neutralBody.contains("dangoIsUndefinedFaction()"),
+                "unclaimed dango must be classified as special neutral");
+
+        int survivingStart = block.indexOf("public boolean canIncreaseSurvivingInnocents()");
+        assertTrue(survivingStart > 0);
+        String survivingBody = block.substring(survivingStart, block.indexOf('}', survivingStart));
+        assertTrue(survivingBody.contains("dangoIsCivilianFaction()"));
+        assertFalse(survivingBody.contains("dangoIsUndefinedFaction()"),
+                "unclaimed dango must not count as a surviving innocent");
+
+        String json = Files.readString(getProjectDir().resolve("src/main/resources/data/pathsrole/sre_roles/dango.json"));
+        assertTrue(json.contains("\"faction\": \"starrailexpress:loose_end\""));
+    }
+
     private static void verifyLocalSoundExists(Path resRoot, String soundId) {
         if (soundId.startsWith("pathsrole:")) {
             String relPath = soundId.substring("pathsrole:".length());

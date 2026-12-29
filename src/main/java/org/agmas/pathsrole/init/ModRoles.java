@@ -220,7 +220,7 @@ public class ModRoles {
             new java.util.concurrent.ConcurrentHashMap<>();
     /**
      * 上游 SRERole 方法不带玩家参数，所以只能有一个“当前生效”的阵营视图。
-     * 角色定义已限制每局至多 1 只团子（setDefaultMax(1) + 占 1 个平民位），这里再保证查询结果确定：
+     * 角色定义已限制每局至多 1 只团子（setDefaultMax(1)），这里再保证查询结果确定：
      * 永远取最近一次同步的团子状态，而不是“任意一只满足条件就为真”的聚合（多只残留时不会互相污染）。
      */
     private static volatile DangoFactionState PRIMARY_STATE;
@@ -319,15 +319,19 @@ public class ModRoles {
         }
 
         // ---- 阵营完全跟随团子当前被摸出来的阵营（覆写上游 SRERole 的阵营/存活统计/胜利判定） ----
+        // 基础阵营 = 特殊中立（dango.json 的 faction=loose_end）：未认主（无记录 / FACTION_NONE）时
+        // isInnocent()=false、isNeutrals()=true，上游 getRoleType() 返回 2（特殊中立），
+        // 角色图鉴/对局名单/分配权重/结算阵营卡都按特殊中立归类，不再落到平民阵营。
         @Override
         public boolean isInnocent() {
-            return dangoIsCivilianFaction() || dangoIsUndefinedFaction();
+            return dangoIsCivilianFaction();
         }
 
         @Override
         public boolean isNeutrals() {
+            // 未认主（无记录 / FACTION_NONE）= 特殊中立；认主其他中立角色也是中立；
             // 认主对象是“杀手中立”时按上游语义也算中立（canUseKiller=false / isNeutralForKiller=true）
-            return dangoIsNeutralFaction()
+            return dangoIsUndefinedFaction() || dangoIsNeutralFaction()
                     || (dangoIsKillerFaction() && dangoAnyNeutralForKiller());
         }
 
@@ -412,7 +416,8 @@ public class ModRoles {
 
         @Override
         public boolean canIncreaseSurvivingInnocents() {
-            return dangoIsCivilianFaction() || dangoIsUndefinedFaction();
+            // 只有跟随平民阵营时才算存活的无辜者；未认主的特殊中立不再按平民占位（不阻挡杀手胜利结算）
+            return dangoIsCivilianFaction();
         }
 
         public boolean canIncreaseSurvivingKillers() {

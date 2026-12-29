@@ -252,8 +252,9 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         // 开局（角色/修饰符分配完之后、发初始物品之后）给团子挂上游“轻灵”修饰符（feather：不与其他玩家碰撞）
         OnGameStarted.EVENT.register(DangoEvents::grantDangoFeatherOnGameStart);
 
-        // 团子不能拿平民专用词条：上游按 isInnocent() 判定 civilianOnly，团子未认主时按平民口径会被随机分到
-        // 分裂人格/精力充沛/远征/内向等平民专属词条。服务器启动时把团子加入这些词条的不可应用名单，并监听兜底移除。
+        // 团子不能拿平民专用词条：上游按 isInnocent() 判定 civilianOnly。未认主团子现在按特殊中立归类不会命中，
+        // 但跟随平民阵营后 isInnocent() 为 true，仍可能被随机分到分裂人格/精力充沛/远征/内向等平民专属词条。
+        // 服务器启动时把团子加入这些词条的不可应用名单，并监听兜底移除。
         excludeDangoFromCivilianOnlyModifiers();
         ServerLifecycleEvents.SERVER_STARTING.register(server -> excludeDangoFromCivilianOnlyModifiers());
         ModifierAssigned.EVENT.register(DangoEvents::stripCivilianOnlyModifierFromDango);
