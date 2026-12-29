@@ -541,6 +541,9 @@ implements RoleClientBootstrap.Initializer {
             Set<UUID> present = new HashSet<>();
             for (AbstractClientPlayer p : client.level.players()) {
                 present.add(p.getUUID());
+                // 团子（及所有走 DIMENSIONS 钩子的变体）：客户端缓存视线高度不会随服务端 refreshDimensions 同步，
+                // 每 tick 比对期望尺寸，不一致就 refreshDimensions()，避免镜头停在正常玩家 1.62 格眼高
+                DangoPlayerComponent.refreshClientDimensions(p);
                 DangoPlayerComponent c = PathsroleComponents.DANGO_PLAYER_KEY.peek(p);
                 // 团子方块 0.5 格、碰撞箱极小：EntityCulling / 原版视锥剔除会把它剔除，表现为第三人称“闪烁”或模型直接消失。
                 // 对活着的团子强制 noCulling，离开团子状态后恢复。

@@ -25,6 +25,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.RelativeMovement;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -478,6 +479,8 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         // 双端同步倒地索引：客户端 isPickable 注入才能跳过倒地团子（枪械/小刀目标选择）
         DangoDownedRules.setDownedClient(player != null ? player.getUUID() : null,
                 phase == PHASE_CONCUSSION && !released);
+        // 客户端按同步到的阶段/体型刷新视线高度，避免镜头停在正常玩家眼高
+        refreshClientDimensions(player);
     }
 
     @Nullable
@@ -487,6 +490,34 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
             return UUID.fromString(raw);
         } catch (Throwable e) {
             return null;
+        }
+    }
+
+    private static final java.util.concurrent.atomic.AtomicBoolean CLIENT_DIMENSION_REFRESH_WARNED =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
+    /**
+     * 客户端刷新玩家缓存的碰撞箱与视线高度（本地玩家与远程玩家都适用）：
+     * 上游 DIMENSIONS 钩子只影响动态的 getDimensions(pose)，服务端 refreshDimensions() 不会同步到客户端，
+     * 客户端缓存的 eyeHeight 会一直停在正常玩家的 1.62 格——表现为团子（0.5 格方块，眼高应 0.25 格）
+     * 第一/第三人称镜头仍按正常玩家眼高，甚至被抱时镜头浮在手部上方 1.62 格。
+     * 仅在缓存与期望尺寸不一致时才 refreshDimensions()，镜像无法看到尺寸变化等异常只记一次日志。
+     */
+    public static void refreshClientDimensions(@Nullable Player target) {
+        if (target == null || target.level() == null || !target.level().isClientSide()) return;
+        try {
+            EntityDimensions expected = target.getDimensions(target.getPose());
+            boolean mismatch = Math.abs(target.getEyeHeight() - expected.eyeHeight()) > 1.0e-3F
+                    || Math.abs(target.getBbHeight() - expected.height()) > 1.0e-3F
+                    || Math.abs(target.getBbWidth() - expected.width()) > 1.0e-3F;
+            if (mismatch) {
+                target.refreshDimensions();
+            }
+        } catch (Throwable t) {
+            if (CLIENT_DIMENSION_REFRESH_WARNED.compareAndSet(false, true)) {
+                PathsRoleMod.LOGGER.warn("[pathsrole] Failed to refresh client dimensions for {}",
+                        target.getUUID(), t);
+            }
         }
     }
 
