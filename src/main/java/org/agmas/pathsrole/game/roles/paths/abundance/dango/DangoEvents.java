@@ -234,9 +234,11 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         UseItemCallback.EVENT.register(DangoEvents::onUseItem);
 
         // 持有着用刀：刀自身沿用上游 KnifeItem（右键举起蓄力捅人），左键攻击不额外拦截
-        // 整局重置
-        OnGameEnd.EVENT.register((level, game) -> resetAll(level));
+        // 整局结束：上游此时还没结算（OnGameEnd → recordWinStats），只冻结当前阵营给结算用，不能清状态
+        OnGameEnd.EVENT.register((level, game) -> freezeFactionsForSettlement(level));
+        // 新一局初始化：上一局残留状态与结算快照全部清空
         GameInitializeEvent.EVENT.register((level, game, players) -> resetAll(level));
+        // 结算后的玩家重置（以及开局重置）：这里才真正复位团子状态（含阵营）
         ResetPlayerEvent.EVENT.register(DangoEvents::resetPlayer);
         // 开局（角色/修饰符分配完之后、发初始物品之后）给团子挂上游“轻灵”修饰符（feather：不与其他玩家碰撞）
         OnGameStarted.EVENT.register(DangoEvents::grantDangoFeatherOnGameStart);
@@ -274,7 +276,10 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         if (sp == null) return;
         try {
             DangoPlayerComponent comp = peek(sp);
-            if (comp != null) comp.forceResetForRound();
+            if (comp != null) {
+                comp.forceResetForRound();
+                comp.clearSettlementFaction();
+            }
             DangoItems.clearAllDangoItems(sp);
         } catch (Throwable t) {
             PathsRoleMod.LOGGER.warn("[pathsrole] failed to reset dango state on disconnect for {}", sp.getUUID(), t);
@@ -1129,13 +1134,33 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     // 整局重置
     // ============================================================
 
+    /**
+     * 整局结束、结算计算之前：把所有团子当前归属阵营冻结成快照，供结算的 didPlayerWin/followsWin 使用。
+     * 不清任何状态，保证结算期间角色阵营（如最终角色分组）仍能读到本局阵营。
+     */
+    private static void freezeFactionsForSettlement(@Nullable ServerLevel level) {
+        if (level == null) return;
+        for (ServerPlayer sp : level.players()) {
+            if (sp == null) continue;
+            try {
+                DangoPlayerComponent comp = peek(sp);
+                if (comp != null) comp.freezeFactionForSettlement();
+            } catch (Throwable t) {
+                PathsRoleMod.LOGGER.warn("[pathsrole] failed to freeze dango faction for settlement for {}", sp.getUUID(), t);
+            }
+        }
+    }
+
     private static void resetAll(@Nullable ServerLevel level) {
         if (level == null) return;
         for (ServerPlayer sp : level.players()) {
             if (sp == null) continue;
             try {
                 DangoPlayerComponent comp = peek(sp);
-                if (comp != null) comp.forceResetForRound();
+                if (comp != null) {
+                    comp.clearSettlementFaction();
+                    comp.forceResetForRound();
+                }
                 DangoItems.clearAllDangoItems(sp);
             } catch (Throwable t) {
                 PathsRoleMod.LOGGER.warn("[pathsrole] failed to reset dango state for {}", sp.getUUID(), t);
@@ -1147,7 +1172,12 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         if (player instanceof ServerPlayer sp) {
             try {
                 DangoPlayerComponent comp = peek(sp);
-                if (comp != null) comp.cancelPetting(false);
+                if (comp != null) {
+                    comp.cancelPetting(false);
+                    // 结算后的玩家复位：对局结束不再由 OnGameEnd 清理，这里补上完整复位与结算快照清理
+                    comp.forceResetForRound();
+                    comp.clearSettlementFaction();
+                }
                 DangoItems.clearAllDangoItems(sp);
             } catch (Throwable t) {
                 PathsRoleMod.LOGGER.warn("[pathsrole] failed to reset dango player {}", sp.getUUID(), t);

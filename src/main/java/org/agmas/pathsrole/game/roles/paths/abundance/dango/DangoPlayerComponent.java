@@ -151,6 +151,15 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     /** 认主的角色是否属于“平民中立”（isNeutralForInnocent）。 */
     private boolean factionNeutralForInnocent = false;
 
+    // 服务端专用：整局结束（OnGameEnd）时冻结的结算阵营快照。
+    // 上游 finalizeGame 先触发 OnGameEnd、再调用 recordWinStats 结算；结算前 forceResetForRound 会把活字段清回未定义，
+    // 若不冻结，团子永远无法跟随任何一方胜利（无皇冠、且被归回平民列）。快照在新局初始化/玩家重置时清空。
+    private int settlementFactionKind = FACTION_NONE;
+    private String settlementFactionRoleId = "";
+    private boolean settlementNeutralForKiller = false;
+    private boolean settlementNeutralForInnocent = false;
+    private boolean settlementFactionFrozen = false;
+
     /** 粒子态每次“从高处坠地散落一地”自增一次，客户端据此触发散落动画（同步）。 */
     private int splatSeq;
 
@@ -251,6 +260,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         this.factionRoleId = "";
         this.factionNeutralForKiller = false;
         this.factionNeutralForInnocent = false;
+        clearSettlementFaction();
         this.particleEntityId = -1;
         this.released = false;
         this.splatSeq = 0;
@@ -295,6 +305,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         this.factionRoleId = "";
         this.factionNeutralForKiller = false;
         this.factionNeutralForInnocent = false;
+        clearSettlementFaction();
         clearPettingNoSync();
         this.masterUuid = null;
         this.particleEntityId = -1;
@@ -318,6 +329,13 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         refreshHolderIndex();
         if (player.level() == null) return;
         try {
+            // 记录本局最后一次有效阵营，作为结算快照兜底（即使 OnGameEnd 时活字段已被其他清场逻辑复位）
+            if (!settlementFactionFrozen && factionKind != FACTION_NONE) {
+                settlementFactionKind = factionKind;
+                settlementFactionRoleId = factionRoleId == null ? "" : factionRoleId;
+                settlementNeutralForKiller = factionNeutralForKiller;
+                settlementNeutralForInnocent = factionNeutralForInnocent;
+            }
             // 同步给上游 SRERole 单例：阵营/存活计数/胜利判定/杀人奖励都要跟着团子当前阵营走（按玩家 UUID 记录，多团子互不覆盖）
             ModRoles.updateDangoState(player.getUUID(), factionKind, factionNeutralForKiller, factionNeutralForInnocent);
             SparseRoleSlotKey.registered(PathsroleComponents.DANGO_PLAYER_KEY).sync(player);
@@ -747,30 +765,62 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     }
 
     /**
+     * 整局结束、结算开始之前冻结当前阵营。
+     * 上游 finalizeGame 的顺序是 OnGameEnd → recordWinStats；清场逻辑若在 OnGameEnd 把团子状态复位，
+     * 结算时就读不到阵营了，所以必须先把阵营快照留下来给 followsWin 用。
+     */
+    public void freezeFactionForSettlement() {
+        // 活字段还有阵营就以它为准；若已被清场逻辑复位成未定义，则保留本局最后一次有效快照
+        if (factionKind != FACTION_NONE) {
+            settlementFactionKind = factionKind;
+            settlementFactionRoleId = factionRoleId == null ? "" : factionRoleId;
+            settlementNeutralForKiller = factionNeutralForKiller;
+            settlementNeutralForInnocent = factionNeutralForInnocent;
+        }
+        settlementFactionFrozen = true;
+    }
+
+    /** 清掉结算阵营快照（新局初始化/玩家重置时调用，避免上一局阵营影响下一局）。 */
+    public void clearSettlementFaction() {
+        settlementFactionFrozen = false;
+        settlementFactionKind = FACTION_NONE;
+        settlementFactionRoleId = "";
+        settlementNeutralForKiller = false;
+        settlementNeutralForInnocent = false;
+    }
+
+    /**
      * 团子是否跟随该胜利结算胜利。
-     * 未定义阵营（没人摸过）时谁也不跟 —— 即使平民赢了也不算它赢。
+     * 未定义阵营（没人摸过，或碎裂焕然一新后尚未重新认主）时谁也不跟 —— 即使平民赢了也不算它赢。
+     * 已冻结结算快照时以快照为准（整局结束时活字段可能已被清场复位）。
      */
     public boolean followsWin(GameUtils.WinStatus winStatus) {
         if (winStatus == null) return false;
-        return switch (factionKind) {
+        final int kind = settlementFactionFrozen ? settlementFactionKind : factionKind;
+        final String roleId = settlementFactionFrozen ? settlementFactionRoleId : factionRoleId;
+        final boolean neutralForKiller = settlementFactionFrozen
+                ? settlementNeutralForKiller : factionNeutralForKiller;
+        final boolean neutralForInnocent = settlementFactionFrozen
+                ? settlementNeutralForInnocent : factionNeutralForInnocent;
+        return switch (kind) {
             case FACTION_CIVILIAN -> winStatus == GameUtils.WinStatus.TIME
                     || winStatus == GameUtils.WinStatus.PASSENGERS;
             case FACTION_KILLER -> winStatus == GameUtils.WinStatus.KILLERS;
             case FACTION_NEUTRAL -> {
                 // 中立但明确站在某一方时跟随该方胜利（与上游 winWithKiller/winWithInnocent 语义一致）
-                if (factionNeutralForKiller && winStatus == GameUtils.WinStatus.KILLERS) {
+                if (neutralForKiller && winStatus == GameUtils.WinStatus.KILLERS) {
                     yield true;
                 }
-                if (factionNeutralForInnocent && (winStatus == GameUtils.WinStatus.TIME
+                if (neutralForInnocent && (winStatus == GameUtils.WinStatus.TIME
                         || winStatus == GameUtils.WinStatus.PASSENGERS)) {
                     yield true;
                 }
-                if (factionRoleId.isEmpty()) yield false;
+                if (roleId == null || roleId.isEmpty()) yield false;
                 if (winStatus == GameUtils.WinStatus.NONE || winStatus == GameUtils.WinStatus.NOT_MODIFY
                         || winStatus == GameUtils.WinStatus.NO_PLAYER) {
                     yield false;
                 }
-                yield neutralMatchesSpecialWin(factionRoleId, winStatus);
+                yield neutralMatchesSpecialWin(roleId, winStatus);
             }
             default -> false;
         };
@@ -1339,11 +1389,12 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         form = FORM_KNIFE;
         expanded = false;
         resetTransientState();
-        // 焕然一新：阵营回未定义、主人清空，需要重新被摸一次
+        // 焕然一新：阵营回未定义、主人清空，需要重新被摸一次（结算快照同时清空，碎裂复活后不再跟随旧阵营）
         factionKind = FACTION_NONE;
         factionRoleId = "";
         factionNeutralForKiller = false;
         factionNeutralForInnocent = false;
+        clearSettlementFaction();
         masterUuid = null;
         clearPettingNoSync();
         sp.removeEffect(MobEffects.BLINDNESS);
@@ -1566,6 +1617,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         factionRoleId = "";
         factionNeutralForKiller = false;
         factionNeutralForInnocent = false;
+        clearSettlementFaction();
         clearPettingNoSync();
         masterUuid = null;
         if (sp.level() != null && !sp.level().isClientSide) {
@@ -1666,6 +1718,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         factionRoleId = "";
         factionNeutralForKiller = false;
         factionNeutralForInnocent = false;
+        clearSettlementFaction();
         form = FORM_KNIFE;
         expanded = false;
         phase = PHASE_NORMAL;
