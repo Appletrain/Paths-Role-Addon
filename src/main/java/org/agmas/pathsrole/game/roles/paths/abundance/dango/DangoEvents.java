@@ -302,6 +302,7 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
             DangoPlayerComponent.clearHolderIndexesFor(sp.getUUID());
             DangoKeyPayload.clearPlayerRate(sp.getUUID());
             DangoDownedRules.clear(sp.getUUID());
+            DangoGunDropPenalty.clearPending(sp.getUUID());
         }
     }
 
@@ -322,69 +323,34 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     }
 
     // ============================================================
-    // 无辜者枪击命中「无阵营 / 平民阵营」团子：掉枪 + 理智清零
+    // 无辜者阵营枪击命中「无阵营 / 平民阵营」团子：只掉枪（20 秒不可拾取）
     // ============================================================
 
     /**
-     * 上游 GunShootPayload 命中玩家时会调用 AllowShootRevolverDrop.EVENT；返回 TRUE 后上游在下一 tick
-     * 调度「清掉手上的枪并掉落 + GunDropPayload + SREPlayerMoodComponent.setMood(0)」，与误杀无辜者同款惩罚。
-     * 团子规则：射击者属于无辜者阵营（平民 + 警长/治安官类，排除杀手阵营与特殊中立）、被命中的是进行中团子
-     * 且当前无阵营或跟随平民阵营时强制触发；其余一律 PASS，不干扰上游默认的 shouldDropRevolver 判定与其它模组的掉枪规则。
+     * 上游 GunShootPayload 命中玩家时会调用 AllowShootRevolverDrop.EVENT。团子规则：
+     * 只有“无辜者阵营持真枪命中未碎裂、无阵营或跟随平民阵营的团子”时命中：
+     * 返回 FALSE 抑制上游默认掉枪（上游会清空理智、10 tick 延迟并 setThrower 永久禁止投掷者拾取），
+     * 改由 {@link DangoGunDropPenalty} 统一执行“只掉枪 + 掉落后 20 秒不可拾取”；
+     * 其余目标与情况一律 PASS，不干扰上游默认的 shouldDropRevolver 判定、其它模组的掉枪规则与非团子角色。
      */
     private static void registerInnocentGunDropPenalty() {
         AllowShootRevolverDrop.EVENT.register(DangoEvents::dangoInnocentGunDrop);
     }
 
-    /**
-     * 服务端判定某玩家是否属于「无辜者阵营」：平民 + 警长/治安官类（{@code isInnocent} 或 {@code isVigilanteTeam}），
-     * 与上游 {@code RoundTextRenderer} / {@code UndeadEntity} 的阵营并集口径一致；
-     * 显式排除杀手阵营（含被转化者）、杀手中立与特殊中立，避免角色配置重叠时误判。
-     * 必须用服务端角色表，不能用客户端按观察者裁剪过的角色视图。
-     */
-    public static boolean isInnocentCamp(@Nullable ServerPlayer player) {
-        if (player == null || player.isRemoved() || player.isSpectator()
-                || player.level() == null || player.level().isClientSide()) return false;
-        SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(player.level());
-        if (game == null) return false;
-        SRERole role = game.getRole(player);
-        if (role == null) return false;
-        if (role.canUseKiller() || role.isKillerTeam() || role.isNeutrals()) return false;
-        if (game.isKillerTeam(player)) return false;
-        return role.isInnocent() || role.isVigilanteTeam();
-    }
-
     private static TrueFalseResult dangoInnocentGunDrop(@Nullable Player shooter, @Nullable Player target) {
         if (shooter == null || target == null) return TrueFalseResult.PASS;
         try {
-            return dangoInnocentGunDropInternal(shooter, target);
+            if (!(shooter instanceof ServerPlayer gunner) || !(target instanceof ServerPlayer dangoPlayer)) {
+                return TrueFalseResult.PASS;
+            }
+            if (!DangoGunDropPenalty.shouldPenalizeShot(gunner, dangoPlayer)) return TrueFalseResult.PASS;
+            DangoGunDropPenalty.scheduleForShot(gunner, dangoPlayer);
+            return TrueFalseResult.FALSE;
         } catch (Throwable t) {
             PathsRoleMod.LOGGER.warn("[pathsrole] dango innocent gun drop check failed shooter={} target={}",
                     shooter.getUUID(), target.getUUID(), t);
             return TrueFalseResult.PASS;
         }
-    }
-
-    private static TrueFalseResult dangoInnocentGunDropInternal(Player shooter, Player target) {
-        if (!(shooter instanceof ServerPlayer gunner) || !(target instanceof ServerPlayer dangoPlayer)) return TrueFalseResult.PASS;
-        if (gunner.isRemoved() || dangoPlayer.isRemoved()) return TrueFalseResult.PASS;
-        if (gunner.level() == null || gunner.level().isClientSide()) return TrueFalseResult.PASS;
-        // 服务端防护：死者/旁观者/跨世界不能触发惩罚
-        if (gunner.isSpectator() || dangoPlayer.isSpectator()) return TrueFalseResult.PASS;
-        if (dangoPlayer.level() == null || gunner.level() != dangoPlayer.level()) return TrueFalseResult.PASS;
-        // 服务端防护：只处理进行中对局里当前角色仍是团子的目标
-        if (!isActiveDango(dangoPlayer)) return TrueFalseResult.PASS;
-        DangoPlayerComponent comp = peek(dangoPlayer);
-        if (comp == null || comp.isReleased()) return TrueFalseResult.PASS;
-        // 碎裂倒地中的团子不可被瞄准、也已在非存活状态，不触发掉枪惩罚
-        if (comp.getPhase() == DangoPlayerComponent.PHASE_CONCUSSION) return TrueFalseResult.PASS;
-        int faction = comp.getFactionKind();
-        if (faction != DangoPlayerComponent.FACTION_NONE
-                && faction != DangoPlayerComponent.FACTION_CIVILIAN) return TrueFalseResult.PASS;
-        SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(gunner.level());
-        if (game == null || !game.isRunning()) return TrueFalseResult.PASS;
-        // 无辜者阵营（含警长类），排除杀手阵营（含被转化者）与特殊中立
-        if (!isInnocentCamp(gunner)) return TrueFalseResult.PASS;
-        return TrueFalseResult.TRUE;
     }
 
     // ============================================================
@@ -1268,8 +1234,9 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     }
 
     private static void resetAll(@Nullable ServerLevel level) {
-        // 新一局初始化：清空上一局残留的抱起者个人冷却与累计次数（个人冷却不跨局）
+        // 新一局初始化：清空上一局残留的抱起者个人冷却与累计次数（个人冷却不跨局），以及待执行的掉枪去重记录
         DangoCarryCooldowns.clearAll();
+        DangoGunDropPenalty.clearAll();
         if (level == null) return;
         for (ServerPlayer sp : level.players()) {
             if (sp == null) continue;

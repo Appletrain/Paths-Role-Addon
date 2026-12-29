@@ -8,19 +8,10 @@ import io.wifi.starrailexpress.event.OnPlayerKilledPlayerIdentifier;
 import io.wifi.starrailexpress.event.OnTeammateKilledTeammate;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
-import io.wifi.starrailexpress.game.ServerTaskInfoClasses;
-import io.wifi.starrailexpress.index.TMMItems;
-import io.wifi.starrailexpress.index.tag.TMMItemTags;
-import io.wifi.starrailexpress.network.PacketTracker;
-import io.wifi.starrailexpress.util.SREItemUtils;
 import io.wifi.starrailexpress.util.TrueFalseResult;
-import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.item.ItemStack;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.jetbrains.annotations.Nullable;
@@ -84,11 +75,11 @@ public final class DangoKillSettlement {
         DangoUpstream.invokeUpstream(victimRole, "onDeath", victim, false, killer, reason, false);
         // 无辜者阵营（平民 + 警长/治安官类）击杀“跟随平民 / 无阵营”的团子：团子在规则上算无辜者，走上游
         // OnTeammateKilledTeammate 会被 XiaoNaoHandler 按“误杀平民”直接处死击杀者（小脑惩罚）。这里对整个
-        // 无辜者阵营豁免该处死，只保留掉枪（掉落后 20 秒内不可拾取），不再清空理智。
+        // 无辜者阵营豁免该处死，改由 DangoGunDropPenalty 统一执行“只掉枪，掉落后 20 秒内不可拾取”。
         // 团子跟随杀手/杀手中立/特殊中立时不算无辜者，第三分支的 victimRole.isInnocent() 为 false，
         // 不会触发队友误杀事件，效果等同于直接击杀杀手：没有小脑惩罚，也不会掉枪。
-        if (isInnocentFactionKillOnInnocentDango(killer, victim)) {
-            scheduleInnocentKillerGunDropPenalty(killer);
+        if (DangoGunDropPenalty.shouldPenalizeDowning(killer, victim)) {
+            DangoGunDropPenalty.scheduleForDowning(killer, victim);
         } else if (killerRole.canUseKiller() && victimRole.canUseKiller()) {
             OnTeammateKilledTeammate.EVENT.invoker().playerKilled(victim, killer, false, reason);
         } else if (killerRole.isInnocent() && victimRole.isInnocent()) {
@@ -165,88 +156,6 @@ public final class DangoKillSettlement {
             }
         } catch (Throwable t) {
             PathsRoleMod.LOGGER.warn("Failed to record not-killed for dango {}", victim.getUUID(), t);
-        }
-    }
-
-    // ============================================================
-    // 无辜者阵营击杀“跟随平民 / 无阵营”团子：豁免小脑处死，只掉枪（20 秒不可拾取）
-    // ============================================================
-
-    /** 掉落后禁止拾取的时长：20 秒（对齐上游 20 tick/秒 的换算规范）。 */
-    private static final int MISTAKE_GUN_PICKUP_LOCK_TICKS = 20 * 20;
-
-    /**
-     * 是否属于“无辜者阵营击杀当前为无阵营（{@code FACTION_NONE}）或跟随平民阵营
-     * （{@code FACTION_CIVILIAN}）的团子”。
-     *
-     * <p>击杀者口径与上游无辜者阵营一致：{@code isInnocent() || isVigilanteTeam()}（含警长/治安官类），
-     * 并排除杀手阵营（含被转化者）、杀手中立与特殊中立（见 {@link DangoEvents#isInnocentCamp}）。
-     *
-     * <p>这两类团子的 {@code isInnocent()} 为 true，因此上游击杀链会触发
-     * {@code OnTeammateKilledTeammate(isInnocent=true)}，被 {@code XiaoNaoHandler} 按“误杀平民”
-     * 直接处死击杀者（小脑惩罚）。按要求这里对无辜者阵营豁免该处死，只保留掉枪（20 秒不可拾取）。
-     *
-     * <p>边界：团子跟随杀手 / 杀手中立 / 特殊中立阵营时，{@code victimRole.isInnocent()} 为 false，
-     * 本方法返回 false，击杀链不会触发队友误杀事件，等同于正常击杀杀手：无小脑惩罚、不掉枪。
-     * 本规则只作用于团子被击倒的结算路径，不会影响其他角色被击杀时的上游判定。
-     */
-    private static boolean isInnocentFactionKillOnInnocentDango(@Nullable ServerPlayer killer, @Nullable ServerPlayer victim) {
-        if (killer == null || victim == null) return false;
-        if (!DangoEvents.isInnocentCamp(killer)) return false;
-        DangoPlayerComponent comp = DangoEvents.peek(victim);
-        if (comp == null || comp.isReleased()) return false;
-        int faction = comp.getFactionKind();
-        return faction == DangoPlayerComponent.FACTION_NONE || faction == DangoPlayerComponent.FACTION_CIVILIAN;
-    }
-
-    /**
-     * 无辜者阵营误杀团子的轻量惩罚：延迟 1 tick 复刻上游 {@code GunShootPayload} 的掉枪段——
-     * 优先清掉主手枪，否则从背包/物品栏清一把左轮；掉落后设置 20 秒拾取延迟，并通知客户端清掉主手预测
-     * （{@code GunDropPayload}）。不修改心情/理智，也不调用 {@code setThrower}：上游 {@code ItemEntityMixin}
-     * 会永久禁止投掷者拾取自己掉落的枪，而这里只要求“20 秒内无法拾枪”，到期后按上游常规拾取规则处理。
-     */
-    private static void scheduleInnocentKillerGunDropPenalty(@Nullable ServerPlayer killer) {
-        if (killer == null || killer.isRemoved() || killer.level() == null || killer.level().isClientSide()) return;
-        try {
-            GameUtils.serverAsynTaskLists.add(new ServerTaskInfoClasses.SchedulerTask(1, () -> {
-                try {
-                    if (killer.isRemoved() || killer.level() == null || killer.level().isClientSide()) return;
-                    if (!killer.isAlive() || killer.isSpectator()) return;
-                    boolean dropped = false;
-                    if (killer.getMainHandItem().is(TMMItemTags.GUNS)) {
-                        killer.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
-                        dropped = true;
-                    } else if (SREItemUtils.clearItem(killer, TMMItems.REVOLVER, 1) >= 1) {
-                        dropped = true;
-                    }
-                    if (dropped) {
-                        ItemEntity item = killer.drop(new ItemStack(TMMItems.REVOLVER), false, false);
-                        if (item != null) {
-                            item.setPickUpDelay(MISTAKE_GUN_PICKUP_LOCK_TICKS);
-                        }
-                        sendGunDropPayloadSafely(killer);
-                    }
-                } catch (Throwable t) {
-                    PathsRoleMod.LOGGER.warn("[pathsrole] innocent killer dango gun drop penalty failed for {}",
-                            killer.getUUID(), t);
-                }
-            }));
-        } catch (Throwable t) {
-            PathsRoleMod.LOGGER.warn("[pathsrole] failed to schedule innocent killer dango gun drop penalty for {}",
-                    killer.getUUID(), t);
-        }
-    }
-
-    /** 通知客户端清掉主手枪预测（上游 GunDropPayload 只在完整版运行时/网络注册，走反射避免编译期强依赖）。 */
-    private static void sendGunDropPayloadSafely(ServerPlayer player) {
-        try {
-            Object payload = Class.forName("io.wifi.starrailexpress.network.original.GunDropPayload")
-                    .getDeclaredConstructor().newInstance();
-            if (payload instanceof CustomPacketPayload packet) {
-                PacketTracker.sendToClient(player, packet);
-            }
-        } catch (Throwable t) {
-            PathsRoleMod.LOGGER.debug("[pathsrole] failed to send GunDropPayload for innocent killer dango penalty", t);
         }
     }
 }
