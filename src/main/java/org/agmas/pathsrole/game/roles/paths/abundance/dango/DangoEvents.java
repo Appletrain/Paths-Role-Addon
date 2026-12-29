@@ -332,10 +332,12 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
 
     /**
      * 上游 GunShootPayload 命中玩家时会调用 AllowShootRevolverDrop.EVENT。团子规则：
-     * 只有“无辜者阵营持真枪命中未碎裂、无阵营或跟随平民阵营的团子”时命中：
-     * 返回 FALSE 抑制上游默认掉枪（上游会清空理智、10 tick 延迟并 setThrower 永久禁止投掷者拾取），
-     * 改由 {@link DangoGunDropPenalty} 统一执行“只掉枪 + 掉落后 20 秒不可拾取”；
-     * 其余目标与情况一律 PASS，不干扰上游默认的 shouldDropRevolver 判定、其它模组的掉枪规则与非团子角色。
+     * 只有“无辜者阵营持真枪命中未碎裂、无阵营或跟随平民阵营的团子”时返回 FALSE，
+     * 抑制上游默认掉枪（上游会清空理智、10 tick 延迟并 setThrower 永久禁止投掷者拾取）；
+     * 枪击当下不执行惩罚，是否真正击杀了团子（进入碎裂状态）由 DangoLifecycle.down →
+     * DangoKillSettlement 的击倒结算统一判定并执行一次“掉枪 + 40 秒拾取锁定 + 清空理智”，
+     * 因此假枪/未致死命中不会掉枪；其余目标与情况一律 PASS，不干扰上游默认的 shouldDropRevolver 判定、
+     * 其它模组的掉枪规则与非团子角色。
      */
     private static void registerInnocentGunDropPenalty() {
         AllowShootRevolverDrop.EVENT.register(DangoEvents::dangoInnocentGunDrop);
@@ -347,8 +349,8 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
             if (!(shooter instanceof ServerPlayer gunner) || !(target instanceof ServerPlayer dangoPlayer)) {
                 return TrueFalseResult.PASS;
             }
-            if (!DangoGunDropPenalty.shouldPenalizeShot(gunner, dangoPlayer)) return TrueFalseResult.PASS;
-            DangoGunDropPenalty.scheduleForShot(gunner, dangoPlayer);
+            if (!DangoGunDropPenalty.shouldSuppressUpstreamShotDrop(gunner, dangoPlayer)) return TrueFalseResult.PASS;
+            // 只抑制上游提前掉枪；独立惩罚由团子真正进入碎裂状态后的击倒结算统一执行
             return TrueFalseResult.FALSE;
         } catch (Throwable t) {
             PathsRoleMod.LOGGER.warn("[pathsrole] dango innocent gun drop check failed shooter={} target={}",

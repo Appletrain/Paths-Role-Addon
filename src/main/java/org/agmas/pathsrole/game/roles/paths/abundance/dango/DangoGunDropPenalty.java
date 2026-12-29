@@ -22,31 +22,38 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 团子专属的“误杀掉枪”惩罚（唯一实现，严格只作用于团子）。
+ * 团子专属的“误杀掉枪”独立惩罚（唯一实现，严格只作用于团子，不算小脑惩罚）。
  *
- * <p>触发边界（两条入口共用同一套判定与执行）：
+ * <p>触发边界：
  * <ul>
- *   <li>击杀入口：{@link DangoKillSettlement#rewardKillerAfterDowningDango} 里，击杀者属于无辜者阵营
- *       （平民 + 警长/治安官类，排除杀手阵营/杀手中立/特殊中立），且被击倒团子当前阵营为
- *       无阵营（{@code FACTION_NONE}）或跟随平民（{@code FACTION_CIVILIAN}）；</li>
- *   <li>枪击入口：{@link DangoEvents} 注册的 {@code AllowShootRevolverDrop} 监听里，同样满足
- *       “无辜者阵营枪击无阵营/平民阵营、未碎裂的团子”。</li>
+ *   <li>惩罚唯一触发点：{@link DangoKillSettlement#rewardKillerAfterDowningDango} 在
+ *       {@link DangoLifecycle#down} 确认团子真正进入碎裂状态（{@code PHASE_CONCUSSION}）之后调用；
+ *       未致死命中、假枪、被格挡/免疫等没有让团子进入碎裂的攻击一律不触发。</li>
+ *   <li>条件：击杀者属于无辜者阵营（平民 + 警长/治安官类，排除杀手阵营、杀手中立、特殊中立与中立），
+ *       且被击倒团子当前阵营为无阵营（{@code FACTION_NONE}）或跟随平民（{@code FACTION_CIVILIAN}）。</li>
+ *   <li>枪击入口（{@link DangoEvents} 注册的 {@code AllowShootRevolverDrop}）只负责抑制上游默认的
+ *       提前掉枪（上游会清理智、10 tick 锁定并 {@code setThrower} 永久禁止投掷者拾取），
+ *       不在枪击当下执行惩罚；是否真正击杀以团子是否进入碎裂为准，统一由击倒结算触发一次。</li>
  * </ul>
  *
- * <p>处罚内容（对齐需求与上游掉枪段，但只保留轻量部分）：
+ * <p>处罚内容（只保留轻量部分）：
  * <ul>
- *   <li>只掉枪：优先清掉主手真枪，否则从背包/物品栏清一把左轮；掉落后设置 20 秒（400 tick）
- *       拾取延迟；<b>不</b>清空理智、<b>不</b>调用 {@code setThrower}（上游 ItemEntityMixin 会永久禁止
- *       投掷者拾取带投掷者的枪，与“仅 20 秒内不能拾取”冲突）；</li>
+ *   <li>只掉一把枪：优先清掉主手真枪，否则从背包/物品栏清一把左轮；掉落后设置 40 秒（800 tick）
+ *       拾取延迟；<b>不</b>修改其他状态、<b>不</b>调用 {@code setThrower}（上游
+ *       ItemEntityMixin 会永久禁止投掷者拾取带投掷者的枪，与“仅 40 秒内不能拾取”冲突）；</li>
+ *   <li>清空击杀者理智（{@code SREPlayerMoodComponent.setMood(0)}，与上游掉枪后果对齐）；</li>
  *   <li>保留上游的客户端主手预测清理包（{@code GunDropPayload}）。</li>
  * </ul>
  *
+ * <p>不算小脑惩罚：本机制不触发 {@code OnTeammateKilledTeammate} / {@code shot_innocent} 处死，
+ * 并清理小脑次数模组（{@code western_cowboy} / train-double-kghua）在 {@code OnPlayerKilledPlayer}
+ * 中为本次误杀预记的待结算项，确保即使团子跟随无辜者阵营也不计入小脑次数或被脑统计。
+ *
  * <p>防互相污染：
  * <ul>
- *   <li>枪击命中并把团子打进碎裂时，枪击事件与击倒结算会在同一 tick 各调用一次本类；
- *       {@link #PENDING} 以击杀者 UUID + 游戏 tick 去重，保证一次事件只掉一把枪；</li>
- *   <li>枪击入口返回 {@code FALSE} 抑制上游默认掉枪（上游默认会清理智、设置 10 tick 延迟并
- *       {@code setThrower}），改由本类统一执行正确规则；非团子目标一律 {@code PASS}，不影响上游原逻辑；</li>
+ *   <li>{@link #PENDING} 以击杀者 UUID + 游戏 tick 去重，保证同一 tick/重复调用只执行一次掉枪；</li>
+ *   <li>枪击入口返回 {@code FALSE} 抑制上游默认掉枪时只针对未碎裂的无阵营/平民团子；
+ *       非团子目标一律 {@code PASS}，不影响上游原逻辑；</li>
  *   <li>靶向左轮属于 GUNS 标签但不应被当成真枪掉落，掉枪时会跳过它，只在背包里找真左轮。</li>
  * </ul>
  */
@@ -54,8 +61,11 @@ public final class DangoGunDropPenalty {
     private DangoGunDropPenalty() {
     }
 
-    /** 掉落后的拾取锁定时长：20 秒（20 tick/秒）。 */
-    private static final int PICKUP_LOCK_TICKS = 20 * 20;
+    /** 掉落后的拾取锁定时长：40 秒（20 tick/秒）。 */
+    private static final int PICKUP_LOCK_TICKS = 20 * 40;
+
+    /** 小脑次数模组的可选内部记录类：未安装该模组时静默跳过，不形成编译期依赖。 */
+    private static final String CEREBELLUM_PENDING_CLASS = "com.kghua.npcai.player.PlayerPendingTracker";
 
     /** 正在等待下一 tick 执行的掉枪任务：击杀者 UUID → 调度时的游戏 tick。 */
     private static final Map<UUID, Long> PENDING = new ConcurrentHashMap<>();
@@ -95,20 +105,31 @@ public final class DangoGunDropPenalty {
         return faction == DangoPlayerComponent.FACTION_NONE || faction == DangoPlayerComponent.FACTION_CIVILIAN;
     }
 
-    /** 击杀入口判定：无辜者阵营击杀无阵营/平民阵营团子。 */
-    public static boolean shouldPenalizeDowning(@Nullable ServerPlayer killer, @Nullable ServerPlayer victim) {
+    /**
+     * 独立的“无辜者击杀无阵营/平民团子”场景判定（不含创造模式等执行门槛）。
+     * 供击倒结算使用：真正进入碎裂后执行掉枪惩罚；并且无论是否实际掉枪（如创造模式），
+     * 都不触发小脑误杀事件、不记为小脑惩罚。
+     */
+    public static boolean isInnocentDowningPenaltyScenario(@Nullable ServerPlayer killer, @Nullable ServerPlayer victim) {
         if (killer == null || victim == null || killer == victim) return false;
         if (killer.level() == null || killer.level().isClientSide()) return false;
         if (victim.level() == null || killer.level() != victim.level()) return false;
-        if (killer.isCreative()) return false;
         return isInnocentCamp(killer) && isInnocentFactionDango(victim);
     }
 
+    /** 击杀入口判定：无辜者阵营真正击杀（进入碎裂）无阵营/平民阵营团子后执行掉枪惩罚。 */
+    public static boolean shouldPenalizeDowning(@Nullable ServerPlayer killer, @Nullable ServerPlayer victim) {
+        if (!isInnocentDowningPenaltyScenario(killer, victim)) return false;
+        return !killer.isCreative();
+    }
+
     /**
-     * 枪击入口判定：只处理“无辜者阵营持真枪命中未碎裂的无阵营/平民阵营团子”。
+     * 枪击入口判定：只决定是否接管并抑制上游默认掉枪，不在枪击当下执行惩罚。
+     * 仅处理“无辜者阵营持真枪命中未碎裂的无阵营/平民阵营团子”；
      * 靶向左轮、非枪物品、任务/创造/旁观/跨世界/非对局一律返回 false，交回上游默认逻辑。
+     * 真正是否惩罚由击倒结算在团子进入碎裂状态后判定：未致死/假枪命中不会掉枪。
      */
-    public static boolean shouldPenalizeShot(@Nullable ServerPlayer shooter, @Nullable ServerPlayer victim) {
+    public static boolean shouldSuppressUpstreamShotDrop(@Nullable ServerPlayer shooter, @Nullable ServerPlayer victim) {
         if (shooter == null || victim == null || shooter == victim) return false;
         if (shooter.isRemoved() || victim.isRemoved()) return false;
         if (shooter.level() == null || shooter.level().isClientSide()) return false;
@@ -121,18 +142,12 @@ public final class DangoGunDropPenalty {
         if (!isInnocentFactionDango(victim)) return false;
         DangoPlayerComponent comp = DangoEvents.peek(victim);
         if (comp == null || comp.isReleased()) return false;
-        // 已经碎裂倒地的团子不可再被当成活体目标结算掉枪
+        // 已经碎裂倒地的团子不可再被当成活体目标处理
         if (comp.getPhase() == DangoPlayerComponent.PHASE_CONCUSSION) return false;
         return isInnocentCamp(shooter);
     }
 
-    /** 枪击入口调用：符合条件时调度一次掉枪惩罚。 */
-    public static void scheduleForShot(@Nullable ServerPlayer shooter, @Nullable ServerPlayer victim) {
-        if (!shouldPenalizeShot(shooter, victim)) return;
-        scheduleDrop(shooter);
-    }
-
-    /** 击倒结算入口调用：符合条件时调度一次掉枪惩罚（与同一 tick 的枪击入口自动去重）。 */
+    /** 击倒结算入口调用：仅在真正进入碎裂状态后调度，符合条件时执行一次掉枪惩罚。 */
     public static void scheduleForDowning(@Nullable ServerPlayer killer, @Nullable ServerPlayer victim) {
         if (!shouldPenalizeDowning(killer, victim)) return;
         scheduleDrop(killer);
@@ -181,14 +196,54 @@ public final class DangoGunDropPenalty {
         } else if (SREItemUtils.clearItem(killer, TMMItems.REVOLVER, 1) >= 1) {
             dropped = true;
         }
-        if (!dropped) return;
-        ItemEntity item = killer.drop(new ItemStack(TMMItems.REVOLVER), false, false);
-        if (item != null) {
-            item.setPickUpDelay(PICKUP_LOCK_TICKS);
-            // 不 setThrower：上游 ItemEntityMixin 会对带投掷者标记的枪永久拒绝原投掷者拾取，
-            // 这里只要求掉落后 20 秒内无法拾取，到期后按上游常规拾取规则处理。
+        if (dropped) {
+            ItemEntity item = killer.drop(new ItemStack(TMMItems.REVOLVER), false, false);
+            if (item != null) {
+                item.setPickUpDelay(PICKUP_LOCK_TICKS);
+                // 不 setThrower：上游 ItemEntityMixin 会对带投掷者标记的枪永久拒绝原投掷者拾取，
+                // 这里只要求掉落后 40 秒内无法拾取，到期后按上游常规拾取规则处理。
+            }
+            sendGunDropPayloadSafely(killer);
         }
-        sendGunDropPayloadSafely(killer);
+        // 清空理智是独立惩罚的一部分，与是否找到枪无关；此机制不算小脑惩罚。
+        clearMood(killer);
+    }
+
+    /** 清空击杀者理智（上游 SREPlayerMoodComponent.setMood(0)），失败只记调试日志，不影响掉枪。 */
+    private static void clearMood(ServerPlayer killer) {
+        try {
+            Object moodKey = DangoUpstream.readStaticField("io.wifi.starrailexpress.cca.SREPlayerMoodComponent", "KEY");
+            Object mood = DangoUpstream.invokeUpstream(moodKey, "get", killer);
+            if (mood != null) DangoUpstream.invokeUpstream(mood, "setMood", 0.0F);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.debug("[pathsrole] failed to clear mood for dango gun drop penalty", t);
+        }
+    }
+
+    /**
+     * 过滤“小脑次数”模组（{@code western_cowboy} / train-double-kghua）的误杀统计：
+     * 该模组在 {@code OnPlayerKilledPlayer} 中会把“好人击杀好人”记入待结算的最近被误杀者
+     * （{@code recordXiaoNaoVictim}），等击杀者因 {@code shot_innocent} 死亡时把小脑次数 +1
+     * 并把该受害者计入被脑榜。团子的独立掉枪惩罚不算小脑惩罚：这里只取回并丢弃本次为受害团子
+     * 记下的待结算项；若取回的不是本次受害者（理论上不会发生），立即原样写回，避免影响真实误杀记录。
+     * 可选模组未安装或接口不同时静默跳过，不影响本机制。
+     */
+    public static void suppressExternalCerebellumRecord(@Nullable ServerPlayer killer, @Nullable ServerPlayer victim) {
+        if (killer == null || victim == null) return;
+        try {
+            Class<?> cls = Class.forName(CEREBELLUM_PENDING_CLASS);
+            UUID killerId = killer.getUUID();
+            UUID victimId = victim.getUUID();
+            Object last = cls.getMethod("takeLastXiaoNaoVictim", UUID.class).invoke(null, killerId);
+            if (last instanceof UUID previous && !previous.equals(victimId)) {
+                cls.getMethod("recordXiaoNaoVictim", UUID.class, UUID.class)
+                        .invoke(null, killerId, previous);
+            }
+        } catch (ClassNotFoundException | NoSuchMethodException ignored) {
+            // 可选的小脑次数模组未安装或接口不同：无需过滤
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] failed to filter external xiaonao record for dango penalty", t);
+        }
     }
 
     /** 通知客户端清掉主手枪预测（上游 GunDropPayload 走反射避免编译期强依赖）。 */

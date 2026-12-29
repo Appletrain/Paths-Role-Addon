@@ -469,6 +469,29 @@ class PathsRoleAuditTest {
         assertFalse(settlement.contains("boolean shouldPay = true;"),
                 "dango kill bounty must never fail open to non-killer factions");
 
+        String gunPenalty = Files.readString(root.resolve(
+                "game/roles/paths/abundance/dango/DangoGunDropPenalty.java"));
+        assertTrue(gunPenalty.contains("PICKUP_LOCK_TICKS = 20 * 40"),
+                "dango gun drop pickup lock must be 40 seconds");
+        assertTrue(gunPenalty.contains("clearMood(killer)"),
+                "dango gun drop penalty must empty the killer's sanity");
+        assertTrue(gunPenalty.contains("\"setMood\", 0.0F"));
+        assertTrue(gunPenalty.contains("public static boolean isInnocentDowningPenaltyScenario"),
+                "dango penalty scenario must be decidable independently from the actual gun drop");
+        assertFalse(gunPenalty.contains("scheduleForShot"),
+                "gun shots must not apply the penalty before the dango actually enters the shattered state");
+        assertTrue(gunPenalty.contains("suppressExternalCerebellumRecord"));
+        assertTrue(gunPenalty.contains("takeLastXiaoNaoVictim"),
+                "dango penalty must filter the western_cowboy small-brain pending victim record");
+        assertTrue(events.contains("DangoGunDropPenalty.shouldSuppressUpstreamShotDrop(gunner, dangoPlayer)"));
+        assertFalse(events.contains("scheduleForShot"),
+                "gun shot entry may only suppress the upstream drop and defer punishment to the real downing");
+        assertTrue(settlement.contains("boolean dangoInnocentPenalty = DangoGunDropPenalty.isInnocentDowningPenaltyScenario(killer, victim);"));
+        assertTrue(settlement.contains("if (dangoInnocentPenalty) {\n            DangoGunDropPenalty.scheduleForDowning(killer, victim);"),
+                "dango gun drop penalty must trigger only in the real downing settlement");
+        assertTrue(settlement.contains("DangoGunDropPenalty.suppressExternalCerebellumRecord(killer, victim);"),
+                "dango independent penalty must not count as a small-brain punishment");
+
         String archiveDisplay = Files.readString(root.resolve(
                 "game/roles/paths/abundance/dango/DangoArchiveDisplay.java"));
         assertTrue(archiveDisplay.contains("Thread.currentThread() != thread"),
@@ -526,6 +549,13 @@ class PathsRoleAuditTest {
         assertTrue(en.contains("1% chance to drop 3 vanilla slimeballs"));
         assertTrue(zh.contains("当前跟随阵营的玩家右键拿起"));
         assertTrue(en.contains("the faction you currently follow can right-click to pick you up"));
+        assertTrue(zh.contains("清空击杀者理智"));
+        assertTrue(zh.contains("40 秒内无法被拾取"));
+        assertFalse(zh.contains("掉落的枪 20 秒内无法被拾取"));
+        assertTrue(en.contains("cannot be picked up for 40 seconds"));
+        assertTrue(zh.contains("不算小脑惩罚，不计入小脑次数"));
+        assertTrue(en.contains("not a small-brain punishment"));
+        assertTrue(en.contains("Non-lethal hits or fake guns do not trigger it"));
     }
 
     private static void verifyLocalSoundExists(Path resRoot, String soundId) {

@@ -70,18 +70,26 @@ public final class DangoKillSettlement {
             return;
         }
 
+        // 团子独立惩罚（不算小脑惩罚）：只在真正进入碎裂状态后结算，且即使团子跟随无辜者阵营
+        // 也不触发小脑误杀事件/处死；同时过滤小脑次数模组在 OnPlayerKilledPlayer 中预记的待结算项。
+        boolean dangoInnocentPenalty = DangoGunDropPenalty.isInnocentDowningPenaltyScenario(killer, victim);
+
         OnPlayerKilledPlayer.EVENT.invoker().playerKilled(victim, killer, DangoUpstream.mapKillEventReason(reason));
         OnPlayerKilledPlayerIdentifier.EVENT.invoker().playerKilled(victim, killer, reason);
+        if (dangoInnocentPenalty) {
+            DangoGunDropPenalty.suppressExternalCerebellumRecord(killer, victim);
+        }
 
         // 上游 GameMode.killPlayer 在奖励段之前会执行击杀/死亡角色钩子与队伍击杀事件
         DangoUpstream.invokeUpstream(killerRole, "onKill", victim, false, killer, reason);
         DangoUpstream.invokeUpstream(victimRole, "onDeath", victim, false, killer, reason, false);
-        // 无辜者阵营（平民 + 警长/治安官类）击杀“跟随平民 / 无阵营”的团子：团子在规则上算无辜者，走上游
+        // 无辜者阵营（平民 + 警长/治安官类）真正击杀“跟随平民 / 无阵营”的团子：团子在规则上算无辜者，走上游
         // OnTeammateKilledTeammate 会被 XiaoNaoHandler 按“误杀平民”直接处死击杀者（小脑惩罚）。这里对整个
-        // 无辜者阵营豁免该处死，改由 DangoGunDropPenalty 统一执行“只掉枪，掉落后 20 秒内不可拾取”。
+        // 无辜者阵营豁免该处死，改由 DangoGunDropPenalty 统一执行“掉枪 + 40 秒拾取锁定 + 清空理智”，
+        // 并明确该机制不算小脑惩罚（不触发 OnTeammateKilledTeammate / shot_innocent，不计小脑次数）。
         // 团子跟随杀手/杀手中立/特殊中立时不算无辜者，第三分支的 victimRole.isInnocent() 为 false，
         // 不会触发队友误杀事件，效果等同于直接击杀杀手：没有小脑惩罚，也不会掉枪。
-        if (DangoGunDropPenalty.shouldPenalizeDowning(killer, victim)) {
+        if (dangoInnocentPenalty) {
             DangoGunDropPenalty.scheduleForDowning(killer, victim);
         } else if (killerRole.canUseKiller() && victimRole.canUseKiller()) {
             OnTeammateKilledTeammate.EVENT.invoker().playerKilled(victim, killer, false, reason);
