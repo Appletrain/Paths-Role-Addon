@@ -83,12 +83,13 @@ public final class DangoKillSettlement {
         // 上游 GameMode.killPlayer 在奖励段之前会执行击杀/死亡角色钩子与队伍击杀事件
         DangoUpstream.invokeUpstream(killerRole, "onKill", victim, false, killer, reason);
         DangoUpstream.invokeUpstream(victimRole, "onDeath", victim, false, killer, reason, false);
-        // 红美铃击杀“跟随平民 / 无阵营”的团子：团子在规则上算无辜者，走上游 OnTeammateKilledTeammate 会被
-        // XiaoNaoHandler 判成“误杀平民”直接处死红美铃（小脑惩罚）。这里豁免红美铃的处死，改为轻量惩罚：
-        // 只掉枪 + 理智清零（由 scheduleHoanMeirinMistakePenalty 延迟 1 tick 执行）。
-        // 跟随杀手/杀手中立的团子不算无辜者，红美铃照常击杀且不受惩罚。
-        if (isHoanMeirinKillOnInnocentDango(killerRole, victim)) {
-            scheduleHoanMeirinMistakePenalty(killer);
+        // 无辜者阵营击杀“跟随平民 / 无阵营”的团子：团子在规则上算无辜者，走上游 OnTeammateKilledTeammate 会被
+        // XiaoNaoHandler 按“误杀平民”直接处死击杀者（小脑惩罚）。这里对整个无辜者阵营豁免该处死，改为轻量惩罚：
+        // 只掉枪 + 理智清零（由 scheduleInnocentKillerMistakePenalty 延迟 1 tick 执行）。
+        // 团子跟随杀手/杀手中立阵营时不算无辜者，第三分支的 victimRole.isInnocent() 为 false，不会触发队友误杀事件，
+        // 效果等同于直接击杀杀手：没有小脑惩罚，也不会掉枪或清空理智。
+        if (isInnocentFactionKillOnInnocentDango(killerRole, victim)) {
+            scheduleInnocentKillerMistakePenalty(killer);
         } else if (killerRole.canUseKiller() && victimRole.canUseKiller()) {
             OnTeammateKilledTeammate.EVENT.invoker().playerKilled(victim, killer, false, reason);
         } else if (killerRole.isInnocent() && victimRole.isInnocent()) {
@@ -169,21 +170,24 @@ public final class DangoKillSettlement {
     }
 
     // ============================================================
-    // 红美铃击杀“跟随平民 / 无阵营”团子：豁免小脑处死，只掉枪 + 理智清零
+    // 无辜者阵营击杀“跟随平民 / 无阵营”团子：豁免小脑处死，只掉枪 + 理智清零
     // ============================================================
 
     /**
-     * 是否属于“红美铃击杀跟随平民 / 无阵营的团子”。
+     * 是否属于“无辜者阵营击杀当前为无阵营（{@code FACTION_NONE}）或跟随平民阵营
+     * （{@code FACTION_CIVILIAN}）的团子”。
      *
-     * <p>团子的 {@code isInnocent()} 在跟随平民阵营（{@code FACTION_CIVILIAN}）或未认主/无阵营
-     * （{@code FACTION_NONE}）时为 true，因此上游击杀链会触发
+     * <p>这两类团子的 {@code isInnocent()} 为 true，因此上游击杀链会触发
      * {@code OnTeammateKilledTeammate(isInnocent=true)}，被 {@code XiaoNaoHandler} 按“误杀平民”
-     * 直接处死红美铃（小脑惩罚）。按要求这里对红美铃豁免该处死，只保留掉枪 + 理智清零的轻量惩罚；
-     * 跟随杀手/杀手中立的团子不算无辜者，仍按正常击杀处理，不触发本豁免。
+     * 直接处死击杀者（小脑惩罚）。按要求这里对整个无辜者阵营豁免该处死，只保留掉枪 + 理智清零的轻量惩罚。
+     *
+     * <p>边界：团子跟随杀手 / 杀手中立 / 中立阵营时，{@code victimRole.isInnocent()} 为 false，
+     * 本方法返回 false，击杀链不会触发队友误杀事件，等同于正常击杀杀手：无小脑惩罚、不掉枪、不清理智。
+     * 本规则只作用于团子被击倒的结算路径，不会影响其他角色被击杀时的上游判定。
      */
-    private static boolean isHoanMeirinKillOnInnocentDango(@Nullable SRERole killerRole, @Nullable ServerPlayer victim) {
-        if (killerRole == null || killerRole.identifier() == null || victim == null) return false;
-        if (!"hoan_meirin".equals(killerRole.identifier().getPath())) return false;
+    private static boolean isInnocentFactionKillOnInnocentDango(@Nullable SRERole killerRole, @Nullable ServerPlayer victim) {
+        if (killerRole == null || victim == null) return false;
+        if (!killerRole.isInnocent()) return false;
         DangoPlayerComponent comp = DangoEvents.peek(victim);
         if (comp == null || comp.isReleased()) return false;
         int faction = comp.getFactionKind();
@@ -191,11 +195,11 @@ public final class DangoKillSettlement {
     }
 
     /**
-     * 红美铃的轻量误杀惩罚：延迟 1 tick 复刻上游 {@code GunShootPayload} 的掉枪段——
+     * 无辜者阵营误杀团子的轻量惩罚：延迟 1 tick 复刻上游 {@code GunShootPayload} 的掉枪段——
      * 优先清掉主手枪，否则从背包/物品栏清一把左轮；有枪掉落时按上游参数设置 10 tick 拾取延迟、
      * 记录投掷者并通知客户端清掉主手预测（{@code GunDropPayload}）；无论是否掉出枪都把理智清零。
      */
-    private static void scheduleHoanMeirinMistakePenalty(@Nullable ServerPlayer killer) {
+    private static void scheduleInnocentKillerMistakePenalty(@Nullable ServerPlayer killer) {
         if (killer == null || killer.isRemoved() || killer.level() == null || killer.level().isClientSide()) return;
         try {
             GameUtils.serverAsynTaskLists.add(new ServerTaskInfoClasses.SchedulerTask(1, () -> {
@@ -219,12 +223,12 @@ public final class DangoKillSettlement {
                     }
                     SREPlayerMoodComponent.KEY.get(killer).setMood(0);
                 } catch (Throwable t) {
-                    PathsRoleMod.LOGGER.warn("[pathsrole] hoan_meirin dango mistake penalty failed for {}",
+                    PathsRoleMod.LOGGER.warn("[pathsrole] innocent killer dango mistake penalty failed for {}",
                             killer.getUUID(), t);
                 }
             }));
         } catch (Throwable t) {
-            PathsRoleMod.LOGGER.warn("[pathsrole] failed to schedule hoan_meirin dango mistake penalty for {}",
+            PathsRoleMod.LOGGER.warn("[pathsrole] failed to schedule innocent killer dango mistake penalty for {}",
                     killer.getUUID(), t);
         }
     }
@@ -238,7 +242,7 @@ public final class DangoKillSettlement {
                 PacketTracker.sendToClient(player, packet);
             }
         } catch (Throwable t) {
-            PathsRoleMod.LOGGER.debug("[pathsrole] failed to send GunDropPayload for hoan_meirin dango penalty", t);
+            PathsRoleMod.LOGGER.debug("[pathsrole] failed to send GunDropPayload for innocent killer dango penalty", t);
         }
     }
 }
