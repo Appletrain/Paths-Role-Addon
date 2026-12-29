@@ -35,8 +35,8 @@ import software.bernie.geckolib.util.GeckoLibUtil;
  *  - 改为 Item + GeoItem（GeckoLib 皮肤粒子渲染）+ SREItemProperties.LeftClickHurtable
  *    （允许像上游普通刀一样左键普通近战，不被 PlayerEntityMixin 攻击拦截挡掉）；
  *  - 右键逻辑对齐上游普通小刀：startUsingItem 举刀、UseAnim.SPEAR 与上游刀同款抬刀姿态、
- *    举刀期间不会自动捅人；必须在蓄力满 8 tick 后手动松开右键（releaseUsing）才判定视线 4 格内
- *    存活玩家并一刀致死；刺出一次刀碎、团子进入 100 秒粒子态；
+ *    举刀期间不会自动捅人；必须在蓄力满 8 tick 后手动松开右键（releaseUsing）才判定视线 2 格内
+ *    存活玩家并一刀致死；刺出一次刀碎、团子进入 200 秒粒子态；
  *  - 如果一直不松手，举满 110 tick 后由原版 completeUsingItem 自动结束（默认 finishUsingItem，
  *    不会触发 releaseUsing，也不会击杀/消耗刀）；
  *  - 潜行 + 右键是丢弃团子（由 DangoEvents.onUseItem 处理）。
@@ -106,7 +106,7 @@ public class DangoKnifeItem extends Item implements GeoItem, SREItemProperties.L
      *  - 前 8 tick（0.4 秒）内松手：只放下刀，不击杀；
      *  - 自然举满 110 tick 超时：原版走 completeUsingItem → 默认 finishUsingItem，不调用 releaseUsing，
      *    所以不会击杀，也不会消耗刀；
-     *  - 有效松手：timeLeft > 0 且 8 tick ≤ elapsed < 110 tick，沿视线找 4 格内目标并交给
+     *  - 有效松手：timeLeft > 0 且 8 tick ≤ elapsed < 110 tick，沿视线找 2 格内目标并交给
      *    DangoEvents.stabWithDangoKnife 做上游同款校验/结算。
      */
     @Override
@@ -130,10 +130,10 @@ public class DangoKnifeItem extends Item implements GeoItem, SREItemProperties.L
         }
     }
 
-    /** 和上游普通小刀一致：从眼睛沿视线方向在 4 格内找存活玩家（实心命中盒判定）；兼容创造模式测试目标。 */
+    /** 和上游普通小刀一致：从眼睛沿视线方向在 2 格内找存活玩家（实心命中盒判定）；兼容创造模式测试目标。 */
     private static ServerPlayer findKnifeTarget(ServerPlayer holder) {
         if (holder == null || holder.isRemoved() || holder.level() == null) return null;
-        double reach = 4.0D;
+        double reach = DangoEvents.DANGO_KNIFE_REACH;
         Vec3 start = holder.getEyePosition();
         Vec3 look = holder.getViewVector(1.0F);
         Vec3 end = start.add(look.scale(reach));

@@ -34,6 +34,7 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.VoxelShape;
+import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.entity.DangoParticleEntity;
@@ -78,7 +79,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     public static final int PHASE_PARTICLE = 3;
     public static final int PHASE_HARDENED = 4;
     public static final int PHASE_CONCUSSION = 5;
-    /** 被同阵营玩家蹲下+右键抱在手上（跟随对方移动、不妨碍主人行动，团子左键可挣脱）。 */
+    /** 被任意阵营玩家蹲下+右键抱在手上（跟随对方移动、不妨碍主人行动，团子左键/空格可挣脱，挣脱按放下处理）。 */
     public static final int PHASE_CARRIED = 6;
 
     // ===== 形态 =====
@@ -109,8 +110,8 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     /** 抚摸期间抚摸者与团子允许的最大距离（格），超出即中断。 */
     public static final double PETTING_MAX_DISTANCE = 4.5D;
 
-    /** 粒子态低空飞行：离脚下地面最高不得超过 5 格。 */
-    public static final double PARTICLE_MAX_FLIGHT_ABOVE_GROUND = 5.0D;
+    /** 粒子态低空飞行：离脚下地面最高不得超过 2 格。 */
+    public static final double PARTICLE_MAX_FLIGHT_ABOVE_GROUND = 2.0D;
     /** 粒子态从高处坠落到地面、触发“散落一地”所需的最小下落高度（格）。 */
     public static final double PARTICLE_SPLAT_MIN_DROP = 1.2D;
 
@@ -293,10 +294,16 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
             if (phase == PHASE_CONCUSSION) {
                 sp.removeEffect(MobEffects.BLINDNESS);
                 sp.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+                // 倒地隔离效果由 DangoDownedRules 挂上，clear() 里同步清掉（只清本规则挂的）
+                sp.removeEffect(ModEffects.VOICE_SILENCE);
+                sp.removeEffect(ModEffects.CHAT_BAN);
             }
             restorePlayerFlags(sp);
         }
-        if (player != null) ModRoles.clearActiveDangoState(player.getUUID());
+        if (player != null) {
+            ModRoles.clearActiveDangoState(player.getUUID());
+            DangoDownedRules.clear(player.getUUID());
+        }
         this.phase = PHASE_NORMAL;
         this.phaseTicks = 0;
         this.form = FORM_KNIFE;
@@ -329,6 +336,11 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         refreshHolderIndex();
         if (player.level() == null) return;
         try {
+            // 碎裂倒地状态的语音/瞄准隔离统一在 sync 里同步（覆盖 startConcussion、finishConcussion、
+            // clear、forceResetForRound、releaseDangoState、断线等全部阶段切换与清场路径）
+            if (!player.level().isClientSide() && player instanceof ServerPlayer dangoSp) {
+                DangoDownedRules.syncDownedState(dangoSp, phase == PHASE_CONCUSSION && !released);
+            }
             // 记录本局最后一次有效阵营，作为结算快照兜底（即使 OnGameEnd 时活字段已被其他清场逻辑复位）
             if (!settlementFactionFrozen && factionKind != FACTION_NONE) {
                 settlementFactionKind = factionKind;
@@ -463,6 +475,9 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         masterUuid = tag.contains("Master") ? parseUuid(tag.getString("Master")) : null;
         petterUuid = tag.contains("Petter") ? parseUuid(tag.getString("Petter")) : null;
         petTicks = Math.max(0, tag.getInt("PetTicks"));
+        // 双端同步倒地索引：客户端 isPickable 注入才能跳过倒地团子（枪械/小刀目标选择）
+        DangoDownedRules.setDownedClient(player != null ? player.getUUID() : null,
+                phase == PHASE_CONCUSSION && !released);
     }
 
     @Nullable
@@ -670,6 +685,20 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
                 formatSeconds(petTicks)), true);
         sync();
         return true;
+    }
+
+    /**
+     * 中立角色抚摸：只播放一次抚摸动画（挥手 + 爱心 + 音效），不进入 3 秒认主计时、
+     * 不定身、不改变阵营，也不写同步。用于「被其他中立角色抚摸时不产生机制效果，仅播放抚摸动画」。
+     */
+    public void playPettingAnimationOnly(@Nullable ServerPlayer petter) {
+        if (petter == null || petter == player || petter.isRemoved() || petter.level() == null
+                || petter.level().isClientSide()) return;
+        if (!(player instanceof ServerPlayer dango) || dango.level() == null || dango.level().isClientSide()) return;
+        petter.swing(InteractionHand.MAIN_HAND, true);
+        spawnPettingHearts(dango, 3);
+        dango.level().playSound(null, dango.getX(), dango.getY(), dango.getZ(),
+                SoundEvents.SLIME_SQUISH_SMALL, SoundSource.PLAYERS, 0.28F, 1.3F);
     }
 
     /** 被抚摸 3 秒完成：正式认抚摸者为主、归属其阵营；之后无法再被抚摸。 */
@@ -918,18 +947,21 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         return player.isCreative() && player.isAlive() && !GameUtils.isPlayerSpectator(player);
     }
 
-    /** 同阵营玩家蹲下右键：把普通团子抱在手上（待拿起的刀/盾不走抱起，必须右键拿起）。 */
+    /** 任意阵营玩家蹲下右键：把普通团子抱在手上（待拿起的刀/盾不走抱起，必须右键拿起）。 */
     public boolean startCarried(ServerPlayer carrier) {
         if (carrier == null || carrier == player) return false;
         if (petterUuid != null) cancelPetting(false);
         if (phase != PHASE_NORMAL) return false;
-        if (!matchesFaction(carrier)) return false;
+        // 抱起不受阵营限制：抱人者与团子当前归属阵营可以完全不同。
+        // 阵营限制只保留在 READY 窗口内把团子拿起成刀/盾（pickUpBy）。
         if (!(player instanceof ServerPlayer sp)) return false;
         if (sp.level() == null || sp.level().isClientSide() || sp.serverLevel() == null
                 || carrier.level() == null || carrier.level().isClientSide()
                 || carrier.serverLevel() == null) return false;
         // 服务端防护：与 startPetting 一致，校验抱人者存活/非旁观、同世界、在有效交互距离内
         if (!isValidCarrier(carrier)) return false;
+        // 个人冷却：该抱起者累计抱起 2 次后进入 60 秒冷却；冷却只作用于抱起者本人，其他人仍可抱起团子
+        if (!DangoCarryCooldowns.canCarry(carrier)) return false;
         if (carrier.level() != sp.level()) return false;
         if (carrier.distanceToSqr(sp) > PETTING_MAX_DISTANCE * PETTING_MAX_DISTANCE) return false;
 
@@ -970,6 +1002,8 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         sp.level().playSound(null, sp.getX(), sp.getY(), sp.getZ(),
                 SoundEvents.SLIME_SQUISH_SMALL, SoundSource.PLAYERS, 0.28F, 1.1F);
         sync();
+        // 成功抱起后给该抱起者累计次数；凑满 2 次即进入 60 秒个人冷却
+        DangoCarryCooldowns.onCarry(carrier);
         return true;
     }
 
@@ -1063,6 +1097,27 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         return true;
     }
 
+    /**
+     * 团子自行挣脱（左键挥臂 / 空格）统一按「放下」处理：与主人按 Q 放下走同一路径，不受阵营限制。
+     * 载体仍在线时调用 releaseCarriedByCarrier（与按 Q 放下同款：跳过 8 tick 防误触宽限、播松手音效），
+     * 载体已离线/失效时与 tickCarried 的自动松手一致，直接落地。
+     */
+    public boolean escapeCarriedAsPutDown(@Nullable ServerPlayer sp) {
+        if (sp == null || sp.level() == null || sp.level().isClientSide() || sp.serverLevel() == null) return false;
+        if (phase != PHASE_CARRIED || holderUuid == null) return false;
+        Player raw = sp.level().getPlayerByUUID(holderUuid);
+        if (raw instanceof ServerPlayer carrier && !carrier.isRemoved()) {
+            // 挣脱是团子的明确意图，与「同一次右键余包」宽限无关：与按 Q 放下同款跳过宽限后再走放下入口
+            int savedGrace = carryGraceTicks;
+            carryGraceTicks = 0;
+            boolean ok = releaseCarriedByCarrier(carrier);
+            if (!ok) carryGraceTicks = savedGrace;
+            return ok;
+        }
+        releaseCarried(sp);
+        return true;
+    }
+
     private void tickCarried(ServerPlayer sp) {
         if (sp == null || sp.isRemoved() || sp.level() == null || sp.serverLevel() == null) return;
         if (carryGraceTicks > 0) carryGraceTicks--;
@@ -1077,12 +1132,12 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
             return;
         }
         // 抱持期间的快捷栏选中格/副手交换/创造槽/中键拾取由上游 LOCK_CONTAINER_AND_VEHICLE 在包入口拦截并自动 resync
-        // 团子玩家左键（挥臂）→ 挣脱
+        // 团子玩家左键（挥臂）→ 挣脱：视为放下，统一走放下路径（不受阵营限制）
         boolean swinging = sp.swinging;
         boolean justSwung = swinging && !lastSwinging;
         lastSwinging = swinging;
         if (justSwung) {
-            releaseCarried(sp);
+            escapeCarriedAsPutDown(sp);
             return;
         }
         // 抱在主人身前手上（胸/手高度），不再锁在头顶；全程 noPhysics=true + 极小碰撞箱，不挤压、不阻挡主人
@@ -1642,6 +1697,8 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
             if (phase == PHASE_CONCUSSION) {
                 sp.removeEffect(MobEffects.BLINDNESS);
                 sp.removeEffect(MobEffects.MOVEMENT_SLOWDOWN);
+                sp.removeEffect(ModEffects.VOICE_SILENCE);
+                sp.removeEffect(ModEffects.CHAT_BAN);
             }
             restorePlayerFlags(sp);
             sp.setInvisible(false);
@@ -1948,7 +2005,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         // 粒子态有真实实体 + 正常玩家碰撞：不可能穿墙
         sp.noPhysics = false;
         ensureParticleEntity(sp);
-        // 低空飞行：参考灵梦，粒子态始终可飞（不可跳跃的地图也移除 no_jumping 修饰符），但离地不得超过 5 格
+        // 低空飞行：参考灵梦，粒子态始终可飞（不可跳跃的地图也移除 no_jumping 修饰符），但离地不得超过 2 格
         if (!sp.isCreative() && !sp.isSpectator()) {
             boolean changed = false;
             if (!sp.getAbilities().mayfly) {

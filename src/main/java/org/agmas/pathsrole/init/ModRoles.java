@@ -199,7 +199,7 @@ public class ModRoles {
     );
 
     // ============================================================
-    // 团子（丰饶）—— 占平民位的中立小团子
+    // 团子（丰饶）—— 特殊中立阵营（loose_end）、带假心情的小团子
     // ============================================================
 
     public static final ResourceLocation DANGO_ID = PathsRoleMod.id("dango");
@@ -306,7 +306,7 @@ public class ModRoles {
     }
 
     public static final SRERole DANGO = (SRERole) new CustomWinnerRole(
-            DANGO_ID, 0xFFF48FB1, true, false, SRERole.MoodType.NONE, Integer.MAX_VALUE, false) {
+            DANGO_ID, 0xFFF48FB1, false, false, SRERole.MoodType.FAKE, Integer.MAX_VALUE, false) {
 
         public Paths path = Paths.ABUNDANCE;
 
@@ -362,6 +362,19 @@ public class ModRoles {
         @Override
         public boolean isNeutralForInnocent() {
             return dangoAnyNeutralForInnocent();
+        }
+
+        /**
+         * 假心情为团子的基础状态；左上角心情/理智图标由上游 HudMoodRenderer 取
+         * getDisplayRole(player).getMoodType() 决定（FAKE → renderKiller / REAL → renderCivilian），
+         * 所以这里按团子当前阵营同步：
+         *  - 跟随平民阵营 → REAL（真心情/理智条，且 renderCivilian 会按 isNeutrals/isVigilanteTeam 选图标）；
+         *  - 未定义 / 杀手 / 中立阵营 → FAKE（假心情，renderKiller 会按 isNeutrals/isInnocent 选图标）。
+         * 配合已覆写的 isInnocent/isNeutrals/isNeutralForKiller，图标与颜色都会跟着阵营走。
+         */
+        @Override
+        public SRERole.MoodType getMoodType() {
+            return dangoIsCivilianFaction() ? SRERole.MoodType.REAL : SRERole.MoodType.FAKE;
         }
 
         @Override

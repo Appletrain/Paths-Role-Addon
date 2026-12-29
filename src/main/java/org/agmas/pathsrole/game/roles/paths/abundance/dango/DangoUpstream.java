@@ -196,7 +196,7 @@ public final class DangoUpstream {
     public static boolean hasWeaponLineOfSight(ServerPlayer holder, ServerPlayer target) {
         if (holder == null || target == null || holder.level() == null) return false;
         Object result = invokeUpstreamStatic(WeaponRaycastUtils.class, "hasWeaponLineOfSight",
-                holder.level(), holder, target, 4.25D, false);
+                holder.level(), holder, target, DangoEvents.DANGO_KNIFE_REACH, false);
         if (result instanceof Boolean b) return b;
         return holder.hasLineOfSight(target);
     }

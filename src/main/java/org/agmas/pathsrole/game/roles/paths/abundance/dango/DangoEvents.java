@@ -14,6 +14,7 @@ import io.wifi.starrailexpress.contract.match.PlayerRuleEvents;
 import io.wifi.starrailexpress.contract.role.RoleBehaviorEvents;
 import io.wifi.starrailexpress.rules.CollisionRules;
 import io.wifi.starrailexpress.event.AllowPlayerDeathWithKiller;
+import io.wifi.starrailexpress.event.AllowShootRevolverDrop;
 import io.wifi.starrailexpress.event.AfterShieldAllowPlayerDeathWithKiller;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
@@ -79,12 +80,17 @@ import java.util.UUID;
  * 团子（丰饶）的全部事件与交互。
  *
  * 规则速览：
- *  - 开局占平民位，但阵营未定义：谁也拿不了、用不了、不算任何一方胜利；需要被任意玩家右键“摸”一次才定义成摸它的那方。
- *  - 定义后不能再被摸；同阵营玩家才能在 READY（启用后 10s 窗口）右键拿起团子。
+ *  - 特殊中立阵营（loose_end）+ 假心情：左上角心情图标随当前阵营同步（跟随平民阵营时为理智条）。
+ *    开局阵营未定义：谁也拿不了、用不了、不算任何一方胜利；需要被任意玩家右键“摸”一次才定义成摸它的那方。
+ *  - 定义后不能再被摸；中立角色抚摸只播动画、不触发认主；同阵营玩家才能在 READY（启用后 10s 窗口）右键拿起团子。
  *  - 团子被拿起后变成持有者背包里的一件自定义 GeckoLib 物品：
  *    刀 = pathsrole:dango_knife（玩家皮肤粒子渲染），盾 = pathsrole:dango_shield（玩家皮肤粒子渲染）；
- *    刀攻击一次，或盾按上游保安盾规则「举盾（右键长按）+ 正面格挡一次」后，团子进入 200s 粒子态（真实体、可低空飞、无敌、不能穿墙）。
- *  - 致命伤不会真的死：进入 60s 粒子散落的死亡/碎裂状态状态；60s 内接上游 IS_RESTING 严格判定为非存活（杀手可获胜），
+ *    刀攻击一次（有效距离 2 格），或盾按上游保安盾规则「举盾（右键长按）+ 正面格挡一次」后，
+ *    团子进入 200s 粒子态（真实体、可低空飞但离地不超过 2 格、无敌、不能穿墙）。
+ *  - 抱起/放下/挣脱不受阵营限制（挣脱视为放下）；READY 窗口内拿起刀/盾仍限同阵营。
+ *    每个抱起者累计抱起 2 次后，该抱起者个人进入 60 秒冷却；冷却不作用于团子，其他人仍可抱起。
+ *  - 致命伤不会真的死：进入 60s 粒子散落的死亡/碎裂状态；期间仿上游脑震荡：禁开麦、禁死亡频道、
+ *    听不到存活玩家声音、不可被枪瞄准/刀击；60s 内接上游 IS_RESTING 严格判定为非存活（杀手可获胜），
  *    醒来“焕然一新”：阵营回未定义。被拉下车 / 跳车出界（上游 FELL_OUT_OF_TRAIN）同样转入该状态并拉回安全位置，不再卡成旁观。
  */
 public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks {
@@ -99,6 +105,9 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
             GameConstants.DeathReasons.BAT,
             ResourceLocation.fromNamespaceAndPath("trainmurdermystery", "bat"),
             GameConstants.DeathReasons.GRENADE);
+
+    /** 团子之刃最大有效距离（格）：目标选择、距离校验、上游视线校验共用同一常量。 */
+    public static final double DANGO_KNIFE_REACH = 2.0D;
 
     /** 全局 Fabric 事件监听只注册一次（Fabric Event.register 不去重，重复 commit 会导致 beforeKill 等重复执行）。 */
     private static final AtomicBoolean EVENTS_REGISTERED = new AtomicBoolean(false);
@@ -257,6 +266,9 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         });
 
         registerConspiratorImmunity();
+        registerInnocentGunDropPenalty();
+        // 碎裂倒地状态仿上游脑震荡：禁开麦 / 禁死亡频道 / 禁听存活玩家 / 禁枪瞄准与刀击
+        DangoDownedRules.register();
     }
 
     /**
@@ -289,6 +301,7 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
             ModRoles.clearActiveDangoState(sp.getUUID());
             DangoPlayerComponent.clearHolderIndexesFor(sp.getUUID());
             DangoKeyPayload.clearPlayerRate(sp.getUUID());
+            DangoDownedRules.clear(sp.getUUID());
         }
     }
 
@@ -306,6 +319,48 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
             Player target = caster.level().getPlayerByUUID(targetUuid);
             return target != null && gameWorld.isRole(target, ModRoles.DANGO);
         });
+    }
+
+    // ============================================================
+    // 无辜者枪击命中「无阵营 / 平民阵营」团子：掉枪 + 理智清零
+    // ============================================================
+
+    /**
+     * 上游 GunShootPayload 命中玩家时会调用 AllowShootRevolverDrop.EVENT；返回 TRUE 后上游在下一 tick
+     * 调度「清掉手上的枪并掉落 + GunDropPayload + SREPlayerMoodComponent.setMood(0)」，与误杀无辜者同款惩罚。
+     * 团子规则：射击者是无辜者、被命中的是进行中团子且当前无阵营或跟随平民阵营时强制触发；其余一律 PASS，
+     * 不干扰上游默认的 shouldDropRevolver 判定与其它模组的掉枪规则。
+     */
+    private static void registerInnocentGunDropPenalty() {
+        AllowShootRevolverDrop.EVENT.register(DangoEvents::dangoInnocentGunDrop);
+    }
+
+    private static TrueFalseResult dangoInnocentGunDrop(@Nullable Player shooter, @Nullable Player target) {
+        if (shooter == null || target == null) return TrueFalseResult.PASS;
+        try {
+            return dangoInnocentGunDropInternal(shooter, target);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] dango innocent gun drop check failed shooter={} target={}",
+                    shooter.getUUID(), target.getUUID(), t);
+            return TrueFalseResult.PASS;
+        }
+    }
+
+    private static TrueFalseResult dangoInnocentGunDropInternal(Player shooter, Player target) {
+        if (!(shooter instanceof ServerPlayer gunner) || !(target instanceof ServerPlayer dangoPlayer)) return TrueFalseResult.PASS;
+        if (gunner.isRemoved() || dangoPlayer.isRemoved()) return TrueFalseResult.PASS;
+        if (gunner.level() == null || gunner.level().isClientSide()) return TrueFalseResult.PASS;
+        // 服务端防护：只处理进行中对局里当前角色仍是团子的目标
+        if (!isActiveDango(dangoPlayer)) return TrueFalseResult.PASS;
+        DangoPlayerComponent comp = peek(dangoPlayer);
+        if (comp == null || comp.isReleased()) return TrueFalseResult.PASS;
+        int faction = comp.getFactionKind();
+        if (faction != DangoPlayerComponent.FACTION_NONE
+                && faction != DangoPlayerComponent.FACTION_CIVILIAN) return TrueFalseResult.PASS;
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(gunner.level());
+        if (game == null || !game.isRunning()) return TrueFalseResult.PASS;
+        if (!game.isInnocent(gunner)) return TrueFalseResult.PASS;
+        return TrueFalseResult.TRUE;
     }
 
     // ============================================================
@@ -372,20 +427,49 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
                 actor.displayClientMessage(Component.translatable("message.pathsrole.dango.need_crouch"), true);
                 return InteractionResult.SUCCESS;
             }
+            // 其他中立角色抚摸：只播抚摸动画，不进入认主机制（不计时/不定身/不改阵营）
+            if (isNeutralRole(actor)) {
+                comp.playPettingAnimationOnly(actor);
+                return InteractionResult.SUCCESS;
+            }
             if (comp.startPetting(actor)) {
                 return InteractionResult.SUCCESS;
             }
             return InteractionResult.PASS;
         }
-        // 3) 蹲下 + 右键：把普通团子抱在手上（同阵营；主人按 Q 放下，团子玩家左键挣脱）
-        if (actor.isShiftKeyDown() && comp.startCarried(actor)) {
-            return InteractionResult.SUCCESS;
+        // 3) 蹲下 + 右键：把普通团子抱在手上（不限阵营；主人按 Q 放下，团子玩家左键/空格挣脱视为放下）
+        //    抱起 2 次后该抱起者个人进入 60 秒冷却；冷却只卡抱起者本人，其他人仍可抱起团子。
+        if (actor.isShiftKeyDown()) {
+            long cooldownSeconds = DangoCarryCooldowns.remainingSeconds(actor.getUUID());
+            if (cooldownSeconds > 0L && comp.getPhase() == DangoPlayerComponent.PHASE_NORMAL) {
+                actor.displayClientMessage(Component.translatable("message.pathsrole.dango.carry_cooldown",
+                        String.valueOf(cooldownSeconds)), true);
+                return InteractionResult.SUCCESS;
+            }
+            if (comp.startCarried(actor)) {
+                return InteractionResult.SUCCESS;
+            }
         }
         // 4) READY 窗口内，同阵营玩家右键 → 拿起变成刀/盾
         if (comp.getPhase() == DangoPlayerComponent.PHASE_READY && comp.matchesFaction(actor)) {
             return comp.pickUpBy(actor) ? InteractionResult.SUCCESS : InteractionResult.PASS;
         }
         return InteractionResult.PASS;
+    }
+
+    /**
+     * 服务端判定抚摸者是否属于「其他中立角色」：
+     * 与 setFactionFromToucher 里归入 FACTION_NEUTRAL 的口径对齐（isNeutrals / isVigilanteTeam），
+     * 并额外覆盖杀手中立（isNeutralForKiller）与平民中立（isNeutralForInnocent）。
+     * 必须用服务端角色表，不能用客户端按观察者裁剪过的角色视图。
+     */
+    private static boolean isNeutralRole(@Nullable ServerPlayer petter) {
+        if (petter == null || petter.isRemoved() || petter.level() == null || petter.level().isClientSide()) return false;
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(petter.level());
+        SRERole role = game == null ? null : game.getRole(petter);
+        if (role == null) return false;
+        return role.isNeutrals() || role.isVigilanteTeam()
+                || role.isNeutralForKiller() || role.isNeutralForInnocent();
     }
 
     // ============================================================
@@ -780,14 +864,13 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         return false;
     }
 
-    /** 被抱着的团子玩家自己按空格：主动挣脱落地。 */
+    /** 被抱着的团子玩家自己按空格：主动挣脱落地（视为放下，与按 Q 放下同路径、不受阵营限制）。 */
     public static boolean releaseCarriedByJump(@Nullable ServerPlayer dangoPlayer) {
         if (dangoPlayer == null || dangoPlayer.isRemoved() || dangoPlayer.level() == null
                 || dangoPlayer.level().isClientSide()) return false;
         DangoPlayerComponent comp = peek(dangoPlayer);
         if (comp == null || comp.isReleased() || comp.getPhase() != DangoPlayerComponent.PHASE_CARRIED) return false;
-        comp.releaseCarried(dangoPlayer);
-        return true;
+        return comp.escapeCarriedAsPutDown(dangoPlayer);
     }
 
     /** 把团子排除在所有 civilianOnly 平民专用词条的随机分配之外（对齐上游 NRModifiers.excludeLeonFromAllModifiers 的做法）。 */
@@ -943,7 +1026,7 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
      * 团子刀在“举起后松手”时触发，按上游普通小刀的核心规则结算：
      *  - 只允许存活/非旁观持有者（测试用创造模式仍兼容）；与上游 KnifeStabPayload 一致，持有者处于
      *    SAFE_TIME / USED_BANED 效果时不可捅杀；
-     *  - 目标必须存活、同世界、4.25 格内，且通过上游 WeaponRaycastUtils.hasWeaponLineOfSight 多取样视线校验；
+     *  - 目标必须存活、同世界、2 格内，且通过上游 WeaponRaycastUtils.hasWeaponLineOfSight 多取样视线校验；
      *  - 命中先调用上游 role.onUseKnife(holder) 与 role.onUseKnifeHit(holder, target)，均不拒绝才走
      *    GameUtils.killPlayer(target, true, holder, GameConstants.DeathReasons.KNIFE)（含击杀奖励/小脑惩罚）；
      *  - 用完后清刀/一次性耐久、结束使用并让团子进入 200 秒粒子态。
@@ -972,7 +1055,7 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         if (comp == null || comp.getForm() != DangoPlayerComponent.FORM_KNIFE) return false;
         if (holder.hasEffect(ModEffects.SAFE_TIME) || holder.hasEffect(ModEffects.USED_BANED)) return false;
         if (target.level() != holder.level() || !isDangoCombatAlive(target)) return false;
-        if (holder.distanceToSqr(target) > 4.25D * 4.25D
+        if (holder.distanceToSqr(target) > DANGO_KNIFE_REACH * DANGO_KNIFE_REACH
                 || !DangoUpstream.hasWeaponLineOfSight(holder, target)) return false;
         holder.level().playSound(null, holder.getX(), holder.getY(), holder.getZ(),
                 TMMSounds.ITEM_KNIFE_PREPARE, SoundSource.PLAYERS, 0.35F, 1.15F);
@@ -1154,6 +1237,8 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     }
 
     private static void resetAll(@Nullable ServerLevel level) {
+        // 新一局初始化：清空上一局残留的抱起者个人冷却与累计次数（个人冷却不跨局）
+        DangoCarryCooldowns.clearAll();
         if (level == null) return;
         for (ServerPlayer sp : level.players()) {
             if (sp == null) continue;
