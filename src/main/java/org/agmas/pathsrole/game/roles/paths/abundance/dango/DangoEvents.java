@@ -350,10 +350,15 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         if (!(shooter instanceof ServerPlayer gunner) || !(target instanceof ServerPlayer dangoPlayer)) return TrueFalseResult.PASS;
         if (gunner.isRemoved() || dangoPlayer.isRemoved()) return TrueFalseResult.PASS;
         if (gunner.level() == null || gunner.level().isClientSide()) return TrueFalseResult.PASS;
+        // 服务端防护：死者/旁观者/跨世界不能触发惩罚
+        if (gunner.isSpectator() || dangoPlayer.isSpectator()) return TrueFalseResult.PASS;
+        if (dangoPlayer.level() == null || gunner.level() != dangoPlayer.level()) return TrueFalseResult.PASS;
         // 服务端防护：只处理进行中对局里当前角色仍是团子的目标
         if (!isActiveDango(dangoPlayer)) return TrueFalseResult.PASS;
         DangoPlayerComponent comp = peek(dangoPlayer);
         if (comp == null || comp.isReleased()) return TrueFalseResult.PASS;
+        // 碎裂倒地中的团子不可被瞄准、也已在非存活状态，不触发掉枪惩罚
+        if (comp.getPhase() == DangoPlayerComponent.PHASE_CONCUSSION) return TrueFalseResult.PASS;
         int faction = comp.getFactionKind();
         if (faction != DangoPlayerComponent.FACTION_NONE
                 && faction != DangoPlayerComponent.FACTION_CIVILIAN) return TrueFalseResult.PASS;
@@ -397,6 +402,8 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     public static InteractionResult useEntity(@Nullable ServerPlayer actor, @Nullable Entity target, @Nullable InteractionHand hand) {
         if (actor == null || target == null || hand == null) return InteractionResult.PASS;
         if (actor.isRemoved() || actor.level() == null || actor.level().isClientSide()) return InteractionResult.PASS;
+        // 服务端防护：旁观者不能抚摸/抱起/拿起团子（避免旁观者伪造交互包干扰团子）
+        if (actor.isSpectator()) return InteractionResult.PASS;
         try {
             return useEntityInternal(actor, target, hand);
         } catch (Throwable t) {
@@ -424,7 +431,9 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         // 2) 还没人摸过：必须蹲下右键开始抚摸，持续 3 秒（60 tick）完成才认主归属
         if (comp.canBeTouched()) {
             if (!actor.isShiftKeyDown()) {
-                actor.displayClientMessage(Component.translatable("message.pathsrole.dango.need_crouch"), true);
+                if (actor.connection != null) {
+                    actor.displayClientMessage(Component.translatable("message.pathsrole.dango.need_crouch"), true);
+                }
                 return InteractionResult.SUCCESS;
             }
             // 其他中立角色抚摸：只播抚摸动画，不进入认主机制（不计时/不定身/不改阵营）
@@ -442,8 +451,10 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         if (actor.isShiftKeyDown()) {
             long cooldownSeconds = DangoCarryCooldowns.remainingSeconds(actor.getUUID());
             if (cooldownSeconds > 0L && comp.getPhase() == DangoPlayerComponent.PHASE_NORMAL) {
-                actor.displayClientMessage(Component.translatable("message.pathsrole.dango.carry_cooldown",
-                        String.valueOf(cooldownSeconds)), true);
+                if (actor.connection != null) {
+                    actor.displayClientMessage(Component.translatable("message.pathsrole.dango.carry_cooldown",
+                            String.valueOf(cooldownSeconds)), true);
+                }
                 return InteractionResult.SUCCESS;
             }
             if (comp.startCarried(actor)) {
@@ -464,7 +475,8 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
      * 必须用服务端角色表，不能用客户端按观察者裁剪过的角色视图。
      */
     private static boolean isNeutralRole(@Nullable ServerPlayer petter) {
-        if (petter == null || petter.isRemoved() || petter.level() == null || petter.level().isClientSide()) return false;
+        if (petter == null || petter.isRemoved() || petter.isSpectator()
+                || petter.level() == null || petter.level().isClientSide()) return false;
         SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(petter.level());
         SRERole role = game == null ? null : game.getRole(petter);
         if (role == null) return false;

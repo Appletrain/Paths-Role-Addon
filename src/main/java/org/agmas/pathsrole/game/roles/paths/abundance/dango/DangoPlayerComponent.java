@@ -692,9 +692,15 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
      * 不定身、不改变阵营，也不写同步。用于「被其他中立角色抚摸时不产生机制效果，仅播放抚摸动画」。
      */
     public void playPettingAnimationOnly(@Nullable ServerPlayer petter) {
-        if (petter == null || petter == player || petter.isRemoved() || petter.level() == null
-                || petter.level().isClientSide()) return;
+        if (petter == null || petter == player || petter.isRemoved()) return;
+        if (petter.level() == null || petter.level().isClientSide()) return;
         if (!(player instanceof ServerPlayer dango) || dango.level() == null || dango.level().isClientSide()) return;
+        // 服务端防护：与 startPetting 同口径，只允许存活非旁观、同世界、蹲下、有效距离内、尚未认主的普通团子播动画
+        if (!isValidCarrier(petter)) return;
+        if (petter.level() != dango.level()) return;
+        if (!petter.isShiftKeyDown()) return;
+        if (petter.distanceToSqr(dango) > PETTING_MAX_DISTANCE * PETTING_MAX_DISTANCE) return;
+        if (!canBeTouched()) return;
         petter.swing(InteractionHand.MAIN_HAND, true);
         spawnPettingHearts(dango, 3);
         dango.level().playSound(null, dango.getX(), dango.getY(), dango.getZ(),
@@ -939,17 +945,18 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     // 抱起来（蹲下 + 右键）：团子待在对方手上（在身前胸手高度），左键挣脱
     // ============================================================
 
-    /** 持有者/抱人者是否仍有效：旁观/死亡/离线视为失效；冒险与创造模式都可以持有。 */
+    /** 持有者/抱人者是否仍有效：旁观/死亡/离线/已移除视为失效；冒险与创造模式都可以持有。 */
     private static boolean isValidCarrier(ServerPlayer player) {
-        if (player == null) return false;
+        if (player == null || player.isRemoved()) return false;
+        if (player.level() == null || player.level().isClientSide() || player.isSpectator()) return false;
         // 与上游 isPlayerAliveAndSurvivalOrCreative 等价（role-api 未导出该便捷方法）
         if (GameUtils.isPlayerAliveAndSurvival(player)) return true;
         return player.isCreative() && player.isAlive() && !GameUtils.isPlayerSpectator(player);
     }
 
     /** 任意阵营玩家蹲下右键：把普通团子抱在手上（待拿起的刀/盾不走抱起，必须右键拿起）。 */
-    public boolean startCarried(ServerPlayer carrier) {
-        if (carrier == null || carrier == player) return false;
+    public boolean startCarried(@Nullable ServerPlayer carrier) {
+        if (carrier == null || carrier == player || carrier.isRemoved()) return false;
         if (petterUuid != null) cancelPetting(false);
         if (phase != PHASE_NORMAL) return false;
         // 抱起不受阵营限制：抱人者与团子当前归属阵营可以完全不同。
@@ -968,7 +975,9 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         // 抱起来会占用一个空快捷栏格：自动切到离当前选中格最近的空位；没有空位则无法抱起
         int emptySlot = findNearestEmptyHotbarSlot(carrier);
         if (emptySlot < 0) {
-            carrier.displayClientMessage(Component.translatable("message.pathsrole.dango.carry_no_slot"), true);
+            if (carrier.connection != null) {
+                carrier.displayClientMessage(Component.translatable("message.pathsrole.dango.carry_no_slot"), true);
+            }
             return false;
         }
         savedCarrierHotbarSlot = -1;
@@ -1104,6 +1113,8 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
      */
     public boolean escapeCarriedAsPutDown(@Nullable ServerPlayer sp) {
         if (sp == null || sp.level() == null || sp.level().isClientSide() || sp.serverLevel() == null) return false;
+        // 服务端防护：只允许团子本人挣脱；其他人即使拿到组件也不得替它解除抱持
+        if (player == null || !sp.getUUID().equals(player.getUUID())) return false;
         if (phase != PHASE_CARRIED || holderUuid == null) return false;
         Player raw = sp.level().getPlayerByUUID(holderUuid);
         if (raw instanceof ServerPlayer carrier && !carrier.isRemoved()) {

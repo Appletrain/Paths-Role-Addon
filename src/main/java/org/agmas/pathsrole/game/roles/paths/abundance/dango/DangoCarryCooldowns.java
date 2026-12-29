@@ -48,6 +48,8 @@ public final class DangoCarryCooldowns {
     /** 该玩家现在能否抱起团子：冷却结束会自动清零本轮累计次数。 */
     public static synchronized boolean canCarry(@Nullable ServerPlayer carrier) {
         if (carrier == null || carrier.isRemoved()) return false;
+        // 服务端防护：只在服务端世界、非旁观玩家身上生效（调用方已校验，这里独立兜底）
+        if (carrier.level() == null || carrier.level().isClientSide() || carrier.isSpectator()) return false;
         return remainingMillis(carrier.getUUID()) <= 0L;
     }
 
@@ -76,6 +78,8 @@ public final class DangoCarryCooldowns {
     /** 一次成功抱起后调用：累计到 2 次就给该抱起者挂上 60 秒个人冷却。 */
     public static synchronized void onCarry(@Nullable ServerPlayer carrier) {
         if (carrier == null || carrier.isRemoved()) return;
+        // 只在服务端世界记账，避免客户端本地状态或已卸载实体污染冷却
+        if (carrier.level() == null || carrier.level().isClientSide()) return;
         UUID id = carrier.getUUID();
         long now = System.currentTimeMillis();
         CarryState state = STATES.get(id);
