@@ -2,6 +2,8 @@ package org.agmas.pathsrole.game.roles.paths.abundance.dango;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.jetbrains.annotations.Nullable;
 
@@ -16,7 +18,29 @@ import org.jetbrains.annotations.Nullable;
  *  - 任何结算异常只记 WARN，不影响团子进入碎裂状态。
  */
 public final class DangoLifecycle {
+    /** 团子被致命攻击击中并进入碎裂状态时，掉落原版粘液球的概率（百分比）。 */
+    public static final int CONCUSSION_SLIME_BALL_CHANCE_PERCENT = 1;
+    /** 触发时掉落的原版粘液球数量。 */
+    public static final int CONCUSSION_SLIME_BALL_COUNT = 3;
+
     private DangoLifecycle() {
+    }
+
+    /**
+     * 碎裂状态掉落：仅在本次调用真的把团子从非碎裂阶段打入碎裂状态后掷一次 1% 概率，
+     * 命中则在其位置掉落 3 个原版粘液球。仅服务端执行；异常只告警，不影响碎裂/击杀结算。
+     */
+    private static void rollConcussionSlimeBallDrop(@Nullable ServerPlayer victim) {
+        try {
+            if (victim == null || victim.isRemoved() || victim.level() == null || victim.level().isClientSide()) return;
+            if (victim.getRandom().nextInt(100) >= CONCUSSION_SLIME_BALL_CHANCE_PERCENT) return;
+            ItemStack slimeBalls = new ItemStack(Items.SLIME_BALL, CONCUSSION_SLIME_BALL_COUNT);
+            if (slimeBalls.isEmpty()) return;
+            victim.drop(slimeBalls, false, false);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("Failed to drop concussion slime balls for dango {}",
+                    victim != null ? victim.getUUID() : null, t);
+        }
     }
 
     /**
@@ -40,6 +64,8 @@ public final class DangoLifecycle {
                     victim.getUUID(), reason);
             return false;
         }
+        // 进入碎裂状态后按 1% 概率掉落 3 个粘液球（幂等：重复伤害不会再次进入这里）
+        rollConcussionSlimeBallDrop(victim);
         if (killer != null && killer != victim) {
             try {
                 DangoKillSettlement.rewardKillerAfterDowningDango(killer, victim, reason);

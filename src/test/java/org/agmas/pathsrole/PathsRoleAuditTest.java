@@ -462,20 +462,48 @@ class PathsRoleAuditTest {
         assertTrue(events.contains("phase == DangoPlayerComponent.PHASE_READY\n                || phase == DangoPlayerComponent.PHASE_CARRIED\n                || phase == DangoPlayerComponent.PHASE_HELD"));
         assertTrue(events.contains("CollisionRules.cantPushableBy.add(CollisionRules.cacheable((Entity entity) -> isNonSolidDangoEntity(entity)))"));
 
+        assertTrue(settlement.contains("boolean killerEligible = killerRole.canEarnKillerCoinAwardsFromKills();"),
+                "dango kill bounty must only be paid to killers that originally earn kill rewards");
+        assertTrue(settlement.contains("boolean shouldPay = killerEligible;"));
+        assertTrue(settlement.contains("if (killerEligible && mode != null)"));
+        assertFalse(settlement.contains("boolean shouldPay = true;"),
+                "dango kill bounty must never fail open to non-killer factions");
+
         String modRoles = Files.readString(root.resolve("init/ModRoles.java"));
-        assertTrue(modRoles.contains("public Component getGoal()"));
-        assertTrue(modRoles.contains("public Component getDescription()"));
-        assertTrue(modRoles.contains("announcement.star.goals.dango.civilian"));
-        assertTrue(modRoles.contains("role.pathsrole.dango.faction.neutral_for_killer"));
+        assertFalse(modRoles.contains("public int getFixedRoleType()"),
+                "role archive display override must not alter the global role type used by gameplay");
+        assertFalse(modRoles.contains("public int getFixedRoleColor()"),
+                "role archive display override must not alter the global role color used by gameplay");
+        assertFalse(modRoles.contains("public Component getGoal()"),
+                "dango role archive/goal must stay static special neutral instead of following the current faction");
+        assertFalse(modRoles.contains("public Component getDescription()"));
+        assertFalse(modRoles.contains("announcement.star.goals.dango.civilian"));
+        assertFalse(modRoles.contains("role.pathsrole.dango.current_faction"));
+
+        String lifecycle = Files.readString(root.resolve(
+                "game/roles/paths/abundance/dango/DangoLifecycle.java"));
+        assertTrue(lifecycle.contains("CONCUSSION_SLIME_BALL_CHANCE_PERCENT = 1"));
+        assertTrue(lifecycle.contains("CONCUSSION_SLIME_BALL_COUNT = 3"));
+        assertTrue(lifecycle.contains("nextInt(100) >= CONCUSSION_SLIME_BALL_CHANCE_PERCENT"));
+        assertTrue(lifecycle.contains("new ItemStack(Items.SLIME_BALL, CONCUSSION_SLIME_BALL_COUNT)"));
+        assertTrue(lifecycle.contains("victim.level().isClientSide()"));
+        assertTrue(lifecycle.indexOf("rollConcussionSlimeBallDrop(victim);") > lifecycle.indexOf("if (!comp.startConcussion(victim))"),
+                "slimeball drop must roll only after the dango actually enters the shattered state");
 
         String zh = Files.readString(getProjectDir().resolve("src/main/resources/assets/pathsrole/lang/zh_cn.json"));
         String en = Files.readString(getProjectDir().resolve("src/main/resources/assets/pathsrole/lang/en_us.json"));
-        assertTrue(zh.contains("当前跟随：%s"));
-        assertTrue(en.contains("Current faction: %s"));
-        assertTrue(zh.contains("你已跟随杀手阵营"));
-        assertTrue(en.contains("You now follow the Killer faction"));
-        assertTrue(zh.contains("固定 5 金币基础击杀赏金"));
+        assertFalse(zh.contains("当前跟随：%s"));
+        assertFalse(en.contains("Current faction: %s"));
+        assertFalse(zh.contains("你已跟随杀手阵营"));
+        assertFalse(en.contains("You now follow the Killer faction"));
+        assertTrue(zh.contains("角色介绍固定显示为特殊中立"));
+        assertTrue(en.contains("the role archive always shows Special Neutral"));
+        assertTrue(zh.contains("固定获得 5 金币基础击杀赏金"));
         assertTrue(en.contains("fixed 5-coin base kill bounty"));
+        assertTrue(zh.contains("仅对原本有击杀奖励资格的杀手阵营击杀者"));
+        assertTrue(en.contains("only killers that originally qualify for kill rewards"));
+        assertTrue(zh.contains("有 1% 概率掉落 3 个原版粘液球"));
+        assertTrue(en.contains("1% chance to drop 3 vanilla slimeballs"));
         assertTrue(zh.contains("当前跟随阵营的玩家右键拿起"));
         assertTrue(en.contains("the faction you currently follow can right-click to pick you up"));
     }

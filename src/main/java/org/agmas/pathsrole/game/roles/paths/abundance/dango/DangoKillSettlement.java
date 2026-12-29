@@ -26,7 +26,7 @@ import org.jetbrains.annotations.Nullable;
  *  服务端防护（对局运行中 + 双方角色有效 + 团子仍为当前角色 + 同世界）→
  *  OnKillPlayerTriggered（被取消则不结算）→ 击杀者 SAFE_TIME / 开局保护期（记录未击杀并返回）→
  *  OnPlayerKilledPlayer / OnPlayerKilledPlayerIdentifier → onKill/onDeath/队友击杀/addPlayerKill →
- *  击杀赏金（击倒团子固定基础 5 金币，不再叠加处决目标 +150）→ grantKillCoin → 击杀平民加时 →
+ *  击杀赏金（仅对本来具击杀奖励资格的杀手阵营击杀者：固定基础 5 金币，不再叠加处决目标 +150）→ grantKillCoin → 击杀平民加时 →
  *  受害者心情重置 / 回放记录 / 语音观战（仅旁观 + 语音模组可用）→ 未击杀口径记录。
  */
 public final class DangoKillSettlement {
@@ -93,8 +93,13 @@ public final class DangoKillSettlement {
 
         // 上游 GameMode / SREPlayerShopComponent / OnGiveKillerBalance / SRERole.grantKillCoin 等高版本 API
         // 不在 role-api 编译桩里，统一用反射调用完整版运行时；任何一步失败都不影响团子进碎裂状态。
-        boolean shouldPay = true;
-        if (mode != null) {
+        // 团子的固定 5 金币击杀赏金只发给“本来就有击杀奖励资格”的击杀者：
+        // 上游 GameMode.shouldGiveKillerBalance 的兜底判定就是 killerRole.canEarnKillerCoinAwardsFromKills()
+        // （默认 = 纯杀手阵营、非无辜、非中立）。平民、中立、杀手中立等原本击杀不给奖励的阵营与角色
+        // 一律不发；模式对象缺失或反射失败时也按该资格判定，绝不默认放行给所有击杀者。
+        boolean killerEligible = killerRole.canEarnKillerCoinAwardsFromKills();
+        boolean shouldPay = killerEligible;
+        if (killerEligible && mode != null) {
             Object r = DangoUpstream.invokeUpstream(mode, "shouldGiveKillerBalance", victim, killer, reason);
             if (r instanceof Boolean b) shouldPay = b;
         }
@@ -102,7 +107,8 @@ public final class DangoKillSettlement {
             // 上游对普通玩家是 OnGiveKillerBalance 增量 + 基础击杀赏金（默认 100）[+ 处决目标至少 150]。
             // 团子被击倒：只把本次基础击杀赏金替换为固定 5，并不再叠加处决目标 +150；
             // 不修改全局 SREConfig.moneyPerKill、不影响其他玩家或其他击杀，其他模组通过
-            // OnGiveKillerBalance 追加的增量仍保留（没有监听者时即为 5）。
+            // OnGiveKillerBalance 追加的增量仍保留（没有监听者时即为 5）；
+            // 且只有通过上方 killerEligible（canEarnKillerCoinAwardsFromKills）的击杀者才会进入这里。
             int eventGift = DangoUpstream.invokeGiveKillerBalanceEvent(victim, killer, reason);
             int gift = eventGift + DANGO_KILL_REWARD;
             if (gift != 0) {

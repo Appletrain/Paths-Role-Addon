@@ -305,24 +305,6 @@ public class ModRoles {
         return anyDangoState(DangoFactionState::neutralForInnocent);
     }
 
-    /** 团子当前跟随阵营的展示名称翻译键（职业介绍 / 目标文本跟随当前阵营）。 */
-    private static String dangoFactionLabelKey() {
-        if (dangoIsUndefinedFaction()) return "role.pathsrole.dango.faction.unclaimed";
-        if (dangoIsCivilianFaction()) return "role.pathsrole.dango.faction.civilian";
-        if (dangoInstinctRed()) return "role.pathsrole.dango.faction.killer";
-        if (dangoInstinctOrange()) return "role.pathsrole.dango.faction.neutral_for_killer";
-        return "role.pathsrole.dango.faction.neutral";
-    }
-
-    /** 团子当前跟随阵营对应的目标文本翻译键（未认主/平民/杀手/杀手中立/中立）。 */
-    private static String dangoGoalKey() {
-        if (dangoIsUndefinedFaction()) return "announcement.star.goals.dango";
-        if (dangoIsCivilianFaction()) return "announcement.star.goals.dango.civilian";
-        if (dangoInstinctRed()) return "announcement.star.goals.dango.killer";
-        if (dangoInstinctOrange()) return "announcement.star.goals.dango.neutral_for_killer";
-        return "announcement.star.goals.dango.neutral";
-    }
-
     public static final SRERole DANGO = (SRERole) new CustomWinnerRole(
             DANGO_ID, 0xFFF48FB1, false, false, SRERole.MoodType.FAKE, Integer.MAX_VALUE, false) {
 
@@ -411,28 +393,6 @@ public class ModRoles {
             if (dangoInstinctRed()) return 0xFFFF0000;
             if (dangoInstinctOrange()) return 0xFFFFC800;
             return super.color();
-        }
-
-        /**
-         * 职业介绍界面 / 开局目标文本：随团子当前跟随阵营动态变化（未认主 / 平民 / 杀手 / 杀手中立 / 中立），
-         * 不再一直显示“跟随一方阵营…”的静态文本。
-         */
-        @Override
-        public Component getGoal() {
-            return Component.translatable(dangoGoalKey());
-        }
-
-        /**
-         * 职业介绍界面的角色介绍：开头追加“当前跟随：…”阵营行，其余机制说明保持原样；
-         * 阵营变化（认主、碎裂后重新认主、阵营覆灭重置）后重新打开/刷新介绍界面即显示新阵营。
-         */
-        @Override
-        public Component getDescription() {
-            Component base = super.getDescription();
-            Component faction = Component.translatable(dangoFactionLabelKey());
-            return Component.translatable("role.pathsrole.dango.current_faction", faction)
-                    .append(Component.literal("\n"))
-                    .append(base);
         }
 
         // 以下 6 个方法完整版 SRE 的 SRERole 里存在：其中 isVisibleKillerTeammate / winWithKiller / winWithInnocent /
