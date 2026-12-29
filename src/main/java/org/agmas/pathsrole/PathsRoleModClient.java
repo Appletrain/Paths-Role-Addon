@@ -177,6 +177,16 @@ implements RoleClientBootstrap.Initializer {
         return DangoPredicates.isActiveDango(player);
     }
 
+    /** 本地客户端判定：该玩家是否正处于团子 60s 碎裂（CONCUSSION）状态（进行中对局、未释放、未旁观/死亡）。 */
+    public static boolean isDownedDango(@Nullable AbstractClientPlayer player) {
+        if (player == null) return false;
+        if (player.isSpectator() || !player.isAlive()) return false;
+        if (!isActiveDango(player)) return false;
+        DangoPlayerComponent comp = PathsroleComponents.DANGO_PLAYER_KEY.peek(player);
+        return comp != null && !comp.isReleased()
+                && comp.getPhase() == DangoPlayerComponent.PHASE_CONCUSSION;
+    }
+
     /** 外观判定：对局外/大厅只要角色仍是团子也按团子方块渲染（不锁玩法/镜头）。 */
     public static boolean isDangoAppearance(@Nullable AbstractClientPlayer player) {
         if (player == null) return false;
@@ -378,6 +388,8 @@ implements RoleClientBootstrap.Initializer {
         registerGKeySkills();
 
         // ---- 团子（Dango）客户端注册：模型替换渲染 / 粒子实体 / 刀盾 GeckoLib 物品渲染 / Q 键与镜头 tick ----
+        // 碎裂（CONCUSSION）期间屏蔽旁观信息：聊天框/Tab 列表/直觉/角色名/时钟
+        org.agmas.pathsrole.client.DangoClientIsolationRules.register();
         OnRenderRoleName.RENDER_MODEL.register(DangoRenderer::render);
         // 抱着团子的主人：客户端渲染时把双臂抬到身前、略微内合（上游 PlayerPoseRenderRegistry.AFTER_SETUP，原 PlayerModelCarryPoseMixin）
         PlayerPoseRenderRegistry.AFTER_SETUP.register((model, entity, walk, speed, age, yaw, pitch) -> {

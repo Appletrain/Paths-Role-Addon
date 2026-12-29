@@ -66,9 +66,7 @@ public final class DangoClientController implements ClientRoleController {
             return PathsRoleModClient.isCarryingDango(local);
         }
         if (screen instanceof ChatScreen) {
-            DangoPlayerComponent comp = PathsroleComponents.DANGO_PLAYER_KEY.peek(local);
-            return comp != null && !comp.isReleased() && PathsRoleModClient.isActiveDango(local)
-                    && comp.getPhase() == DangoPlayerComponent.PHASE_CONCUSSION;
+            return PathsRoleModClient.isDownedDango(local);
         }
         return false;
     }

@@ -2,16 +2,26 @@ package org.agmas.pathsrole.game.roles.paths.abundance.dango;
 
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.event.OnKillPlayerTriggered;
 import io.wifi.starrailexpress.event.OnPlayerKilledPlayer;
 import io.wifi.starrailexpress.event.OnPlayerKilledPlayerIdentifier;
 import io.wifi.starrailexpress.event.OnTeammateKilledTeammate;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
+import io.wifi.starrailexpress.game.ServerTaskInfoClasses;
+import io.wifi.starrailexpress.index.TMMItems;
+import io.wifi.starrailexpress.index.tag.TMMItemTags;
+import io.wifi.starrailexpress.network.PacketTracker;
+import io.wifi.starrailexpress.util.SREItemUtils;
 import io.wifi.starrailexpress.util.TrueFalseResult;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.jetbrains.annotations.Nullable;
@@ -73,7 +83,13 @@ public final class DangoKillSettlement {
         // 上游 GameMode.killPlayer 在奖励段之前会执行击杀/死亡角色钩子与队伍击杀事件
         DangoUpstream.invokeUpstream(killerRole, "onKill", victim, false, killer, reason);
         DangoUpstream.invokeUpstream(victimRole, "onDeath", victim, false, killer, reason, false);
-        if (killerRole.canUseKiller() && victimRole.canUseKiller()) {
+        // 红美铃击杀“跟随平民 / 无阵营”的团子：团子在规则上算无辜者，走上游 OnTeammateKilledTeammate 会被
+        // XiaoNaoHandler 判成“误杀平民”直接处死红美铃（小脑惩罚）。这里豁免红美铃的处死，改为轻量惩罚：
+        // 只掉枪 + 理智清零（由 scheduleHoanMeirinMistakePenalty 延迟 1 tick 执行）。
+        // 跟随杀手/杀手中立的团子不算无辜者，红美铃照常击杀且不受惩罚。
+        if (isHoanMeirinKillOnInnocentDango(killerRole, victim)) {
+            scheduleHoanMeirinMistakePenalty(killer);
+        } else if (killerRole.canUseKiller() && victimRole.canUseKiller()) {
             OnTeammateKilledTeammate.EVENT.invoker().playerKilled(victim, killer, false, reason);
         } else if (killerRole.isInnocent() && victimRole.isInnocent()) {
             OnTeammateKilledTeammate.EVENT.invoker().playerKilled(victim, killer, true, reason);
@@ -149,6 +165,80 @@ public final class DangoKillSettlement {
             }
         } catch (Throwable t) {
             PathsRoleMod.LOGGER.warn("Failed to record not-killed for dango {}", victim.getUUID(), t);
+        }
+    }
+
+    // ============================================================
+    // 红美铃击杀“跟随平民 / 无阵营”团子：豁免小脑处死，只掉枪 + 理智清零
+    // ============================================================
+
+    /**
+     * 是否属于“红美铃击杀跟随平民 / 无阵营的团子”。
+     *
+     * <p>团子的 {@code isInnocent()} 在跟随平民阵营（{@code FACTION_CIVILIAN}）或未认主/无阵营
+     * （{@code FACTION_NONE}）时为 true，因此上游击杀链会触发
+     * {@code OnTeammateKilledTeammate(isInnocent=true)}，被 {@code XiaoNaoHandler} 按“误杀平民”
+     * 直接处死红美铃（小脑惩罚）。按要求这里对红美铃豁免该处死，只保留掉枪 + 理智清零的轻量惩罚；
+     * 跟随杀手/杀手中立的团子不算无辜者，仍按正常击杀处理，不触发本豁免。
+     */
+    private static boolean isHoanMeirinKillOnInnocentDango(@Nullable SRERole killerRole, @Nullable ServerPlayer victim) {
+        if (killerRole == null || killerRole.identifier() == null || victim == null) return false;
+        if (!"hoan_meirin".equals(killerRole.identifier().getPath())) return false;
+        DangoPlayerComponent comp = DangoEvents.peek(victim);
+        if (comp == null || comp.isReleased()) return false;
+        int faction = comp.getFactionKind();
+        return faction == DangoPlayerComponent.FACTION_NONE || faction == DangoPlayerComponent.FACTION_CIVILIAN;
+    }
+
+    /**
+     * 红美铃的轻量误杀惩罚：延迟 1 tick 复刻上游 {@code GunShootPayload} 的掉枪段——
+     * 优先清掉主手枪，否则从背包/物品栏清一把左轮；有枪掉落时按上游参数设置 10 tick 拾取延迟、
+     * 记录投掷者并通知客户端清掉主手预测（{@code GunDropPayload}）；无论是否掉出枪都把理智清零。
+     */
+    private static void scheduleHoanMeirinMistakePenalty(@Nullable ServerPlayer killer) {
+        if (killer == null || killer.isRemoved() || killer.level() == null || killer.level().isClientSide()) return;
+        try {
+            GameUtils.serverAsynTaskLists.add(new ServerTaskInfoClasses.SchedulerTask(1, () -> {
+                try {
+                    if (killer.isRemoved() || killer.level() == null || killer.level().isClientSide()) return;
+                    if (!killer.isAlive() || killer.isSpectator()) return;
+                    boolean dropped = false;
+                    if (killer.getMainHandItem().is(TMMItemTags.GUNS)) {
+                        killer.setItemInHand(InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+                        dropped = true;
+                    } else if (SREItemUtils.clearItem(killer, TMMItems.REVOLVER, 1) >= 1) {
+                        dropped = true;
+                    }
+                    if (dropped) {
+                        ItemEntity item = killer.drop(new ItemStack(TMMItems.REVOLVER), false, false);
+                        if (item != null) {
+                            item.setPickUpDelay(10);
+                            item.setThrower(killer);
+                        }
+                        sendGunDropPayloadSafely(killer);
+                    }
+                    SREPlayerMoodComponent.KEY.get(killer).setMood(0);
+                } catch (Throwable t) {
+                    PathsRoleMod.LOGGER.warn("[pathsrole] hoan_meirin dango mistake penalty failed for {}",
+                            killer.getUUID(), t);
+                }
+            }));
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] failed to schedule hoan_meirin dango mistake penalty for {}",
+                    killer.getUUID(), t);
+        }
+    }
+
+    /** 通知客户端清掉主手枪预测（上游 GunDropPayload 只在完整版运行时/网络注册，走反射避免编译期强依赖）。 */
+    private static void sendGunDropPayloadSafely(ServerPlayer player) {
+        try {
+            Object payload = Class.forName("io.wifi.starrailexpress.network.original.GunDropPayload")
+                    .getDeclaredConstructor().newInstance();
+            if (payload instanceof CustomPacketPayload packet) {
+                PacketTracker.sendToClient(player, packet);
+            }
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.debug("[pathsrole] failed to send GunDropPayload for hoan_meirin dango penalty", t);
         }
     }
 }
