@@ -469,7 +469,27 @@ class PathsRoleAuditTest {
         assertFalse(settlement.contains("boolean shouldPay = true;"),
                 "dango kill bounty must never fail open to non-killer factions");
 
+        String archiveDisplay = Files.readString(root.resolve(
+                "game/roles/paths/abundance/dango/DangoArchiveDisplay.java"));
+        assertTrue(archiveDisplay.contains("Thread.currentThread() != thread"),
+                "archive display override must only apply on the client UI thread");
+        assertTrue(archiveDisplay.contains("RoleArchive"),
+                "archive display override must only apply when called from the role archive UI stack");
+        assertTrue(archiveDisplay.contains("AppleRoleArchiveScreen"));
+        String archiveBridge = Files.readString(root.resolve("client/DangoRoleArchiveBridge.java"));
+        assertTrue(archiveBridge.contains("DangoArchiveDisplay.setArchiveUiThread(Thread.currentThread())"));
+        assertTrue(archiveBridge.contains("DangoArchiveDisplay.clearArchiveUiThread(Thread.currentThread())"));
+        assertTrue(archiveBridge.contains("ScreenEvents.BEFORE_INIT.register"));
+        assertTrue(archiveBridge.contains("AppleRoleArchiveScreen"));
+        String clientEntry = Files.readString(root.resolve("PathsRoleModClient.java"));
+        assertTrue(clientEntry.contains("DangoRoleArchiveBridge.register();"));
+
         String modRoles = Files.readString(root.resolve("init/ModRoles.java"));
+        assertTrue(modRoles.contains("if (DangoArchiveDisplay.isActive()) return true;"),
+                "role archive must display the dango as neutral regardless of current faction");
+        assertTrue(modRoles.contains("if (DangoArchiveDisplay.isActive()) return 0xFFF48FB1;"),
+                "role archive must display the dango in its base color regardless of current faction");
+        assertTrue(modRoles.contains("public boolean isInnocent() {\n            // 职业介绍/角色图鉴内固定显示特殊中立"));
         assertFalse(modRoles.contains("public int getFixedRoleType()"),
                 "role archive display override must not alter the global role type used by gameplay");
         assertFalse(modRoles.contains("public int getFixedRoleColor()"),

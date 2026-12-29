@@ -1,5 +1,6 @@
 package org.agmas.pathsrole.init;
 
+import org.agmas.pathsrole.game.roles.paths.abundance.dango.DangoArchiveDisplay;
 import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import static io.wifi.starrailexpress.api.SparseRoleSlotKey.registered;
 
@@ -324,11 +325,15 @@ public class ModRoles {
         // 角色图鉴/对局名单/分配权重/结算阵营卡都按特殊中立归类，不再落到平民阵营。
         @Override
         public boolean isInnocent() {
+            // 职业介绍/角色图鉴内固定显示特殊中立，不随当前跟随阵营变化
+            if (DangoArchiveDisplay.isActive()) return false;
             return dangoIsCivilianFaction();
         }
 
         @Override
         public boolean isNeutrals() {
+            // 职业介绍/角色图鉴内固定显示特殊中立，不随当前跟随阵营变化
+            if (DangoArchiveDisplay.isActive()) return true;
             // 未认主（无记录 / FACTION_NONE）= 特殊中立；认主其他中立角色也是中立；
             // 认主对象是“杀手中立”时按上游语义也算中立（canUseKiller=false / isNeutralForKiller=true）
             return dangoIsUndefinedFaction() || dangoIsNeutralFaction()
@@ -338,12 +343,14 @@ public class ModRoles {
         @Override
         public boolean isKillerTeam() {
             // 上游 isKillerTeam = !isInnocent && (isNeutralForKiller || canUseKiller)
+            if (DangoArchiveDisplay.isActive()) return false;
             return dangoInstinctRed() || dangoInstinctOrange();
         }
 
         @Override
         public boolean isKiller() {
             // 上游 isKiller 排除中立：纯杀手阵营才为 true，杀手中立不算
+            if (DangoArchiveDisplay.isActive()) return false;
             return dangoInstinctRed();
         }
 
@@ -355,11 +362,13 @@ public class ModRoles {
          */
         @Override
         public boolean canUseKiller() {
+            if (DangoArchiveDisplay.isActive()) return false;
             return dangoInstinctRed();
         }
 
         @Override
         public boolean isNeutralForKiller() {
+            if (DangoArchiveDisplay.isActive()) return false;
             return dangoInstinctOrange();
         }
 
@@ -383,6 +392,8 @@ public class ModRoles {
 
         @Override
         public int getColor() {
+            // 职业介绍/角色图鉴内固定使用团子本色，不随当前跟随阵营变化
+            if (DangoArchiveDisplay.isActive()) return 0xFFF48FB1;
             if (dangoInstinctRed()) return 0xFFFF0000;
             if (dangoInstinctOrange()) return 0xFFFFC800;
             return super.getColor();
@@ -390,6 +401,8 @@ public class ModRoles {
 
         @Override
         public int color() {
+            // 职业介绍/角色图鉴内固定使用团子本色，不随当前跟随阵营变化
+            if (DangoArchiveDisplay.isActive()) return 0xFFF48FB1;
             if (dangoInstinctRed()) return 0xFFFF0000;
             if (dangoInstinctOrange()) return 0xFFFFC800;
             return super.color();

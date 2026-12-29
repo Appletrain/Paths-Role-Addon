@@ -390,6 +390,7 @@ implements RoleClientBootstrap.Initializer {
         // ---- 团子（Dango）客户端注册：模型替换渲染 / 粒子实体 / 刀盾 GeckoLib 物品渲染 / Q 键与镜头 tick ----
         // 碎裂（CONCUSSION）期间屏蔽旁观信息：聊天框/Tab 列表/直觉/角色名/时钟
         org.agmas.pathsrole.client.DangoClientIsolationRules.register();
+        org.agmas.pathsrole.client.DangoRoleArchiveBridge.register();
         OnRenderRoleName.RENDER_MODEL.register(DangoRenderer::render);
         // 抱着团子的主人：客户端渲染时把双臂抬到身前、略微内合（上游 PlayerPoseRenderRegistry.AFTER_SETUP，原 PlayerModelCarryPoseMixin）
         PlayerPoseRenderRegistry.AFTER_SETUP.register((model, entity, walk, speed, age, yaw, pitch) -> {
