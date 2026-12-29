@@ -26,10 +26,13 @@ import org.jetbrains.annotations.Nullable;
  *  服务端防护（对局运行中 + 双方角色有效 + 团子仍为当前角色 + 同世界）→
  *  OnKillPlayerTriggered（被取消则不结算）→ 击杀者 SAFE_TIME / 开局保护期（记录未击杀并返回）→
  *  OnPlayerKilledPlayer / OnPlayerKilledPlayerIdentifier → onKill/onDeath/队友击杀/addPlayerKill →
- *  悬赏（executionTarget 至少 +150）→ grantKillCoin → 击杀平民加时 →
+ *  击杀赏金（击倒团子固定基础 5 金币，不再叠加处决目标 +150）→ grantKillCoin → 击杀平民加时 →
  *  受害者心情重置 / 回放记录 / 语音观战（仅旁观 + 语音模组可用）→ 未击杀口径记录。
  */
 public final class DangoKillSettlement {
+    /** 击倒团子的固定基础击杀赏金：只覆盖本次“击杀者是凶手”的击杀奖励，不改全局 moneyPerKill。 */
+    public static final int DANGO_KILL_REWARD = 5;
+
     private DangoKillSettlement() {
     }
 
@@ -96,16 +99,12 @@ public final class DangoKillSettlement {
             if (r instanceof Boolean b) shouldPay = b;
         }
         if (shouldPay) {
-            // 与上游一致：处决目标（executionTarget）在基础击杀赏金上至少 +150
-            boolean executionTarget = false;
-            Object et = DangoUpstream.invokeUpstreamStatic(io.wifi.starrailexpress.game.ProductionBalance.class,
-                    "executionTarget", killer, victim);
-            if (et instanceof Boolean b) executionTarget = b;
+            // 上游对普通玩家是 OnGiveKillerBalance 增量 + 基础击杀赏金（默认 100）[+ 处决目标至少 150]。
+            // 团子被击倒：只把本次基础击杀赏金替换为固定 5，并不再叠加处决目标 +150；
+            // 不修改全局 SREConfig.moneyPerKill、不影响其他玩家或其他击杀，其他模组通过
+            // OnGiveKillerBalance 追加的增量仍保留（没有监听者时即为 5）。
             int eventGift = DangoUpstream.invokeGiveKillerBalanceEvent(victim, killer, reason);
-            int baseReward = 0;
-            Object base = DangoUpstream.invokeUpstreamStatic(GameConstants.class, "getMoneyPerKill");
-            if (base instanceof Integer i) baseReward = i;
-            int gift = eventGift + (executionTarget ? Math.max(150, baseReward) : baseReward);
+            int gift = eventGift + DANGO_KILL_REWARD;
             if (gift != 0) {
                 Object shopKey = DangoUpstream.readStaticField("io.wifi.starrailexpress.cca.SREPlayerShopComponent", "KEY");
                 Object shop = DangoUpstream.invokeUpstream(shopKey, "get", killer);

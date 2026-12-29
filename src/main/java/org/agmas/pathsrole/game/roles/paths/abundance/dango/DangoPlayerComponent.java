@@ -814,7 +814,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
                 count, 0.22D, 0.12D, 0.22D, 0.01D);
     }
 
-    /** 该玩家是否与团子当前归属阵营同阵营（能否拿起团子）。 */
+    /** 该玩家是否与团子当前归属阵营同阵营（阵营全灭等统计口径；拿起资格用 {@link #canPickUpAsFactionMember}）。 */
     public boolean matchesFaction(@Nullable ServerPlayer candidate) {
         if (factionKind == FACTION_NONE || candidate == null || candidate.level() == null) return false;
         SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(candidate.level());
@@ -828,6 +828,45 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
                     || (roleId != null && roleId.equals(factionRoleId));
             default -> false;
         };
+    }
+
+    /**
+     * 该玩家是否有资格在 READY 窗口内把团子拿起成刀/盾：只允许团子当前真正跟随的阵营成员。
+     * 与 {@link #matchesFaction} 分开，避免收紧拿起资格影响阵营全灭统计（hasLivingFactionMember）：
+     *  - 跟随平民：平民阵营存活玩家（排除警长/治安官类治安阵营）；
+     *  - 跟随纯杀手：仅纯杀手阵营（排除只是“对杀手友好”的第三方中立）；
+     *  - 跟随杀手中立：仅认主该团子的具体角色或同为杀手中立的角色；
+     *  - 跟随中立：只认最初认主/同角色的中被跟随者，不允许其他中立角色“顺便”拿起。
+     * 认主角色本身始终可以拿起（按 factionRoleId 精确匹配）。
+     */
+    public boolean canPickUpAsFactionMember(@Nullable ServerPlayer candidate) {
+        if (factionKind == FACTION_NONE || candidate == null || candidate.level() == null) return false;
+        if (candidate.level().isClientSide() || candidate.isRemoved() || candidate.isSpectator()
+                || candidate.isDeadOrDying() || !candidate.isAlive()) return false;
+        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(candidate.level());
+        SRERole role = gameWorld == null ? null : gameWorld.getRole(candidate);
+        if (role == null) return false;
+        String roleId = roleIdOf(role);
+        String followedRole = factionRoleId == null ? "" : factionRoleId;
+        if (!followedRole.isEmpty() && followedRole.equals(roleId)) return true;
+        return switch (factionKind) {
+            case FACTION_CIVILIAN -> role.isInnocent() && !role.isVigilanteTeam();
+            case FACTION_KILLER -> factionNeutralForKiller
+                    ? role.isNeutralForKiller() && !role.canUseKiller()
+                    : role.canUseKiller() && !role.isNeutralForKiller();
+            case FACTION_NEUTRAL -> false;
+            default -> false;
+        };
+    }
+
+    /** 直觉着色用：团子当前是否跟随纯杀手阵营（红）。 */
+    public boolean followsPureKillerFaction() {
+        return factionKind == FACTION_KILLER && !factionNeutralForKiller;
+    }
+
+    /** 直觉着色用：团子当前是否属于杀手中立（橙，isNeutralForKiller）。 */
+    public boolean followsNeutralForKillerFaction() {
+        return (factionKind == FACTION_KILLER || factionKind == FACTION_NEUTRAL) && factionNeutralForKiller;
     }
 
     /**
@@ -1203,10 +1242,10 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         if (petterUuid != null) cancelPetting(false);
         if (phase != PHASE_READY || holder == null || holder == player || holder.isRemoved()) return false;
         if (holder.serverLevel() == null || holder.level() == null || holder.level().isClientSide()) return false;
-        if (!matchesFaction(holder)) return false;
+        if (!isValidCarrier(holder)) return false;
+        if (!canPickUpAsFactionMember(holder)) return false;
         if (!(player instanceof ServerPlayer dangoPlayer)) return false;
         // 服务端防护：拿起者必须存活/非旁观、与团子同世界且在交互距离内（不能隔墙/跨维度远距离拿走）
-        if (!isValidCarrier(holder)) return false;
         if (dangoPlayer.level() == null || dangoPlayer.serverLevel() == null
                 || holder.level() != dangoPlayer.level()) return false;
         if (holder.distanceToSqr(dangoPlayer) > PETTING_MAX_DISTANCE * PETTING_MAX_DISTANCE) return false;
@@ -1939,7 +1978,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
 
     /**
      * 团子当前跟随的阵营里是否还有存活成员（不含团子自己）。
-     * 口径与 {@link #matchesFaction(ServerPlayer)} 一致（同阵营玩家判定），
+     * 口径与 {@link #matchesFaction(ServerPlayer)} 一致（同阵营玩家判定，统计口径比拿起资格更宽），
      * 旁观 / 死亡 / 已移除 / 非存活模式（创造测试号除外）都不算存活。
      * 查询异常时返回 true（fail-safe），宁可漏触发一次，也不误杀团子。
      */

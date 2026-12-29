@@ -415,6 +415,57 @@ class PathsRoleAuditTest {
         assertTrue(json.contains("\"faction\": \"starrailexpress:loose_end\""));
     }
 
+    @Test
+    void dangoDownedIsolationInstinctBountyPickupAndCollisionAudit() throws IOException {
+        Path root = getProjectDir().resolve("src/main/java/org/agmas/pathsrole");
+        String clientRules = Files.readString(root.resolve("client/DangoClientIsolationRules.java"));
+        assertTrue(clientRules.contains("ClientReceiveMessageEvents.ALLOW_GAME.register"),
+                "downed dango must block server/system messages such as join messages");
+        assertTrue(clientRules.contains("CommonHudRenderCallback"),
+                "downed dango must gate common HUD callbacks such as MurderTimeHud");
+        assertTrue(clientRules.contains("currentBroadcastMessage"),
+                "downed dango must clear the broadcast banner buffer");
+        assertTrue(clientRules.contains("HudVisibilityGate.Layer.CHAT")
+                && clientRules.contains("HudVisibilityGate.Layer.INSTINCT")
+                && clientRules.contains("HudVisibilityGate.Layer.TIMER"));
+
+        String instinct = Files.readString(root.resolve(
+                "game/roles/paths/abundance/dango/DangoInstinctVisibility.java"));
+        assertTrue(instinct.contains("PURE_KILLER_INSTINCT_COLOR = 0xFFFF0000"));
+        assertTrue(instinct.contains("NEUTRAL_FOR_KILLER_INSTINCT_COLOR = 0xFFFFC800"));
+        assertTrue(instinct.contains("followsPureKillerFaction()"));
+        String pathsRules = Files.readString(root.resolve("PathsRules.java"));
+        assertTrue(pathsRules.contains("DangoInstinctVisibility.register();"));
+
+        String settlement = Files.readString(root.resolve(
+                "game/roles/paths/abundance/dango/DangoKillSettlement.java"));
+        assertTrue(settlement.contains("DANGO_KILL_REWARD = 5"));
+        assertTrue(settlement.contains("eventGift + DANGO_KILL_REWARD"));
+        assertFalse(settlement.contains("\"getMoneyPerKill\""),
+                "dango kill bounty must not depend on the global moneyPerKill value");
+        assertFalse(settlement.contains("\"executionTarget\", killer, victim"));
+
+        String component = Files.readString(root.resolve(
+                "game/roles/paths/abundance/dango/DangoPlayerComponent.java"));
+        assertTrue(component.contains("public boolean canPickUpAsFactionMember"));
+        assertTrue(component.contains("followsNeutralForKillerFaction"));
+        assertTrue(component.contains("if (!canPickUpAsFactionMember(holder)) return false;"));
+
+        String events = Files.readString(root.resolve(
+                "game/roles/paths/abundance/dango/DangoEvents.java"));
+        assertTrue(events.contains("comp.getPhase() == DangoPlayerComponent.PHASE_READY && comp.canPickUpAsFactionMember(actor)"));
+        assertTrue(events.contains("CollisionRules.cantPushableBy.add"));
+        assertTrue(events.contains("isCarriedOrHeldDangoEntity"));
+        assertTrue(events.contains("phase == DangoPlayerComponent.PHASE_CARRIED || phase == DangoPlayerComponent.PHASE_HELD"));
+
+        String zh = Files.readString(getProjectDir().resolve("src/main/resources/assets/pathsrole/lang/zh_cn.json"));
+        String en = Files.readString(getProjectDir().resolve("src/main/resources/assets/pathsrole/lang/en_us.json"));
+        assertTrue(zh.contains("固定 5 金币基础击杀赏金"));
+        assertTrue(en.contains("fixed 5-coin base kill bounty"));
+        assertTrue(zh.contains("当前跟随阵营的玩家右键拿起"));
+        assertTrue(en.contains("the faction you currently follow can right-click to pick you up"));
+    }
+
     private static void verifyLocalSoundExists(Path resRoot, String soundId) {
         if (soundId.startsWith("pathsrole:")) {
             String relPath = soundId.substring("pathsrole:".length());

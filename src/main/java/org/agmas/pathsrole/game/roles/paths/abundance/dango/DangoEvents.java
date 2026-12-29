@@ -273,15 +273,18 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     }
 
     /**
-     * 被抱着的团子不参与碰撞推动（替代 EntityPushMixin）：
+     * 被抱/被手持（刀盾）的团子不参与碰撞推动（替代 EntityPushMixin）：
+     *  - CollisionRules.cantCollide：玩家与团子之间也不产生碰撞；
      *  - CollisionRules.notPushable：isPushable() 返回 false，别的实体不会推动团子；
-     *  - CollisionRules.noPush：push(Entity) 在自身或对方为被抱团子时双向取消，团子不挤压持有者或路人；
-     *  - CollisionRules.cantCollide：玩家与团子之间也不产生碰撞。
+     *  - CollisionRules.noPush：push(Entity) 在自身或对方为团子时双向取消，团子不挤压持有者或路人；
+     *  - CollisionRules.cantPushableBy：把团子从持有者 pushEntities 候选里直接过滤掉，避免 HELD 团子与持有者
+     *    重叠站位时把持有者往左右挤开（CARRIED/HELD 都登记，复活或正常形态自动失效）。
      */
     private static void registerCarriedCollisionRules() {
-        CollisionRules.cantCollide.add(CollisionRules.cacheable((Player player) -> isCarriedDangoEntity(player)));
-        CollisionRules.notPushable.add(CollisionRules.cacheable((Entity entity) -> isCarriedDangoEntity(entity)));
-        CollisionRules.noPush.add(CollisionRules.cacheable((Entity entity) -> isCarriedDangoEntity(entity)));
+        CollisionRules.cantCollide.add(CollisionRules.cacheable((Player player) -> isCarriedOrHeldDangoEntity(player)));
+        CollisionRules.cantPushableBy.add(CollisionRules.cacheable((Entity entity) -> isCarriedOrHeldDangoEntity(entity)));
+        CollisionRules.notPushable.add(CollisionRules.cacheable((Entity entity) -> isCarriedOrHeldDangoEntity(entity)));
+        CollisionRules.noPush.add(CollisionRules.cacheable((Entity entity) -> isCarriedOrHeldDangoEntity(entity)));
     }
 
     /** 断线清理：不依赖对局仍在运行，直接复位组件状态并移除全局索引/阵营记录。 */
@@ -447,8 +450,8 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
                 return InteractionResult.SUCCESS;
             }
         }
-        // 4) READY 窗口内，同阵营玩家右键 → 拿起变成刀/盾
-        if (comp.getPhase() == DangoPlayerComponent.PHASE_READY && comp.matchesFaction(actor)) {
+        // 4) READY 窗口内，只有团子当前跟随阵营的玩家右键 → 拿起变成刀/盾
+        if (comp.getPhase() == DangoPlayerComponent.PHASE_READY && comp.canPickUpAsFactionMember(actor)) {
             return comp.pickUpBy(actor) ? InteractionResult.SUCCESS : InteractionResult.PASS;
         }
         return InteractionResult.PASS;
@@ -942,6 +945,19 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         if (!(entity instanceof Player player) || player.isRemoved()) return false;
         DangoPlayerComponent comp = peek(player);
         return comp != null && !comp.isReleased() && comp.getPhase() == DangoPlayerComponent.PHASE_CARRIED;
+    }
+
+    /**
+     * 实体是否为“被抱着（CARRIED）或变成刀/盾被手持（HELD）的团子玩家”。
+     * 两种阶段都必须不参与碰撞/推挤，尤其 HELD 团子与持有者同坐标重叠，若不屏蔽会把持有者挤开。
+     * 双端可用（组件阶段已同步）；未释放且阶段匹配才生效，不影响其他玩家与普通团子。
+     */
+    public static boolean isCarriedOrHeldDangoEntity(Entity entity) {
+        if (!(entity instanceof Player player) || player.isRemoved()) return false;
+        DangoPlayerComponent comp = peek(player);
+        if (comp == null || comp.isReleased()) return false;
+        int phase = comp.getPhase();
+        return phase == DangoPlayerComponent.PHASE_CARRIED || phase == DangoPlayerComponent.PHASE_HELD;
     }
 
     /**
