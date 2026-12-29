@@ -71,6 +71,8 @@ ServerTickingComponent {
     public double barrierZ;
     private final Set<UUID> revealedPlayers = new HashSet<UUID>();
     private int stabilizationTimer = -1;
+    /** 是否由平衡期逻辑设置过实体发光标记（只清理自己设置过的，避免误清其它系统的发光）。 */
+    private boolean stabilizationGlowTag = false;
     private boolean winTriggered = false;
     private int civilianCount = -1;
     private int killerCount = -1;
@@ -98,6 +100,7 @@ ServerTickingComponent {
         this.barrierZ = 0;
         this.revealedPlayers.clear();
         this.stabilizationTimer = -1;
+        this.stabilizationGlowTag = false;
         this.winTriggered = false;
         this.civilianCount = this.killerCount = -1;
         this.deadPlayerCount = 0;
@@ -469,7 +472,11 @@ ServerTickingComponent {
         this.player.addEffect(new MobEffectInstance(ModEffects.INVINCIBLE, 5, 0, false, false, true));
         this.player.addEffect(new MobEffectInstance(MobEffects.GLOWING, 100, 0, true, false, false));
         // 双保险：同时设置实体发光标记（随实体数据同步给所有客户端），避免仅依赖效果同步时部分客户端不描边。
-        this.player.setGlowingTag(true);
+        // 只在服务端写实体状态，避免客户端本地改共享标记造成表现不一致。
+        if (this.player.level() != null && !this.player.level().isClientSide()) {
+            this.player.setGlowingTag(true);
+            this.stabilizationGlowTag = true;
+        }
         if (this.player instanceof ServerPlayer sp) {
             Scoreboard scoreboard = sp.server.getScoreboard();
             PlayerTeam team = scoreboard.getPlayerTeam("reimu_glow");
@@ -493,7 +500,12 @@ ServerTickingComponent {
         this.player.removeEffect(ModEffects.USED_BANED);
         this.player.removeEffect(ModEffects.INVENTORY_BANED);
         this.player.removeEffect(MobEffects.GLOWING);
-        this.player.setGlowingTag(false);
+        if (this.stabilizationGlowTag) {
+            this.stabilizationGlowTag = false;
+            if (this.player.level() != null && !this.player.level().isClientSide()) {
+                this.player.setGlowingTag(false);
+            }
+        }
         if (this.player instanceof ServerPlayer sp) {
             Scoreboard scoreboard = sp.server.getScoreboard();
             PlayerTeam team = scoreboard.getPlayerTeam("reimu_glow");
@@ -519,6 +531,10 @@ ServerTickingComponent {
         if (!gameWorldComponent.isRole(this.player, ModRoles.REIMU)) {
             // 换职业后结界必须立刻关掉，否则会留下一个整局永久无敌的区域
             this.deactivateBarrier();
+            // 换职业时若仍处于神社复苏读条/发光中，也要一并收掉，避免读条和发光残留
+            if (this.stabilizationTimer > 0 || this.stabilizationGlowTag) {
+                this.stabilizeCancel();
+            }
             // If Reimu started flying and was then changed to another role, the component
             // stops ticking here; revoke the flight it granted so it cannot persist forever.
             if ((this.flyingDuration > 0 || this.jumpAllowedTicks > 0)

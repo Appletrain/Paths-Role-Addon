@@ -6,6 +6,7 @@ import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.contract.state.SafeSparseRoleSlotKey;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.game.GameUtils;
 import net.minecraft.ChatFormatting;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
@@ -39,6 +40,9 @@ public class JosukePlayerComponent
     private static final double KIRA_WARN_RADIUS = 5.0D;
     /** 感应提示的发送间隔（tick），避免每 tick 刷屏。 */
     private static final int KIRA_WARN_INTERVAL = 10;
+    /** serverTick 异常日志节流（避免故障时每 tick 刷屏）。 */
+    private static final java.util.concurrent.atomic.AtomicLong LAST_TICK_ERROR_LOG_MS =
+            new java.util.concurrent.atomic.AtomicLong(0L);
 
     public JosukePlayerComponent(Player player) {
         this.player = player;
@@ -72,7 +76,7 @@ public class JosukePlayerComponent
 
     @Override
     public void clear() {
-        if (!player.level().isClientSide()) {
+        if (player.level() != null && !player.level().isClientSide()) {
             SREArmorPlayerComponent armor = SREArmorPlayerComponent.KEY.getNullable(player);
             if (armor != null) {
                 armor.setArmor(0);
@@ -82,7 +86,7 @@ public class JosukePlayerComponent
         reviveCooldown = 0;
         if (kiraWarnActive) {
             kiraWarnActive = false;
-            player.displayClientMessage(Component.empty(), true);
+            clearKiraWarnMessage();
         }
         this.sync();
     }
@@ -93,12 +97,32 @@ public class JosukePlayerComponent
 
     @Override
     public void serverTick() {
-        var gameWorldComponent = SREGameWorldComponent.KEY.get(player.level());
+        try {
+            tickServer();
+        } catch (Throwable t) {
+            // 上游组件 tick 循环没有异常保护，这里兜底避免单个异常打断服务端玩家 tick
+            long now = System.currentTimeMillis();
+            long last = LAST_TICK_ERROR_LOG_MS.get();
+            if (now - last > 5000L && LAST_TICK_ERROR_LOG_MS.compareAndSet(last, now)) {
+                org.agmas.pathsrole.PathsRoleMod.LOGGER.warn("[pathsrole] Josuke serverTick failed for {}",
+                        player != null ? player.getUUID() : null, t);
+            }
+        }
+    }
+
+    private void tickServer() {
+        if (player == null || player.level() == null || player.level().isClientSide()) {
+            return;
+        }
+        if (!(player instanceof ServerPlayer self) || self.isRemoved() || self.hasDisconnected()) {
+            return;
+        }
+        SREGameWorldComponent gameWorldComponent = SREGameWorldComponent.KEY.getNullable(player.level());
         if (gameWorldComponent == null || !gameWorldComponent.isRunning())
             return;
         if (!gameWorldComponent.isRole(player, ModRoles.JOSUKE))
             return;
-        
+
         if (reviveCooldown > 0) {
             reviveCooldown--;
             if (reviveCooldown == 0 || reviveCooldown % 20 == 0) {
@@ -111,40 +135,53 @@ public class JosukePlayerComponent
         }
 
         // 吉良感应必须在服务端做：客户端角色表按观察者裁剪，看不到别人的杀手角色（isRole 恒 false）。
-        if (player.tickCount % KIRA_WARN_INTERVAL == 0) {
-            boolean warn = !player.hasEffect(ModEffects.SAFE_TIME) && hasKiraNearby();
+        if (self.tickCount % KIRA_WARN_INTERVAL == 0) {
+            boolean warn = !self.isSpectator()
+                    && !self.hasEffect(ModEffects.SAFE_TIME)
+                    && hasKiraNearby(gameWorldComponent, self);
             if (warn) {
-                player.displayClientMessage(
-                        Component.translatable("message.pathsrole.josuke.kira_nearby").withStyle(ChatFormatting.RED),
-                        true
-                );
+                sendActionBar(self, Component.translatable("message.pathsrole.josuke.kira_nearby")
+                        .withStyle(ChatFormatting.RED));
             } else if (kiraWarnActive) {
                 // 离开范围后清掉残留的动作栏提示
-                player.displayClientMessage(Component.empty(), true);
+                clearKiraWarnMessage();
             }
             kiraWarnActive = warn;
         }
     }
 
     /** 服务端判定：5 格内存活的吉良吉影。 */
-    private boolean hasKiraNearby() {
-        if (!(player.level() instanceof ServerLevel serverLevel)) {
-            return false;
-        }
-        var gameWorldComponent = SREGameWorldComponent.KEY.get(player.level());
-        if (gameWorldComponent == null) {
+    private boolean hasKiraNearby(SREGameWorldComponent gameWorldComponent, ServerPlayer self) {
+        if (!(self.level() instanceof ServerLevel serverLevel)) {
             return false;
         }
         double radiusSqr = KIRA_WARN_RADIUS * KIRA_WARN_RADIUS;
         for (ServerPlayer other : serverLevel.players()) {
-            if (other == player || other.isRemoved() || !other.isAlive()) {
+            if (other == null || other == self || other.isRemoved() || other.hasDisconnected() || !other.isAlive()) {
                 continue;
             }
-            if (gameWorldComponent.isRole(other, ModRoles.KIRA) && other.distanceToSqr(player) <= radiusSqr) {
+            // 与上游存活判定保持一致：旁观/创造/休息等特殊状态不算存活
+            if (!GameUtils.isPlayerAliveAndSurvival(other)) {
+                continue;
+            }
+            if (gameWorldComponent.isRole(other, ModRoles.KIRA) && other.distanceToSqr(self) <= radiusSqr) {
                 return true;
             }
         }
         return false;
+    }
+
+    private void sendActionBar(ServerPlayer self, Component message) {
+        if (self.isRemoved() || self.hasDisconnected()) {
+            return;
+        }
+        self.displayClientMessage(message, true);
+    }
+
+    private void clearKiraWarnMessage() {
+        if (player instanceof ServerPlayer sp && !sp.isRemoved() && !sp.hasDisconnected()) {
+            sp.displayClientMessage(Component.empty(), true);
+        }
     }
 
     @Override
