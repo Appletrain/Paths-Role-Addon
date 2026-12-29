@@ -2,7 +2,6 @@ package org.agmas.pathsrole.game.roles.paths.abundance.dango;
 
 import io.wifi.starrailexpress.api.SRERole;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
-import io.wifi.starrailexpress.cca.SREPlayerMoodComponent;
 import io.wifi.starrailexpress.event.OnKillPlayerTriggered;
 import io.wifi.starrailexpress.event.OnPlayerKilledPlayer;
 import io.wifi.starrailexpress.event.OnPlayerKilledPlayerIdentifier;
@@ -83,13 +82,13 @@ public final class DangoKillSettlement {
         // 上游 GameMode.killPlayer 在奖励段之前会执行击杀/死亡角色钩子与队伍击杀事件
         DangoUpstream.invokeUpstream(killerRole, "onKill", victim, false, killer, reason);
         DangoUpstream.invokeUpstream(victimRole, "onDeath", victim, false, killer, reason, false);
-        // 无辜者阵营击杀“跟随平民 / 无阵营”的团子：团子在规则上算无辜者，走上游 OnTeammateKilledTeammate 会被
-        // XiaoNaoHandler 按“误杀平民”直接处死击杀者（小脑惩罚）。这里对整个无辜者阵营豁免该处死，改为轻量惩罚：
-        // 只掉枪 + 理智清零（由 scheduleInnocentKillerMistakePenalty 延迟 1 tick 执行）。
-        // 团子跟随杀手/杀手中立阵营时不算无辜者，第三分支的 victimRole.isInnocent() 为 false，不会触发队友误杀事件，
-        // 效果等同于直接击杀杀手：没有小脑惩罚，也不会掉枪或清空理智。
-        if (isInnocentFactionKillOnInnocentDango(killerRole, victim)) {
-            scheduleInnocentKillerMistakePenalty(killer);
+        // 无辜者阵营（平民 + 警长/治安官类）击杀“跟随平民 / 无阵营”的团子：团子在规则上算无辜者，走上游
+        // OnTeammateKilledTeammate 会被 XiaoNaoHandler 按“误杀平民”直接处死击杀者（小脑惩罚）。这里对整个
+        // 无辜者阵营豁免该处死，只保留掉枪（掉落后 20 秒内不可拾取），不再清空理智。
+        // 团子跟随杀手/杀手中立/特殊中立时不算无辜者，第三分支的 victimRole.isInnocent() 为 false，
+        // 不会触发队友误杀事件，效果等同于直接击杀杀手：没有小脑惩罚，也不会掉枪。
+        if (isInnocentFactionKillOnInnocentDango(killer, victim)) {
+            scheduleInnocentKillerGunDropPenalty(killer);
         } else if (killerRole.canUseKiller() && victimRole.canUseKiller()) {
             OnTeammateKilledTeammate.EVENT.invoker().playerKilled(victim, killer, false, reason);
         } else if (killerRole.isInnocent() && victimRole.isInnocent()) {
@@ -170,24 +169,30 @@ public final class DangoKillSettlement {
     }
 
     // ============================================================
-    // 无辜者阵营击杀“跟随平民 / 无阵营”团子：豁免小脑处死，只掉枪 + 理智清零
+    // 无辜者阵营击杀“跟随平民 / 无阵营”团子：豁免小脑处死，只掉枪（20 秒不可拾取）
     // ============================================================
+
+    /** 掉落后禁止拾取的时长：20 秒（对齐上游 20 tick/秒 的换算规范）。 */
+    private static final int MISTAKE_GUN_PICKUP_LOCK_TICKS = 20 * 20;
 
     /**
      * 是否属于“无辜者阵营击杀当前为无阵营（{@code FACTION_NONE}）或跟随平民阵营
      * （{@code FACTION_CIVILIAN}）的团子”。
      *
+     * <p>击杀者口径与上游无辜者阵营一致：{@code isInnocent() || isVigilanteTeam()}（含警长/治安官类），
+     * 并排除杀手阵营（含被转化者）、杀手中立与特殊中立（见 {@link DangoEvents#isInnocentCamp}）。
+     *
      * <p>这两类团子的 {@code isInnocent()} 为 true，因此上游击杀链会触发
      * {@code OnTeammateKilledTeammate(isInnocent=true)}，被 {@code XiaoNaoHandler} 按“误杀平民”
-     * 直接处死击杀者（小脑惩罚）。按要求这里对整个无辜者阵营豁免该处死，只保留掉枪 + 理智清零的轻量惩罚。
+     * 直接处死击杀者（小脑惩罚）。按要求这里对无辜者阵营豁免该处死，只保留掉枪（20 秒不可拾取）。
      *
-     * <p>边界：团子跟随杀手 / 杀手中立 / 中立阵营时，{@code victimRole.isInnocent()} 为 false，
-     * 本方法返回 false，击杀链不会触发队友误杀事件，等同于正常击杀杀手：无小脑惩罚、不掉枪、不清理智。
+     * <p>边界：团子跟随杀手 / 杀手中立 / 特殊中立阵营时，{@code victimRole.isInnocent()} 为 false，
+     * 本方法返回 false，击杀链不会触发队友误杀事件，等同于正常击杀杀手：无小脑惩罚、不掉枪。
      * 本规则只作用于团子被击倒的结算路径，不会影响其他角色被击杀时的上游判定。
      */
-    private static boolean isInnocentFactionKillOnInnocentDango(@Nullable SRERole killerRole, @Nullable ServerPlayer victim) {
-        if (killerRole == null || victim == null) return false;
-        if (!killerRole.isInnocent()) return false;
+    private static boolean isInnocentFactionKillOnInnocentDango(@Nullable ServerPlayer killer, @Nullable ServerPlayer victim) {
+        if (killer == null || victim == null) return false;
+        if (!DangoEvents.isInnocentCamp(killer)) return false;
         DangoPlayerComponent comp = DangoEvents.peek(victim);
         if (comp == null || comp.isReleased()) return false;
         int faction = comp.getFactionKind();
@@ -196,10 +201,11 @@ public final class DangoKillSettlement {
 
     /**
      * 无辜者阵营误杀团子的轻量惩罚：延迟 1 tick 复刻上游 {@code GunShootPayload} 的掉枪段——
-     * 优先清掉主手枪，否则从背包/物品栏清一把左轮；有枪掉落时按上游参数设置 10 tick 拾取延迟、
-     * 记录投掷者并通知客户端清掉主手预测（{@code GunDropPayload}）；无论是否掉出枪都把理智清零。
+     * 优先清掉主手枪，否则从背包/物品栏清一把左轮；掉落后设置 20 秒拾取延迟，并通知客户端清掉主手预测
+     * （{@code GunDropPayload}）。不修改心情/理智，也不调用 {@code setThrower}：上游 {@code ItemEntityMixin}
+     * 会永久禁止投掷者拾取自己掉落的枪，而这里只要求“20 秒内无法拾枪”，到期后按上游常规拾取规则处理。
      */
-    private static void scheduleInnocentKillerMistakePenalty(@Nullable ServerPlayer killer) {
+    private static void scheduleInnocentKillerGunDropPenalty(@Nullable ServerPlayer killer) {
         if (killer == null || killer.isRemoved() || killer.level() == null || killer.level().isClientSide()) return;
         try {
             GameUtils.serverAsynTaskLists.add(new ServerTaskInfoClasses.SchedulerTask(1, () -> {
@@ -216,19 +222,17 @@ public final class DangoKillSettlement {
                     if (dropped) {
                         ItemEntity item = killer.drop(new ItemStack(TMMItems.REVOLVER), false, false);
                         if (item != null) {
-                            item.setPickUpDelay(10);
-                            item.setThrower(killer);
+                            item.setPickUpDelay(MISTAKE_GUN_PICKUP_LOCK_TICKS);
                         }
                         sendGunDropPayloadSafely(killer);
                     }
-                    SREPlayerMoodComponent.KEY.get(killer).setMood(0);
                 } catch (Throwable t) {
-                    PathsRoleMod.LOGGER.warn("[pathsrole] innocent killer dango mistake penalty failed for {}",
+                    PathsRoleMod.LOGGER.warn("[pathsrole] innocent killer dango gun drop penalty failed for {}",
                             killer.getUUID(), t);
                 }
             }));
         } catch (Throwable t) {
-            PathsRoleMod.LOGGER.warn("[pathsrole] failed to schedule innocent killer dango mistake penalty for {}",
+            PathsRoleMod.LOGGER.warn("[pathsrole] failed to schedule innocent killer dango gun drop penalty for {}",
                     killer.getUUID(), t);
         }
     }

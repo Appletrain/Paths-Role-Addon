@@ -328,11 +328,29 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     /**
      * 上游 GunShootPayload 命中玩家时会调用 AllowShootRevolverDrop.EVENT；返回 TRUE 后上游在下一 tick
      * 调度「清掉手上的枪并掉落 + GunDropPayload + SREPlayerMoodComponent.setMood(0)」，与误杀无辜者同款惩罚。
-     * 团子规则：射击者是无辜者、被命中的是进行中团子且当前无阵营或跟随平民阵营时强制触发；其余一律 PASS，
-     * 不干扰上游默认的 shouldDropRevolver 判定与其它模组的掉枪规则。
+     * 团子规则：射击者属于无辜者阵营（平民 + 警长/治安官类，排除杀手阵营与特殊中立）、被命中的是进行中团子
+     * 且当前无阵营或跟随平民阵营时强制触发；其余一律 PASS，不干扰上游默认的 shouldDropRevolver 判定与其它模组的掉枪规则。
      */
     private static void registerInnocentGunDropPenalty() {
         AllowShootRevolverDrop.EVENT.register(DangoEvents::dangoInnocentGunDrop);
+    }
+
+    /**
+     * 服务端判定某玩家是否属于「无辜者阵营」：平民 + 警长/治安官类（{@code isInnocent} 或 {@code isVigilanteTeam}），
+     * 与上游 {@code RoundTextRenderer} / {@code UndeadEntity} 的阵营并集口径一致；
+     * 显式排除杀手阵营（含被转化者）、杀手中立与特殊中立，避免角色配置重叠时误判。
+     * 必须用服务端角色表，不能用客户端按观察者裁剪过的角色视图。
+     */
+    public static boolean isInnocentCamp(@Nullable ServerPlayer player) {
+        if (player == null || player.isRemoved() || player.isSpectator()
+                || player.level() == null || player.level().isClientSide()) return false;
+        SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(player.level());
+        if (game == null) return false;
+        SRERole role = game.getRole(player);
+        if (role == null) return false;
+        if (role.canUseKiller() || role.isKillerTeam() || role.isNeutrals()) return false;
+        if (game.isKillerTeam(player)) return false;
+        return role.isInnocent() || role.isVigilanteTeam();
     }
 
     private static TrueFalseResult dangoInnocentGunDrop(@Nullable Player shooter, @Nullable Player target) {
@@ -364,7 +382,8 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
                 && faction != DangoPlayerComponent.FACTION_CIVILIAN) return TrueFalseResult.PASS;
         SREGameWorldComponent game = SREGameWorldComponent.KEY.getNullable(gunner.level());
         if (game == null || !game.isRunning()) return TrueFalseResult.PASS;
-        if (!game.isInnocent(gunner)) return TrueFalseResult.PASS;
+        // 无辜者阵营（含警长类），排除杀手阵营（含被转化者）与特殊中立
+        if (!isInnocentCamp(gunner)) return TrueFalseResult.PASS;
         return TrueFalseResult.TRUE;
     }
 
