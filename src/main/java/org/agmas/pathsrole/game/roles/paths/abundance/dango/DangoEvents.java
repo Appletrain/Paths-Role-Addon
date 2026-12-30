@@ -120,6 +120,10 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     /** 全局 Fabric 事件监听只注册一次（Fabric Event.register 不去重，重复 commit 会导致 beforeKill 等重复执行）。 */
     private static final AtomicBoolean EVENTS_REGISTERED = new AtomicBoolean(false);
 
+    /** 上游垃圾桶方块：直接销毁手持物品（不经过丢弃/脱离链路），不在 role-api 中，按类名判定。 */
+    private static final String TRASH_CAN_BLOCK_CLASS =
+            "org.agmas.noellesroles.content.block.scene.TrashCanBlock";
+
     private DangoEvents() {
     }
 
@@ -294,25 +298,26 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     private static void registerDangoItemProtectionEvents() {
         UseEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
             if (player == null || world == null || hand == null || entity == null) return InteractionResult.PASS;
-            if (world.isClientSide()) return InteractionResult.PASS;
             if (!(entity instanceof ItemFrame) && !(entity instanceof ArmorStand)) return InteractionResult.PASS;
             ItemStack held = player.getItemInHand(hand);
             if (!DangoItems.isDangoStack(held) && !DangoItems.containsDangoDeep(held)) return InteractionResult.PASS;
-            if (player instanceof ServerPlayer sp) {
+            // 客户端同样返回 FAIL，避免本地先预测把物品放进展示框/盔甲架再被服务端回滚
+            if (!world.isClientSide() && player instanceof ServerPlayer sp) {
                 sp.displayClientMessage(Component.translatable("message.pathsrole.dango.storage_blocked"), true);
             }
             return InteractionResult.FAIL;
         });
         UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
             if (player == null || world == null || hand == null || hitResult == null) return InteractionResult.PASS;
-            if (world.isClientSide()) return InteractionResult.PASS;
             ItemStack held = player.getItemInHand(hand);
             if (!DangoItems.isDangoStack(held) && !DangoItems.containsDangoDeep(held)) return InteractionResult.PASS;
             BlockState state = world.getBlockState(hitResult.getBlockPos());
-            if (!(state.getBlock() instanceof io.wifi.starrailexpress.content.block.PlatterBlock)) {
-                return InteractionResult.PASS;
-            }
-            if (player instanceof ServerPlayer sp) {
+            // 上游餐盘（含食物/饮料托盘）会收走主手物品；垃圾桶会直接销毁可销毁物品
+            // （团子形态物品被销毁不会触发脱离/清理链路，必须提前拦截）
+            boolean takesHeldItem = state.getBlock() instanceof io.wifi.starrailexpress.content.block.PlatterBlock
+                    || isClassName(state.getBlock().getClass(), TRASH_CAN_BLOCK_CLASS);
+            if (!takesHeldItem) return InteractionResult.PASS;
+            if (!world.isClientSide() && player instanceof ServerPlayer sp) {
                 sp.displayClientMessage(Component.translatable("message.pathsrole.dango.storage_blocked"), true);
             }
             return InteractionResult.FAIL;
@@ -332,6 +337,15 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
                 PathsRoleMod.LOGGER.warn("[pathsrole] dango server sweep failed", t);
             }
         });
+    }
+
+    /** 上游未导出类的按类名判定（沿父类链，兼容子类；class 为 null 时安全返回 false）。 */
+    private static boolean isClassName(@Nullable Class<?> cls, @Nullable String className) {
+        if (cls == null || className == null) return false;
+        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
+            if (className.equals(c.getName())) return true;
+        }
+        return false;
     }
 
     /**

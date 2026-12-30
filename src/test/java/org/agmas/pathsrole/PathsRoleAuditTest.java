@@ -649,6 +649,14 @@ class PathsRoleAuditTest {
         assertTrue(events.contains("PlatterBlock"));
         assertTrue(events.contains("instanceof ItemFrame"));
         assertTrue(events.contains("instanceof ArmorStand"));
+        // 垃圾桶会直接销毁手持物品：提前拦截，避免团子形态物品被销毁后脱离链路未触发
+        assertTrue(events.contains("TRASH_CAN_BLOCK_CLASS"));
+        assertTrue(events.contains("org.agmas.noellesroles.content.block.scene.TrashCanBlock"));
+        assertTrue(events.contains("isClassName(state.getBlock().getClass(), TRASH_CAN_BLOCK_CLASS)"));
+        // 已有展示框/盔甲架/非玩家生物装备槽里的团子残留也要被巡检剥离
+        assertTrue(items.contains("instanceof ItemFrame"));
+        assertTrue(items.contains("instanceof LivingEntity"));
+        assertTrue(items.contains("living.setItemSlot(slot"));
 
         String modRoles = Files.readString(root.resolve("init/ModRoles.java"));
         assertTrue(modRoles.contains("DANGO_BECOME_LOCKPICK_SKILL_ID = PathsRoleMod.id(\"dango_become_lockpick\")"));
@@ -709,6 +717,8 @@ class PathsRoleAuditTest {
         assertTrue(zh.has("skill.pathsrole.dango.ready.lockpick"));
         assertTrue(zh.has("message.pathsrole.dango.storage_blocked"));
         assertTrue(en.has("message.pathsrole.dango.storage_blocked"));
+        assertTrue(zh.get("message.pathsrole.dango.storage_blocked").getAsString().contains("垃圾桶"));
+        assertTrue(en.get("message.pathsrole.dango.storage_blocked").getAsString().contains("trash cans"));
         assertTrue(en.has("skill.pathsrole.dango.ready.lockpick"));
         assertTrue(zh.has("skill.pathsrole.dango.held_switch.lockpick"));
         assertTrue(en.has("skill.pathsrole.dango.held_switch.lockpick"));

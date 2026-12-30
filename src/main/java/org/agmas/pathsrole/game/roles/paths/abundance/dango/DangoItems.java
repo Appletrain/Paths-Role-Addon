@@ -13,8 +13,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.Item;
@@ -1001,6 +1005,30 @@ public final class DangoItems {
             } else {
                 Tag saved = attached.save(registries);
                 writeFieldCached(entity, PIGEON_ATTACHMENT_FIELD, saved instanceof CompoundTag ct ? ct : null);
+            }
+            return;
+        }
+        // 展示框（含荧光展示框）里已放入的团子物品/夹带团子的载体：剥离并补回合法持有者或销毁
+        if (entity instanceof ItemFrame frame) {
+            ItemStack frameStack = frame.getItem();
+            if (frameStack == null || frameStack.isEmpty()) return;
+            if (!isDangoStack(frameStack) && !containsDangoDeep(frameStack)) return;
+            List<ItemStack> extracted = new ArrayList<>();
+            boolean changed = stripNestedDango(frameStack, registries, extracted, 0);
+            if (!extracted.isEmpty()) recoverOrDiscardAll(server, extracted);
+            if (changed) frame.setItem(frameStack.isEmpty() ? ItemStack.EMPTY : frameStack);
+            return;
+        }
+        // 盔甲架以及会拾取/叼走物品的生物：装备槽里直接持有或夹带团子物品时剥离回收（玩家由 sweepPlayer 处理）
+        if (entity instanceof LivingEntity living && !(entity instanceof Player)) {
+            for (EquipmentSlot slot : EquipmentSlot.values()) {
+                ItemStack equipped = living.getItemBySlot(slot);
+                if (equipped == null || equipped.isEmpty()) continue;
+                if (!isDangoStack(equipped) && !containsDangoDeep(equipped)) continue;
+                List<ItemStack> extracted = new ArrayList<>();
+                boolean changed = stripNestedDango(equipped, registries, extracted, 0);
+                if (!extracted.isEmpty()) recoverOrDiscardAll(server, extracted);
+                if (changed) living.setItemSlot(slot, equipped.isEmpty() ? ItemStack.EMPTY : equipped);
             }
         }
     }

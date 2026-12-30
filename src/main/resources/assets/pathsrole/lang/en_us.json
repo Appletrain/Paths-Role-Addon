@@ -460,5 +460,5 @@
   "message.pathsrole.dango.carry_cooldown": "You carried Dango too often; wait %ss before carrying again (personal cooldown, others can still carry)",
   "message.pathsrole.dango.faction_wiped": "Your followed faction has been wiped out; Dango shatters (revives after 100s and can bond with a new faction)",
   "message.pathsrole.dango.ready.timeout": "Become knife/shield/lockpick pickup window timed out: form skills are on 30s cooldown",
-  "message.pathsrole.dango.storage_blocked": "Dango form items cannot be put into bundles, mail, containers or display objects"
+  "message.pathsrole.dango.storage_blocked": "Dango form items cannot be put into bundles, mail, containers, display objects or trash cans"
 }
