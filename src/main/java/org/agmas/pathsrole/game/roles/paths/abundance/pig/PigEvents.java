@@ -34,6 +34,7 @@ import io.wifi.starrailexpress.event.OnShieldBroken;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.Event;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
@@ -104,6 +105,10 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
         QuestEvents.MODIFY_TASK_WEIGHT.register((player, task, current) ->
                 isPigTaskRestricted(player) && !isAllowedPigTaskName(task) ? 0F : current);
 
+        // 被诅咒变成猪的玩家角色仍是原职业，上游技能执行前会统一询问 ALLOW_SKILL_USE（RoleSkill.beginUse），
+        // 这里直接封掉其原职业技能（真猪走 PIG 角色自己的技能，不受影响）。
+        QuestEvents.ALLOW_SKILL_USE.register(player -> !isCursedPig(player));
+
         // 护甲可被穿透的死亡原因：猪猪掉出列车和AFK死亡不保护
         ArmorRules.canStickArmor.add((deathInfo -> {
             if (deathInfo == null || deathInfo.deathReason() == null)
@@ -160,31 +165,11 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
         });
 
         // ==================== 阻止猪猪所有交互行为 ====================
-
-        // 1. 阻止猪猪使用物品（空气右键）
-        UseItemCallback.EVENT.register((player, world, hand) ->
-                alternateForm(player)
-                        ? useItemInForm(player, world, hand) : InteractionResultHolder.pass(player.getItemInHand(hand)));
-
-        // 2. 阻止猪猪右键方块（放置/使用方块），但允许右键床睡觉
-        UseBlockCallback.EVENT.register((player, world, hand, hitResult) ->
-                alternateForm(player)
-                        ? useBlockInForm(player, world, hand, hitResult) : InteractionResult.PASS);
-
-        // 3. 阻止猪猪破坏方块
-        AttackBlockCallback.EVENT.register((player, world, hand, pos, direction) ->
-                alternateForm(player)
-                        ? attackBlockInForm(player, world, hand, pos) : InteractionResult.PASS);
-
-        // 4. 阻止猪猪攻击实体
-        AttackEntityCallback.EVENT.register((player, world, hand, entity, hit) ->
-                alternateForm(player)
-                        ? attackEntityInForm(player, world, hand, entity) : InteractionResult.PASS);
-
-        // 猪猪不能右键实体（但其他玩家仍可喂食猪猪）
-        UseEntityCallback.EVENT.register((player, world, hand, entity, hit) ->
-                alternateForm(player) || (entity instanceof Player target && alternateForm(target))
-                        ? useEntityInForm(player, world, hand, entity) : InteractionResult.PASS);
+        // 上游 habitrain-core 的 RoleEventDispatcher 在核心初始化时就把自己的交互监听挂在了默认阶段（fabric:default），
+        // 而 Fabric 交互事件是「首个非 PASS 结果生效」。若猪的监听也挂在默认阶段，原职业自己的交互钩子
+        // （吉良贴炸弹、仗助拳击/复活、紫菀乞讨等）会先返回非 PASS 把事件吃掉，猪的拦截根本轮不到。
+        // 这里把猪的 5 个交互监听挂到独立阶段并声明排在 default 之前，确保猪形态（含被诅咒变猪）的拦截永远先判。
+        registerPigInteractionGuards();
 
         // 每局开始时清空追踪，防止上局猪的 UUID 残留到新局
         net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
@@ -925,6 +910,41 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
         PIG_SHIELD_BREAK_COUNT.clear();
         LAST_SHIELD_BREAK_TICK.clear();
         SAVED_PIG_STATES.clear();
+    }
+
+    /** 猪交互拦截专用事件阶段：显式声明排在 Fabric 默认阶段（上游 RoleEventDispatcher 的监听所在）之前。 */
+    private static final ResourceLocation PIG_INTERCEPT_PHASE = PathsRoleMod.id("pig_intercept");
+
+    private static <T> void registerBeforeDefault(Event<T> event, T listener) {
+        event.register(PIG_INTERCEPT_PHASE, listener);
+        event.addPhaseOrdering(PIG_INTERCEPT_PHASE, Event.DEFAULT_PHASE);
+    }
+
+    private static void registerPigInteractionGuards() {
+        // 1. 阻止猪猪使用物品（空气右键）
+        registerBeforeDefault(UseItemCallback.EVENT, (player, world, hand) ->
+                alternateForm(player)
+                        ? useItemInForm(player, world, hand) : InteractionResultHolder.pass(player.getItemInHand(hand)));
+
+        // 2. 阻止猪猪右键方块（放置/使用方块），但允许右键床睡觉
+        registerBeforeDefault(UseBlockCallback.EVENT, (player, world, hand, hitResult) ->
+                alternateForm(player)
+                        ? useBlockInForm(player, world, hand, hitResult) : InteractionResult.PASS);
+
+        // 3. 阻止猪猪破坏方块
+        registerBeforeDefault(AttackBlockCallback.EVENT, (player, world, hand, pos, direction) ->
+                alternateForm(player)
+                        ? attackBlockInForm(player, world, hand, pos) : InteractionResult.PASS);
+
+        // 4. 阻止猪猪攻击实体
+        registerBeforeDefault(AttackEntityCallback.EVENT, (player, world, hand, entity, hit) ->
+                alternateForm(player)
+                        ? attackEntityInForm(player, world, hand, entity) : InteractionResult.PASS);
+
+        // 5. 猪猪不能右键实体（但其他玩家仍可喂食猪猪）
+        registerBeforeDefault(UseEntityCallback.EVENT, (player, world, hand, entity, hit) ->
+                alternateForm(player) || (entity instanceof Player target && alternateForm(target))
+                        ? useEntityInForm(player, world, hand, entity) : InteractionResult.PASS);
     }
 
     private static boolean alternateForm(Player player) {

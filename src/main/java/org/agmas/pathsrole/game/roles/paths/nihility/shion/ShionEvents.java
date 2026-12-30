@@ -52,6 +52,7 @@ import org.agmas.harpymodloader.modifiers.HMLModifiers;
 import org.agmas.noellesroles.game.modifier.NRModifiers;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.cca.PathsroleComponents;
+import org.agmas.pathsrole.game.roles.paths.abundance.pig.PigEvents;
 import org.agmas.pathsrole.init.ModItems;
 import org.agmas.pathsrole.init.ModBlocks;
 import org.agmas.pathsrole.init.ModRoles;
@@ -748,6 +749,8 @@ public class ShionEvents implements RoleCombatHooks, RoleLifecycleHooks, RoleInt
         Level level = holder.level();
         if (level.isClientSide()) return InteractionResult.PASS;
         if (!(player instanceof ServerPlayer shion)) return InteractionResult.PASS;
+        // 被诅咒成猪：原职业技能（乞讨碗/坐下交互）禁用，交回猪的交互拦截继续处理
+        if (PigEvents.isCursedPig(shion)) return InteractionResult.PASS;
         if (!(entity instanceof Player target)) return InteractionResult.PASS;
         if (hand != InteractionHand.MAIN_HAND) return InteractionResult.PASS;
 
@@ -866,6 +869,7 @@ public class ShionEvents implements RoleCombatHooks, RoleLifecycleHooks, RoleInt
 
     @Override
     public InteractionResult attackEntity(ServerPlayer player, Entity target, InteractionHand hand, RoleHookContext ctx) {
+        if (PigEvents.isCursedPig(player)) return InteractionResult.PASS;
         return target instanceof Player && isSittingShion(player) ? InteractionResult.FAIL : InteractionResult.PASS;
     }
 

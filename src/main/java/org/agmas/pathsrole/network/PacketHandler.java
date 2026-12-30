@@ -22,6 +22,7 @@ import org.agmas.noellesroles.init.ModEffects;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.compat.HabiCoreTargetGuardCompat;
+import org.agmas.pathsrole.game.roles.paths.abundance.pig.PigEvents;
 import org.agmas.pathsrole.content.entity.SheerHeartEntity;
 import org.agmas.pathsrole.game.roles.paths.elation.kira.KiraPlayerComponent;
 import org.agmas.pathsrole.init.ModItems;
@@ -82,6 +83,10 @@ public class PacketHandler {
                 if (player == null || player.level().isClientSide()) {
                     return;
                 }
+                // 被诅咒成猪后禁止发动原职业技能（Kira 的标记/引爆走独立 C2S 包，不经过 RoleSkill 统一入口）
+                if (PigEvents.isCursedPig(player)) {
+                    return;
+                }
                 // 死亡/旁观后角色仍然挂在身上，必须显式拦掉，否则死后照样能标记和点杀
                 if (!PlayerParticipation.isActive(player) || player.hasEffect(ModEffects.SKILL_BANED)) {
                     return;
@@ -134,6 +139,10 @@ public class PacketHandler {
             context.server().execute(() -> {
                 ServerPlayer player = context.player();
                 if (player == null || player.level().isClientSide()) {
+                    return;
+                }
+                // 被诅咒成猪后禁止发动原职业技能（仗助的治疗/复活走独立 C2S 包，不经过 RoleSkill 统一入口）
+                if (PigEvents.isCursedPig(player)) {
                     return;
                 }
                 SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.get(player.level());

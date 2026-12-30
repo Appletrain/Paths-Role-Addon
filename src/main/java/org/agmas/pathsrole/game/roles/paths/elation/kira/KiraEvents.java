@@ -39,6 +39,7 @@ import net.minecraft.world.entity.player.Player;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.compat.HabiCoreTargetGuardCompat;
 import org.agmas.pathsrole.game.roles.paths.abundance.josuke.JosukeFistPunchHandler;
+import org.agmas.pathsrole.game.roles.paths.abundance.pig.PigEvents;
 import org.agmas.pathsrole.init.ModRoles;
 import org.agmas.pathsrole.init.ModSounds;
 import org.agmas.noellesroles.init.ModEffects;
@@ -116,6 +117,11 @@ public class KiraEvents implements RoleCombatHooks, RoleInteractionHooks, RoleWi
         if (!(player instanceof ServerPlayer serverPlayer)) return net.minecraft.world.InteractionResult.PASS;
         if (level.isClientSide()) return net.minecraft.world.InteractionResult.PASS;
         if (hand != net.minecraft.world.InteractionHand.MAIN_HAND || !player.getMainHandItem().isEmpty()) {
+            return net.minecraft.world.InteractionResult.PASS;
+        }
+
+        // 被诅咒成猪：原职业技能（贴炸弹标记）禁用，交回猪的交互拦截继续处理
+        if (PigEvents.isCursedPig(player)) {
             return net.minecraft.world.InteractionResult.PASS;
         }
 

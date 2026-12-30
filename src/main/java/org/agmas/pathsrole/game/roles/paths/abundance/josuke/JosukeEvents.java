@@ -19,6 +19,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import org.agmas.noellesroles.component.DeathPenaltyComponent;
 import org.agmas.noellesroles.component.ModComponents;
+import org.agmas.pathsrole.game.roles.paths.abundance.pig.PigEvents;
 
 public class JosukeEvents implements RoleCombatHooks, RoleInteractionHooks, RoleLifecycleHooks {
     private static final int PENALTY_DURATION_TICKS = 30 * 20;
@@ -41,14 +42,16 @@ public class JosukeEvents implements RoleCombatHooks, RoleInteractionHooks, Role
     }
 
     @Override public Decision allowPunching(ServerPlayer player, RoleHookContext ctx) {
-        return JosukeFistPunchHandler.canPunch(player) ? Decision.ALLOW : Decision.PASS;
+        return !PigEvents.isCursedPig(player) && JosukeFistPunchHandler.canPunch(player) ? Decision.ALLOW : Decision.PASS;
     }
 
     @Override public InteractionResult attackEntity(ServerPlayer player, Entity target, InteractionHand hand, RoleHookContext ctx) {
+        if (PigEvents.isCursedPig(player)) return InteractionResult.PASS;
         return JosukeFistPunchHandler.onEntityDamaged(player, player.level(), hand, target, null);
     }
 
     @Override public InteractionResult useEntity(ServerPlayer player, Entity target, InteractionHand hand, RoleHookContext ctx) {
+        if (PigEvents.isCursedPig(player)) return InteractionResult.PASS;
         return JosukeSkillHandler.revive(player, target);
     }
 
