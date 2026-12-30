@@ -111,7 +111,8 @@ final class PigFormRenderer {
         pm.setupAnim(null, limbSwing, limbSwingAmount, ageInTicks, 0, 0);
 
         PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(player);
-        boolean sleeping = comp != null && comp.isInPigForm() && comp.isSleeping();
+        // 只有落地进入正式睡眠才播放趴睡姿态；空中正在下落时保持站姿，落地后才趴下
+        boolean sleeping = comp != null && comp.isInPigForm() && comp.isSleepLanded();
         float sleepProgress = updateSleepProgress(player.getUUID(), sleeping);
 
         // setupAnim 每次都会重写腿/头旋转；基准值在每个渲染帧开始时保存，睡觉姿态只在当帧叠加并在 finally 还原

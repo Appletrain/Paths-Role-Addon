@@ -354,16 +354,22 @@ class PathsRoleAuditTest {
         List<String> pigComp = extractConstantPoolUtf8(pigCompClass);
         for (String symbol : List.of("hasWinTriggered", "markWinTriggered", "persistentWinTriggered",
                 "resetRoundState", "SLEEP_DURATION_TICKS", "SleepTask", "timer", "isSleeping",
-                "startSleep", "cancelSleeping", "tickSleep")) {
+                "isSleepLanded", "SleepLanded", "startSleep", "cancelSleeping", "tickSleep")) {
             assertTrue(pigComp.stream().anyMatch(value -> value.contains(symbol)),
                     "PigPlayerComponent missing " + symbol);
         }
+        String pigCompSource = Files.readString(
+                projectDir.resolve("src/main/java/org/agmas/pathsrole/game/roles/paths/abundance/pig/PigPlayerComponent.java"));
+        assertTrue(pigCompSource.contains("SLEEP_DURATION_TICKS = 40 * 20"),
+                "Pig sleep duration must be 40 seconds (800 ticks)");
+        assertTrue(pigCompSource.contains("!sp.onGround() && !sp.isPassenger()"),
+                "Pig sleep must wait until landing on the ground before counting down");
 
         List<String> pigEvents = extractConstantPoolUtf8(pigEventsClass);
         for (String symbol : List.of("OnGameEnd", "ALLOW_DAMAGE", "AllowPlayerDeath", "BEFORE_KILL",
                 "LOCK_TRAVEL", "INPUT_FROZEN", "LOCK_INVENTORY", "IMMUNE_TO_MELEE",
                 "allowDeath", "allowDeathByKiller", "afterShieldAllowDeath", "afterShieldAllowDeathByKiller",
-                "useSleepSkill", "isSleepingPig", "markWinTriggered", "cancelSleeping",
+                "useSleepSkill", "isSleepingPig", "isSleepLandedPig", "markWinTriggered", "cancelSleeping",
                 "sleep_no_feed", "FELL_OUT_OF_TRAIN", "LOOSE_END", "SleepTask")) {
             assertTrue(pigEvents.stream().anyMatch(value -> value.contains(symbol)),
                     "PigEvents missing " + symbol);
@@ -371,7 +377,7 @@ class PathsRoleAuditTest {
 
         // 睡觉动画必须使用腿/头字段且保留原基准变换
         List<String> renderer = extractConstantPoolUtf8(rendererClass);
-        for (String symbol : List.of("isSleeping", "SLEEP_LEG_FOLD_RAD", "SLEEP_DROP_PX",
+        for (String symbol : List.of("isSleepLanded", "SLEEP_LEG_FOLD_RAD", "SLEEP_DROP_PX",
                 "SLEEP_HEAD_PITCH_RAD", "rightFrontLeg", "leftFrontLeg", "rightHindLeg",
                 "leftHindLeg", "PigFormOffsets")) {
             assertTrue(renderer.stream().anyMatch(value -> value.contains(symbol)),
@@ -379,6 +385,8 @@ class PathsRoleAuditTest {
         }
         String rendererSource = Files.readString(
                 projectDir.resolve("src/main/java/org/agmas/pathsrole/client/PigFormRenderer.java"));
+        assertTrue(rendererSource.contains("comp.isSleepLanded()"),
+                "PigFormRenderer must only show the lying pose after landing");
         for (String baseline : List.of("poseStack.scale(bodyScale, bodyScale, bodyScale);",
                 "poseStack.mulPose(Axis.XP.rotationDegrees(180));",
                 "poseStack.translate(0, -1.4, 0);",
@@ -425,8 +433,14 @@ class PathsRoleAuditTest {
         }
         String zhDetail = zh.get("role.pathsrole.pig.detail").getAsString();
         String enDetail = en.get("role.pathsrole.pig.detail").getAsString();
-        assertTrue(zhDetail.contains("30秒") && zhDetail.contains("60秒") && zhDetail.contains("低于4层"));
-        assertTrue(enDetail.contains("30s") && enDetail.contains("60s") && enDetail.contains("fewer than 4 shield"));
+        assertTrue(zhDetail.contains("40秒") && zhDetail.contains("60秒") && zhDetail.contains("低于4层")
+                        && zhDetail.contains("落地"),
+                "zh pig detail must describe the 40s ground-landing sleep");
+        assertTrue(enDetail.contains("40s") && enDetail.contains("60s") && enDetail.contains("fewer than 4 shield")
+                        && enDetail.contains("ground"),
+                "en pig detail must describe the 40s ground-landing sleep");
+        assertFalse(zhDetail.contains("睡30秒"), "zh pig detail still mentions 30s sleep");
+        assertFalse(enDetail.contains("sleep for 30s"), "en pig detail still mentions 30s sleep");
     }
 
     @Test

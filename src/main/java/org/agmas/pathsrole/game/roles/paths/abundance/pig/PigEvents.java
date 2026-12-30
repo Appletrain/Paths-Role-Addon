@@ -105,7 +105,7 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
             if (alternateForm(player)) clearPigForm(player, reason);
         });
 
-        // ==================== 丰饶猪睡觉：30 秒无敌、不可喂食、锁定移动 ====================
+        // ==================== 丰饶猪睡觉：40 秒无敌、不可喂食、锁定移动（空中先落到地面再开始） ====================
         ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
             if (entity == null || entity.level() == null || entity.level().isClientSide()) return true;
             if (entity instanceof Player sleepingPig && isSleepingPig(sleepingPig)) return false;
@@ -125,7 +125,8 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
             }
             return attempt;
         });
-        RoleBehaviorEvents.LOCK_TRAVEL.register(PigEvents::isSleepingPig);
+        // 只有落地后才锁 travel；空中触发睡眠时保持重力让猪自然落到地面（LOCK_TRAVEL 会连重力一起取消）
+        RoleBehaviorEvents.LOCK_TRAVEL.register(PigEvents::isSleepLandedPig);
         RoleBehaviorEvents.INPUT_FROZEN.register(PigEvents::isSleepingPig);
         RoleBehaviorEvents.LOCK_INVENTORY.register(PigEvents::isSleepingPig);
         RoleBehaviorEvents.IMMUNE_TO_MELEE.register(PigEvents::isSleepingPig);
@@ -453,6 +454,13 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
         return comp != null && comp.isSleeping() && comp.isInPigForm() && !isCursedPig(player);
     }
 
+    /** 已落地进入正式睡眠的丰饶猪：只有这时才锁 travel；空中下落阶段保留重力。 */
+    public static boolean isSleepLandedPig(Player player) {
+        if (player == null || player.level() == null) return false;
+        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(player);
+        return comp != null && comp.isSleepLanded() && comp.isInPigForm() && !isCursedPig(player);
+    }
+
     private static boolean isSleepBypassReason(ResourceLocation reason) {
         if (reason == null) return false;
         String path = reason.getPath();
@@ -462,8 +470,9 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
 
     /**
      * 丰饶猪的「睡觉」技能：仅当拥有未完成的 SLEEP 任务且护盾低于 4 层时可用。
-     * 成功后护盾 +1 并进入 30 秒睡眠：无敌、不可被喂食、不可移动/交互/使用其他技能；
-     * 通过每 tick 推进上游 SleepTask 的 timer，30 秒结束后才由上游任务组件正常结算完成奖励。
+     * 成功后护盾 +1 并进入 40 秒睡眠（空中会先关闭飞行并落到地面，落地后才开始计时与趴睡）：
+     * 无敌、不可被喂食、不可移动/交互/使用其他技能；通过每 tick 推进上游 SleepTask 的 timer，
+     * 40 秒结束后才由上游任务组件正常结算完成奖励。
      */
     public static boolean useSleepSkill(ServerPlayer caster) {
         if (caster == null || caster.isRemoved() || caster.level() == null || caster.level().isClientSide()) return false;

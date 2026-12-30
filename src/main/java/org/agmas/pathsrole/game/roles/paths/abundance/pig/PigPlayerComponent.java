@@ -44,8 +44,8 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
     private static final int INV_CHECK_INTERVAL = 100;
     private static final double TARGET_RANGE = 2.5D;
     private static final double KNOCKBACK_PER_BLOCK = 0.5D;
-    /** 丰饶猪睡觉技能持续时间：30 秒。期间锁定移动/交互/喂食并无敌，结束后才完成 SLEEP 任务。 */
-    public static final int SLEEP_DURATION_TICKS = 30 * 20;
+    /** 丰饶猪睡觉技能持续时间：40 秒。空中触发时会先落到地面再开始计时；期间锁定移动/交互/喂食并无敌，结束后才完成 SLEEP 任务。 */
+    public static final int SLEEP_DURATION_TICKS = 40 * 20;
     private static Field sleepTaskTimerField;
     private static boolean sleepTaskTimerResolved = false;
 
@@ -59,6 +59,7 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
     private UUID skinOwnerUuid = Util.NIL_UUID;
     private int invCheckTick = 0;
     private int sleepTicks = 0;
+    private boolean sleepLanded = false;
     private boolean winTriggered = false;
     private boolean persistentWinTriggered = false;
 
@@ -92,6 +93,11 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         return sleepTicks > 0;
     }
 
+    /** 是否已落地并进入正式睡眠（空中触发后先下落，落地才开始计时与趴睡姿态）。 */
+    public boolean isSleepLanded() {
+        return sleepTicks > 0 && sleepLanded;
+    }
+
     public int getSleepTicks() {
         return sleepTicks;
     }
@@ -110,12 +116,15 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         winTriggered = false;
         persistentWinTriggered = false;
         sleepTicks = 0;
+        sleepLanded = false;
     }
 
     public boolean startSleep() {
         if (player == null || player.level() == null || player.level().isClientSide()) return false;
         if (sleepTicks > 0) return false;
         sleepTicks = SLEEP_DURATION_TICKS;
+        // 已站在地面/坐在载具上直接进入睡眠；空中则由服务端 tick 等落地后再开始计时
+        sleepLanded = player.onGround() || player.isPassenger();
         dashTicks = 0;
         hitThisDash = false;
         sync();
@@ -123,8 +132,9 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
     }
 
     public void cancelSleeping() {
-        if (sleepTicks <= 0) return;
+        if (sleepTicks <= 0 && !sleepLanded) return;
         sleepTicks = 0;
+        sleepLanded = false;
         sync();
     }
 
@@ -161,6 +171,7 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         this.skinOwnerUuid = skinUuid != null ? skinUuid : Util.NIL_UUID;
         if (!form) {
             this.sleepTicks = 0;
+            this.sleepLanded = false;
         }
         // 碰撞箱/眼高/相机高度都依赖 dimensions，形态一变必须刷新，否则服务端一直是人类体型。
         if (player != null && player.level() != null) {
@@ -176,6 +187,7 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         feedCompleteCount = 0;
         feedCooldowns.clear();
         sleepTicks = 0;
+        sleepLanded = false;
         winTriggered = false;
         persistentWinTriggered = false;
 
@@ -219,6 +231,7 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         feedCompleteCount = 0;
         feedCooldowns.clear();
         sleepTicks = 0;
+        sleepLanded = false;
         winTriggered = false;
         if (wasWinTriggered) {
             persistentWinTriggered = true;
@@ -251,8 +264,8 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         if (Math.abs(player.getEyeHeight() - expectedEyeHeight) > 1.0e-3F) {
             player.refreshDimensions();
         }
-        // 睡觉计时由服务端权威维护；仅同步开始（600）与结束（0），客户端本地递减用于动画/输入锁插值。
-        if (sleepTicks > 0) {
+        // 睡觉计时由服务端权威维护（落地后每 tick 同步一次剩余 tick）；客户端只在已落地时本地递减用于动画/输入锁插值。
+        if (sleepTicks > 0 && sleepLanded) {
             sleepTicks--;
         }
     }
@@ -396,6 +409,25 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         if (!(task instanceof SREPlayerTaskComponent.SleepTask sleepTask) || task.isFulfilled(sp)) {
             cancelSleeping();
             return;
+        }
+        if (!sleepLanded) {
+            // 睡觉不得悬在空中：关闭飞行并保持重力，等落到地面/载具后再开始 40 秒计时与趴睡姿态
+            sp.fallDistance = 0.0F;
+            if (sp.getAbilities().flying) {
+                sp.getAbilities().flying = false;
+                sp.onUpdateAbilities();
+            }
+            if (!sp.onGround() && !sp.isPassenger()) {
+                return;
+            }
+            sleepLanded = true;
+            sp.setDeltaMovement(Vec3.ZERO);
+            sp.hurtMarked = true;
+            if (sp.connection != null) {
+                sp.connection.send(new net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket(
+                        sp.getId(), Vec3.ZERO));
+            }
+            sync();
         }
         sleepTicks--;
         int remaining = Math.max(0, sleepTicks);
@@ -570,6 +602,9 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         if (tag.contains("SleepTicks")) {
             sleepTicks = Math.max(0, tag.getInt("SleepTicks"));
         }
+        if (tag.contains("SleepLanded")) {
+            sleepLanded = tag.getBoolean("SleepLanded");
+        }
         // 客户端收到同步后也要刷新尺寸，否则相机高度/判定一直是人类体型
         if (player != null && player.level() != null) {
             player.refreshDimensions();
@@ -591,6 +626,7 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         tag.putBoolean("IsInPigForm", isInPigForm);
         tag.putUUID("SkinOwnerUuid", skinOwnerUuid);
         tag.putInt("SleepTicks", sleepTicks);
+        tag.putBoolean("SleepLanded", sleepLanded);
         tag.putBoolean("WinTriggered", winTriggered);
         tag.putBoolean("PersistentWinTriggered", persistentWinTriggered);
     }
