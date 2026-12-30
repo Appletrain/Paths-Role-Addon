@@ -6,6 +6,7 @@ import io.wifi.starrailexpress.api.RoleComponent;
 import io.wifi.starrailexpress.contract.state.SafeSparseRoleSlotKey;
 import io.wifi.starrailexpress.cca.SREArmorPlayerComponent;
 import io.wifi.starrailexpress.cca.SREGameWorldComponent;
+import io.wifi.starrailexpress.cca.SREPlayerTaskComponent;
 import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.util.PlayerStaminaGetter;
 import net.minecraft.Util;
@@ -23,12 +24,14 @@ import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.Vec3;
+import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.init.ModRoles;
 import org.jetbrains.annotations.NotNull;
 import org.ladysnake.cca.api.v3.component.tick.ClientTickingComponent;
 import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
+import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -41,6 +44,10 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
     private static final int INV_CHECK_INTERVAL = 100;
     private static final double TARGET_RANGE = 2.5D;
     private static final double KNOCKBACK_PER_BLOCK = 0.5D;
+    /** 丰饶猪睡觉技能持续时间：30 秒。期间锁定移动/交互/喂食并无敌，结束后才完成 SLEEP 任务。 */
+    public static final int SLEEP_DURATION_TICKS = 30 * 20;
+    private static Field sleepTaskTimerField;
+    private static boolean sleepTaskTimerResolved = false;
 
     private final Player player;
     private int dashTicks = 0;
@@ -51,6 +58,9 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
     private boolean isInPigForm = false;
     private UUID skinOwnerUuid = Util.NIL_UUID;
     private int invCheckTick = 0;
+    private int sleepTicks = 0;
+    private boolean winTriggered = false;
+    private boolean persistentWinTriggered = false;
 
     public PigPlayerComponent(Player player) {
         this.player = player;
@@ -78,9 +88,80 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         return skinOwnerUuid;
     }
 
+    public boolean isSleeping() {
+        return sleepTicks > 0;
+    }
+
+    public int getSleepTicks() {
+        return sleepTicks;
+    }
+
+    public boolean hasWinTriggered() {
+        return winTriggered || persistentWinTriggered;
+    }
+
+    public void markWinTriggered() {
+        if (winTriggered) return;
+        winTriggered = true;
+        sync();
+    }
+
+    public void resetRoundState() {
+        winTriggered = false;
+        persistentWinTriggered = false;
+        sleepTicks = 0;
+    }
+
+    public boolean startSleep() {
+        if (player == null || player.level() == null || player.level().isClientSide()) return false;
+        if (sleepTicks > 0) return false;
+        sleepTicks = SLEEP_DURATION_TICKS;
+        dashTicks = 0;
+        hitThisDash = false;
+        sync();
+        return true;
+    }
+
+    public void cancelSleeping() {
+        if (sleepTicks <= 0) return;
+        sleepTicks = 0;
+        sync();
+    }
+
+    public static boolean setSleepTaskTimer(SREPlayerTaskComponent.SleepTask task, int ticks) {
+        if (task == null) return false;
+        Field field = resolveSleepTaskTimerField();
+        if (field == null) return false;
+        try {
+            field.setInt(task, Math.max(0, ticks));
+            return true;
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] Failed to write pig sleep task timer", t);
+            return false;
+        }
+    }
+
+    private static Field resolveSleepTaskTimerField() {
+        if (!sleepTaskTimerResolved) {
+            sleepTaskTimerResolved = true;
+            try {
+                Field field = SREPlayerTaskComponent.SleepTask.class.getDeclaredField("timer");
+                if (field.trySetAccessible()) {
+                    sleepTaskTimerField = field;
+                }
+            } catch (Throwable t) {
+                PathsRoleMod.LOGGER.warn("[pathsrole] Cannot resolve SleepTask.timer for pig sleep skill", t);
+            }
+        }
+        return sleepTaskTimerField;
+    }
+
     public void setPigForm(boolean form, UUID skinUuid) {
         this.isInPigForm = form;
         this.skinOwnerUuid = skinUuid != null ? skinUuid : Util.NIL_UUID;
+        if (!form) {
+            this.sleepTicks = 0;
+        }
         // 碰撞箱/眼高/相机高度都依赖 dimensions，形态一变必须刷新，否则服务端一直是人类体型。
         if (player != null && player.level() != null) {
             player.refreshDimensions();
@@ -94,6 +175,9 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         hitThisDash = false;
         feedCompleteCount = 0;
         feedCooldowns.clear();
+        sleepTicks = 0;
+        winTriggered = false;
+        persistentWinTriggered = false;
 
         if (!player.level().isClientSide() && !PigEvents.isCursedPig(player)) {
             SREArmorPlayerComponent armor = SREArmorPlayerComponent.KEY.getNullable(player);
@@ -114,6 +198,7 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
 
     @Override
     public void clear() {
+        boolean wasWinTriggered = this.winTriggered;
         if (player != null && PigEvents.shouldPreservePigStateOnRoleRemoval(player)) {
             int currentArmor = 0;
             SREArmorPlayerComponent armorComp = SREArmorPlayerComponent.KEY.getNullable(player);
@@ -133,6 +218,11 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         hitThisDash = false;
         feedCompleteCount = 0;
         feedCooldowns.clear();
+        sleepTicks = 0;
+        winTriggered = false;
+        if (wasWinTriggered) {
+            persistentWinTriggered = true;
+        }
 
         this.isInPigForm = false;
         this.skinOwnerUuid = Util.NIL_UUID;
@@ -161,10 +251,16 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         if (Math.abs(player.getEyeHeight() - expectedEyeHeight) > 1.0e-3F) {
             player.refreshDimensions();
         }
+        // 睡觉计时由服务端权威维护；仅同步开始（600）与结束（0），客户端本地递减用于动画/输入锁插值。
+        if (sleepTicks > 0) {
+            sleepTicks--;
+        }
     }
 
     public boolean useChargeSkill() {
         if (player.level() == null)
+            return false;
+        if (isSleeping())
             return false;
         if (!(player instanceof ServerPlayer sp) || !PlayerParticipation.isActive(player))
             return false;
@@ -214,6 +310,10 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
                     setPigForm(expectedPigForm, expectedPigForm ? sp.getUUID() : Util.NIL_UUID);
                 }
             }
+        }
+
+        if (sleepTicks > 0) {
+            tickSleep();
         }
 
         for (Map.Entry<UUID, Integer> entry : feedCooldowns.entrySet()) {
@@ -273,6 +373,42 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
             }
         }
         dashTicks--;
+    }
+
+    private void tickSleep() {
+        if (!(player instanceof ServerPlayer sp)) {
+            sleepTicks = 0;
+            return;
+        }
+        if (sp.isRemoved() || !sp.isAlive() || sp.isSpectator() || PigEvents.isCursedPig(sp)
+                || !PlayerParticipation.isActive(sp)) {
+            cancelSleeping();
+            return;
+        }
+        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(sp.level());
+        if (gameWorld == null || !gameWorld.isRole(sp, ModRoles.PIG)) {
+            cancelSleeping();
+            return;
+        }
+        SREPlayerTaskComponent taskComp = SREPlayerTaskComponent.KEY.getNullable(sp);
+        SREPlayerTaskComponent.TrainTask task = taskComp != null
+                ? taskComp.tasks.get(SREPlayerTaskComponent.Task.SLEEP) : null;
+        if (!(task instanceof SREPlayerTaskComponent.SleepTask sleepTask) || task.isFulfilled(sp)) {
+            cancelSleeping();
+            return;
+        }
+        sleepTicks--;
+        int remaining = Math.max(0, sleepTicks);
+        if (!setSleepTaskTimer(sleepTask, remaining)) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] Failed to update pig sleep task timer for {}", sp.getUUID());
+        }
+        if (sleepTicks <= 0) {
+            sleepTicks = 0;
+            sync();
+        } else if (sleepTicks % 20 == 0) {
+            // 每秒校准一次客户端睡眠计时（同步剩余 tick 会重置本地倒计时），避免两端动画/输入锁错位
+            sync();
+        }
     }
 
     public void onFeedComplete() {
@@ -431,6 +567,9 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         if (tag.contains("SkinOwnerUuid")) {
             skinOwnerUuid = tag.getUUID("SkinOwnerUuid");
         }
+        if (tag.contains("SleepTicks")) {
+            sleepTicks = Math.max(0, tag.getInt("SleepTicks"));
+        }
         // 客户端收到同步后也要刷新尺寸，否则相机高度/判定一直是人类体型
         if (player != null && player.level() != null) {
             player.refreshDimensions();
@@ -439,9 +578,11 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
 
     @Override
     public void writeToNbt(CompoundTag tag, HolderLookup.Provider p) {
-        // 只落盘真正需要跨存档保留的喂食进度；
-        // IsInPigForm / SkinOwnerUuid 是局内瞬态，落盘会导致异常重启后大厅卡猪。
+        // 只落盘真正需要跨存档保留的喂食进度与胜利标记；
+        // IsInPigForm / SkinOwnerUuid / SleepTicks 是局内瞬态，落盘会导致异常重启后大厅卡猪或卡睡眠。
         tag.putInt("FeedCompleteCount", feedCompleteCount);
+        tag.putBoolean("WinTriggered", winTriggered);
+        tag.putBoolean("PersistentWinTriggered", persistentWinTriggered);
     }
 
     @Override
@@ -449,11 +590,16 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         tag.putInt("FeedCompleteCount", feedCompleteCount);
         tag.putBoolean("IsInPigForm", isInPigForm);
         tag.putUUID("SkinOwnerUuid", skinOwnerUuid);
+        tag.putInt("SleepTicks", sleepTicks);
+        tag.putBoolean("WinTriggered", winTriggered);
+        tag.putBoolean("PersistentWinTriggered", persistentWinTriggered);
     }
 
     @Override
     public void readFromNbt(CompoundTag tag, HolderLookup.Provider p) {
         feedCompleteCount = tag.getInt("FeedCompleteCount");
+        winTriggered = tag.getBoolean("WinTriggered");
+        persistentWinTriggered = tag.getBoolean("PersistentWinTriggered");
     }
 
     private boolean isCurrentlyPig() {

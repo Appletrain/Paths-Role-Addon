@@ -312,6 +312,124 @@ class PathsRoleAuditTest {
     }
 
     @Test
+    void testPigSurvivalWinAndSleepSkillFollowUpstreamMechanics() throws Exception {
+        Path projectDir = getProjectDir();
+        Path mainRoot = getCompiledMainRoot();
+        Path pigCompClass = mainRoot.resolve("org/agmas/pathsrole/game/roles/paths/abundance/pig/PigPlayerComponent.class");
+        Path pigEventsClass = mainRoot.resolve("org/agmas/pathsrole/game/roles/paths/abundance/pig/PigEvents.class");
+        Path modRolesClass = mainRoot.resolve("org/agmas/pathsrole/init/ModRoles.class");
+        Path rendererClass = mainRoot.resolve("org/agmas/pathsrole/client/PigFormRenderer.class");
+
+        // 存活到最后即胜利：仅通过 CustomWinnerRole.didPlayerWin 给猪自己补胜利，不改 WinStatus/不挡其他阵营
+        String modRolesSource = Files.readString(
+                projectDir.resolve("src/main/java/org/agmas/pathsrole/init/ModRoles.java"));
+        assertTrue(modRolesSource.contains("new CustomWinnerRole(PIG_ID, 0xFFFFB4B4, false, false"));
+        assertTrue(modRolesSource.contains("public boolean didPlayerWin(ServerPlayer player, boolean original, GameUtils.WinStatus winStatus)"));
+        // PIG 的匿名子类必须继承 CustomWinnerRole 并覆写 didPlayerWin（读取组件胜利标记）
+        boolean pigUsesCustomWinnerRole = false;
+        try (var classes = Files.list(mainRoot.resolve("org/agmas/pathsrole/init"))) {
+            for (Path classFile : classes.filter(path -> {
+                String name = path.getFileName().toString();
+                return name.startsWith("ModRoles$") && name.endsWith(".class");
+            }).toList()) {
+                List<String> anonymous = extractConstantPoolUtf8(classFile);
+                if (anonymous.contains("io/wifi/starrailexpress/api/CustomWinnerRole")
+                        && anonymous.contains("didPlayerWin")
+                        && anonymous.contains("hasWinTriggered")
+                        && anonymous.stream().anyMatch(symbol -> symbol.contains("paths/abundance/pig/PigPlayerComponent"))) {
+                    pigUsesCustomWinnerRole = true;
+                }
+            }
+        }
+        assertTrue(pigUsesCustomWinnerRole,
+                "PIG must be a CustomWinnerRole whose didPlayerWin reads the pig component win flag");
+        List<String> roles = extractConstantPoolUtf8(modRolesClass);
+        for (String symbol : List.of("pig_sleep", "skill.pathsrole.pig.sleep", "useSleepSkill",
+                "cooldownSeconds")) {
+            assertTrue(roles.contains(symbol), "ModRoles missing " + symbol);
+        }
+        assertTrue(roles.stream().anyMatch(symbol -> symbol.contains("message.pathsrole.pig.sleep_locked")),
+                "ModRoles missing message.pathsrole.pig.sleep_locked");
+
+        List<String> pigComp = extractConstantPoolUtf8(pigCompClass);
+        for (String symbol : List.of("hasWinTriggered", "markWinTriggered", "persistentWinTriggered",
+                "resetRoundState", "SLEEP_DURATION_TICKS", "SleepTask", "timer", "isSleeping",
+                "startSleep", "cancelSleeping", "tickSleep")) {
+            assertTrue(pigComp.stream().anyMatch(value -> value.contains(symbol)),
+                    "PigPlayerComponent missing " + symbol);
+        }
+
+        List<String> pigEvents = extractConstantPoolUtf8(pigEventsClass);
+        for (String symbol : List.of("OnGameEnd", "ALLOW_DAMAGE", "AllowPlayerDeath", "BEFORE_KILL",
+                "LOCK_TRAVEL", "INPUT_FROZEN", "LOCK_INVENTORY", "IMMUNE_TO_MELEE",
+                "allowDeath", "allowDeathByKiller", "afterShieldAllowDeath", "afterShieldAllowDeathByKiller",
+                "useSleepSkill", "isSleepingPig", "markWinTriggered", "cancelSleeping",
+                "sleep_no_feed", "FELL_OUT_OF_TRAIN", "LOOSE_END", "SleepTask")) {
+            assertTrue(pigEvents.stream().anyMatch(value -> value.contains(symbol)),
+                    "PigEvents missing " + symbol);
+        }
+
+        // 睡觉动画必须使用腿/头字段且保留原基准变换
+        List<String> renderer = extractConstantPoolUtf8(rendererClass);
+        for (String symbol : List.of("isSleeping", "SLEEP_LEG_FOLD_RAD", "SLEEP_DROP_PX",
+                "SLEEP_HEAD_PITCH_RAD", "rightFrontLeg", "leftFrontLeg", "rightHindLeg",
+                "leftHindLeg", "PigFormOffsets")) {
+            assertTrue(renderer.stream().anyMatch(value -> value.contains(symbol)),
+                    "PigFormRenderer missing " + symbol);
+        }
+        String rendererSource = Files.readString(
+                projectDir.resolve("src/main/java/org/agmas/pathsrole/client/PigFormRenderer.java"));
+        for (String baseline : List.of("poseStack.scale(bodyScale, bodyScale, bodyScale);",
+                "poseStack.mulPose(Axis.XP.rotationDegrees(180));",
+                "poseStack.translate(0, -1.4, 0);",
+                "PigFormOffsets.invertBodyX", "PigFormOffsets.invertHeadX")) {
+            assertTrue(rendererSource.contains(baseline), "PigFormRenderer baseline changed: " + baseline);
+        }
+        String accessWidener = Files.readString(projectDir.resolve("src/main/resources/pathsrole.accesswidener"));
+        for (String field : List.of("head", "body", "rightHindLeg", "leftHindLeg", "rightFrontLeg", "leftFrontLeg")) {
+            assertTrue(accessWidener.contains("QuadrupedModel " + field + " "),
+                    "pathsrole.accesswidener missing QuadrupedModel " + field);
+        }
+
+        JsonObject pigJson = JsonParser.parseString(Files.readString(
+                projectDir.resolve("src/main/resources/data/pathsrole/sre_roles/pig.json"),
+                StandardCharsets.UTF_8)).getAsJsonObject();
+        var skills = pigJson.getAsJsonArray("skills");
+        assertEquals(3, skills.size(), "pig.json must keep fly/charge and add sleep in the same skill line");
+        boolean foundSleepSkill = false;
+        for (JsonElement element : skills) {
+            JsonObject skill = element.getAsJsonObject();
+            assertEquals("primary_g", skill.get("slot").getAsString());
+            if ("pathsrole:pig_sleep".equals(skill.get("handler").getAsString())) {
+                foundSleepSkill = true;
+                assertEquals(1200, skill.get("cooldown_ticks").getAsInt());
+                assertEquals(-1, skill.get("initial_charges").getAsInt());
+                assertTrue(skill.get("show_on_hud").getAsBoolean());
+            }
+        }
+        assertTrue(foundSleepSkill, "pig.json missing pathsrole:pig_sleep");
+
+        Path langRoot = projectDir.resolve("src/main/resources/assets/pathsrole/lang");
+        JsonObject zh = JsonParser.parseString(Files.readString(langRoot.resolve("zh_cn.json"), StandardCharsets.UTF_8)).getAsJsonObject();
+        JsonObject en = JsonParser.parseString(Files.readString(langRoot.resolve("en_us.json"), StandardCharsets.UTF_8)).getAsJsonObject();
+        for (String key : List.of("role.pathsrole.pig.detail", "announcement.star.goals.pathsrole.pig",
+                "info.screen.roleid.pathsrole.pig", "info.screen.roleid.pig",
+                "announcement.star.goals.pig", "role.pathsrole.pig.intro")) {
+            assertTrue(zh.get(key).getAsString().contains("存活到最后"), key);
+            assertTrue(en.get(key).getAsString().toLowerCase().contains("surviving to the end"), key);
+        }
+        for (String key : List.of("skill.pathsrole.pig.sleep", "message.pathsrole.pig.sleep_no_task",
+                "message.pathsrole.pig.sleep_shield_full", "message.pathsrole.pig.sleep_already",
+                "message.pathsrole.pig.sleep_locked", "message.pathsrole.pig.sleep_no_feed")) {
+            assertTrue(zh.has(key) && en.has(key), "missing lang key " + key);
+        }
+        String zhDetail = zh.get("role.pathsrole.pig.detail").getAsString();
+        String enDetail = en.get("role.pathsrole.pig.detail").getAsString();
+        assertTrue(zhDetail.contains("30秒") && zhDetail.contains("60秒") && zhDetail.contains("低于4层"));
+        assertTrue(enDetail.contains("30s") && enDetail.contains("60s") && enDetail.contains("fewer than 4 shield"));
+    }
+
+    @Test
     void testFlowerDollResetsAfterEasterEggAndSupportsRepeatedCycles() {
         int clicks = 0;
         for (int cycle = 0; cycle < 2; cycle++) {

@@ -8,6 +8,7 @@ import com.habitrain.core.api.role.v3.behavior.Decision;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.BlockPos;
 import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
@@ -23,16 +24,22 @@ import io.wifi.starrailexpress.cca.SREPlayerShopComponent;
 import io.wifi.starrailexpress.cca.SREPlayerTaskComponent;
 import io.wifi.starrailexpress.cca.SRERoleDataPlayerComponent;
 import io.wifi.starrailexpress.content.item.CocktailItem;
+import io.wifi.starrailexpress.contract.combat.PlayerEliminationEvents;
+import io.wifi.starrailexpress.contract.role.RoleBehaviorEvents;
+import io.wifi.starrailexpress.event.AllowPlayerDeath;
+import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnPlayerDeath;
 import io.wifi.starrailexpress.event.OnShieldBroken;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.game.GameUtils;
+import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
 import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.core.component.DataComponents;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -48,6 +55,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.PotionItem;
 import org.agmas.harpymodloader.events.ModdedRoleAssigned;
+import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.init.ModRoles;
 
@@ -95,6 +103,43 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
         // 其他玩家也可能因诅咒变成猪，角色持有者由 RoleHooks 处理。
         OnPlayerDeath.EVENT.register((player, reason) -> {
             if (alternateForm(player)) clearPigForm(player, reason);
+        });
+
+        // ==================== 丰饶猪睡觉：30 秒无敌、不可喂食、锁定移动 ====================
+        ServerLivingEntityEvents.ALLOW_DAMAGE.register((entity, source, amount) -> {
+            if (entity == null || entity.level() == null || entity.level().isClientSide()) return true;
+            if (entity instanceof Player sleepingPig && isSleepingPig(sleepingPig)) return false;
+            if (source.getDirectEntity() instanceof Player attacker && isSleepingPig(attacker)) return false;
+            if (source.getEntity() instanceof Player owner && isSleepingPig(owner)) return false;
+            return true;
+        });
+        AllowPlayerDeath.EVENT.register((player, deathReason) ->
+                !(isSleepingPig(player) && !isSleepBypassReason(deathReason)));
+        // 强制处死（forceDeath）会跳过 GameMode 里的 allowDeath/AllowPlayerDeath 门控，另行拦截
+        PlayerEliminationEvents.BEFORE_KILL.register(attempt -> {
+            if (attempt == null || !attempt.forced()) return attempt;
+            Player victim = attempt.victim();
+            if (victim instanceof ServerPlayer sp && isSleepingPig(sp)
+                    && !isSleepBypassReason(attempt.reason())) {
+                return null;
+            }
+            return attempt;
+        });
+        RoleBehaviorEvents.LOCK_TRAVEL.register(PigEvents::isSleepingPig);
+        RoleBehaviorEvents.INPUT_FROZEN.register(PigEvents::isSleepingPig);
+        RoleBehaviorEvents.LOCK_INVENTORY.register(PigEvents::isSleepingPig);
+        RoleBehaviorEvents.IMMUNE_TO_MELEE.register(PigEvents::isSleepingPig);
+
+        // 存活到最后即胜利：OnGameEnd 在 recordWinStats 之前触发，先把胜利标记写入组件（clear 时保留为 persistent）
+        OnGameEnd.EVENT.register((level, game) -> {
+            if (level == null || game == null) return;
+            for (ServerPlayer sp : level.players()) {
+                if (sp == null || isCursedPig(sp)) continue;
+                if (!game.isRole(sp, ModRoles.PIG)) continue;
+                if (!GameUtils.isPlayerAliveAndSurvival(sp)) continue;
+                PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(sp);
+                if (comp != null) comp.markWinTriggered();
+            }
         });
 
         // ==================== 阻止猪猪所有交互行为 ====================
@@ -402,6 +447,73 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
         return player != null && CURSED_PIGS.contains(player.getUUID());
     }
 
+    public static boolean isSleepingPig(Player player) {
+        if (player == null || player.level() == null) return false;
+        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(player);
+        return comp != null && comp.isSleeping() && comp.isInPigForm() && !isCursedPig(player);
+    }
+
+    private static boolean isSleepBypassReason(ResourceLocation reason) {
+        if (reason == null) return false;
+        String path = reason.getPath();
+        return path.equals(GameConstants.DeathReasons.FELL_OUT_OF_TRAIN.getPath())
+                || path.equals(GameConstants.DeathReasons.LOOSE_END.getPath());
+    }
+
+    /**
+     * 丰饶猪的「睡觉」技能：仅当拥有未完成的 SLEEP 任务且护盾低于 4 层时可用。
+     * 成功后护盾 +1 并进入 30 秒睡眠：无敌、不可被喂食、不可移动/交互/使用其他技能；
+     * 通过每 tick 推进上游 SleepTask 的 timer，30 秒结束后才由上游任务组件正常结算完成奖励。
+     */
+    public static boolean useSleepSkill(ServerPlayer caster) {
+        if (caster == null || caster.isRemoved() || caster.level() == null || caster.level().isClientSide()) return false;
+        if (!isPig(caster) || isCursedPig(caster)) return false;
+        if (!PlayerParticipation.isActive(caster) || !GameUtils.isGameRunning(caster)) return false;
+        SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(caster.level());
+        if (gameWorld == null || !gameWorld.isRole(caster, ModRoles.PIG) || !gameWorld.isSkillAvailable) return false;
+        PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(caster);
+        if (comp == null) return false;
+        if (comp.isSleeping()) {
+            caster.displayClientMessage(
+                    Component.translatable("message.pathsrole.pig.sleep_already"), true);
+            return false;
+        }
+        SREPlayerTaskComponent taskComp = SREPlayerTaskComponent.KEY.getNullable(caster);
+        SREPlayerTaskComponent.TrainTask task = taskComp != null
+                ? taskComp.tasks.get(SREPlayerTaskComponent.Task.SLEEP) : null;
+        if (!(task instanceof SREPlayerTaskComponent.SleepTask sleepTask) || task.isFulfilled(caster)) {
+            caster.displayClientMessage(
+                    Component.translatable("message.pathsrole.pig.sleep_no_task"), true);
+            return false;
+        }
+        SREArmorPlayerComponent armor = SREArmorPlayerComponent.KEY.getNullable(caster);
+        int currentArmor = armor != null ? armor.getArmor() : 0;
+        if (currentArmor >= 4) {
+            caster.displayClientMessage(
+                    Component.translatable("message.pathsrole.pig.sleep_shield_full"), true);
+            return false;
+        }
+        if (!PigPlayerComponent.setSleepTaskTimer(sleepTask, PigPlayerComponent.SLEEP_DURATION_TICKS)) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] Cannot start pig sleep: SleepTask.timer unavailable for {}", caster.getUUID());
+            return false;
+        }
+        if (!comp.startSleep()) return false;
+        if (armor != null) armor.addArmor(1);
+        caster.setSprinting(false);
+        if (caster.getAbilities().flying) {
+            caster.getAbilities().flying = false;
+            caster.onUpdateAbilities();
+        }
+        caster.setDeltaMovement(Vec3.ZERO);
+        caster.hurtMarked = true;
+        if (caster.connection != null) {
+            caster.connection.send(new net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket(
+                    caster.getId(), Vec3.ZERO));
+        }
+        comp.sync();
+        return true;
+    }
+
     private static void handlePigShieldBroken(ServerPlayer victim, Player killer) {
         ItemEntity porkEntity = new ItemEntity(victim.level(),
                 victim.getX(), victim.getY() + 0.5, victim.getZ(),
@@ -442,6 +554,7 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
 
         PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.getOrCreate(player);
         if (comp != null) {
+            comp.cancelSleeping();
             comp.clearInventory();
             comp.setPigForm(true, player.getUUID());
         }
@@ -483,10 +596,13 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
         // 猪死后必须退出猪形态：否则变旁观后仍然套用猪的碰撞箱/眼高，并且被
         // 「猪不能交互」的拦截锁死，无法换人观战。
         PigPlayerComponent deadComp = PathsroleComponents.PIG_PLAYER_KEY.peek(victim);
-        if (deadComp != null && deadComp.isInPigForm()) {
-            deadComp.setPigForm(false, net.minecraft.Util.NIL_UUID);
-            if (victim instanceof ServerPlayer deadSp) {
-                deadSp.refreshDimensions();
+        if (deadComp != null) {
+            deadComp.cancelSleeping();
+            if (deadComp.isInPigForm()) {
+                deadComp.setPigForm(false, net.minecraft.Util.NIL_UUID);
+                if (victim instanceof ServerPlayer deadSp) {
+                    deadSp.refreshDimensions();
+                }
             }
         }
         CURSED_PIGS.remove(victim.getUUID());
@@ -535,7 +651,25 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
     }
 
     @Override
+    public Decision allowDeath(ServerPlayer player, ResourceLocation reason, RoleHookContext ctx) {
+        return isSleepingPig(player) && !isSleepBypassReason(reason) ? Decision.DENY : Decision.PASS;
+    }
+
+    @Override
+    public Decision allowDeathByKiller(ServerPlayer victim, ServerPlayer killer, ResourceLocation reason, RoleHookContext ctx) {
+        return isSleepingPig(victim) && !isSleepBypassReason(reason) ? Decision.DENY : Decision.PASS;
+    }
+
+    @Override
+    public Decision afterShieldAllowDeath(ServerPlayer player, ResourceLocation reason, RoleHookContext ctx) {
+        return isSleepingPig(player) && !isSleepBypassReason(reason) ? Decision.DENY : Decision.PASS;
+    }
+
+    @Override
     public Decision afterShieldAllowDeathByKiller(ServerPlayer victim, ServerPlayer killer, ResourceLocation reason, RoleHookContext ctx) {
+        if (isSleepingPig(victim) && !isSleepBypassReason(reason)) {
+            return Decision.DENY;
+        }
         return allowAfterShield(victim, killer, reason) ? Decision.PASS : Decision.DENY;
     }
 
@@ -558,6 +692,9 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
     private static InteractionResult useBlockInForm(Player player, Level world, InteractionHand hand, BlockHitResult hitResult) {
         if (world == null || player == null || hitResult == null)
             return InteractionResult.PASS;
+        // 睡眠中的猪拒绝任何方块交互（包括床，避免玩家用床提前推进上游 SleepTask）
+        if (isSleepingPig(player))
+            return InteractionResult.FAIL;
         if (world.isClientSide() || !isPig(player))
             return InteractionResult.PASS;
         if (!PlayerParticipation.isActive(player) || !GameUtils.isGameRunning(player))
@@ -609,6 +746,15 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
         if (isPig(player) && !world.isClientSide()) {
             if (!PlayerParticipation.isActive(player) || !GameUtils.isGameRunning(player))
                 return InteractionResult.PASS;
+            return InteractionResult.FAIL;
+        }
+        // 睡觉中的丰饶猪不可喂食（双端拦截，避免客户端预测消耗食物）
+        if (entity instanceof Player sleepingTarget && isSleepingPig(sleepingTarget)) {
+            if (world.isClientSide()) return InteractionResult.FAIL;
+            if (player instanceof ServerPlayer feeder && feeder != sleepingTarget) {
+                feeder.displayClientMessage(
+                        Component.translatable("message.pathsrole.pig.sleep_no_feed"), true);
+            }
             return InteractionResult.FAIL;
         }
 
@@ -713,13 +859,20 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
         PIG_SHIELD_BREAK_COUNT.clear();
         LAST_SHIELD_BREAK_TICK.clear();
         SAVED_PIG_STATES.clear();
+        if (level != null && level.getServer() != null) {
+            for (ServerPlayer sp : level.getServer().getPlayerList().getPlayers()) {
+                PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(sp);
+                if (comp != null) comp.resetRoundState();
+            }
+        }
     }
 
     public static void endRound(ServerLevel level) {
         if (level != null && level.getServer() != null) {
             for (ServerPlayer sp : level.getServer().getPlayerList().getPlayers()) {
+                PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(sp);
+                if (comp != null) comp.cancelSleeping();
                 if (CURSED_PIGS.contains(sp.getUUID())) {
-                    PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(sp);
                     if (comp != null && comp.isInPigForm()) {
                         comp.setPigForm(false, net.minecraft.Util.NIL_UUID);
                     }

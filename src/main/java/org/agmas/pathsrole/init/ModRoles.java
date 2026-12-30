@@ -170,7 +170,7 @@ public class ModRoles {
             return java.util.Collections.emptyList();
         }
     }.setComponentKey(registered(PathsroleComponents.JOSUKE_PLAYER_KEY)).setVigilanteTeam(true).setCanBeRandomedByOtherRoles(false).setDefaultMax(0);
-    public static final SRERole PIG = (SRERole)new NormalRole(PIG_ID, 0xFFFFB4B4, false, false, SRERole.MoodType.REAL, Integer.MAX_VALUE, false){
+    public static final SRERole PIG = (SRERole)new CustomWinnerRole(PIG_ID, 0xFFFFB4B4, false, false, SRERole.MoodType.REAL, Integer.MAX_VALUE, false){
 
         public Paths path = Paths.ABUNDANCE;
 
@@ -191,6 +191,14 @@ public class ModRoles {
         public java.util.function.Predicate<net.minecraft.world.item.Item> cantPickupItem(net.minecraft.world.entity.player.Player player) {
             if (player == null) return a -> false;
             return a -> true;
+        }
+
+        // 存活到最后即胜利（仅改变丰饶猪自己是否算赢；不改变任何阵营/独立角色的胜负与存活人数统计）
+        @Override
+        public boolean didPlayerWin(ServerPlayer player, boolean original, GameUtils.WinStatus winStatus) {
+            if (player == null) return original;
+            PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(player);
+            return comp != null && comp.hasWinTriggered() ? true : original;
         }
 
         }.setComponentKey(registered(PathsroleComponents.PIG_PLAYER_KEY)).setCanBeRandomedByOtherRoles(false).setOccupiedRoleCount(0).setDefaultEnableChance(1).setDefaultMax(1).addOnlyRefreshableTasks(
@@ -506,6 +514,12 @@ public class ModRoles {
                     SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(caster.level());
                     if (gameWorld != null && !gameWorld.isSkillAvailable)
                         return false;
+                    PigPlayerComponent flyingComp = PathsroleComponents.PIG_PLAYER_KEY.peek(caster);
+                    if (flyingComp != null && flyingComp.isSleeping()) {
+                        caster.displayClientMessage(
+                                Component.translatable("message.pathsrole.pig.sleep_locked"), true);
+                        return false;
+                    }
 
                     caster.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 600, 2));
                     caster.addEffect(new MobEffectInstance(MobEffects.JUMP, 600, 2));
@@ -539,9 +553,30 @@ public class ModRoles {
                     PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(caster);
                     if (comp == null)
                         return false;
+                    if (comp.isSleeping()) {
+                        caster.displayClientMessage(
+                                Component.translatable("message.pathsrole.pig.sleep_locked"), true);
+                        return false;
+                    }
                     return comp.useChargeSkill();
                 }
-            ).cooldownSeconds(42).showOnHud(true).build()
+            ).cooldownSeconds(42).showOnHud(true).build(),
+            RoleSkill.skill(
+                PathsRoleMod.id("pig_sleep"),
+                "skill.pathsrole.pig.sleep",
+                context -> {
+                    ServerPlayer caster = context.player();
+                    if (caster == null) return false;
+                    if (caster.isRemoved()) return false;
+                    if (caster.level() == null || caster.level().isClientSide()) return false;
+                    if (!PlayerParticipation.isActive(caster)) return false;
+                    ServerLevel serverLevel = caster.serverLevel();
+                    if (serverLevel == null || !serverLevel.getServer().isRunning()) return false;
+                    SREGameWorldComponent gameWorld = SREGameWorldComponent.KEY.getNullable(caster.level());
+                    if (gameWorld == null || !gameWorld.isSkillAvailable) return false;
+                    return org.agmas.pathsrole.game.roles.paths.abundance.pig.PigEvents.useSleepSkill(caster);
+                }
+            ).cooldownSeconds(60).showOnHud(true).build()
         });
         // 团子的五个技能全部挂在 primary_g：
         // 上游统一技能键（默认）—— Y = nextAbilityBind 切换当前选中的技能，G = abilityBind 启用当前技能。

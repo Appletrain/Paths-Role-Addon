@@ -17,6 +17,13 @@
       "cooldown_ticks": 840,
       "initial_charges": -1,
       "show_on_hud": true
+    },
+    {
+      "slot": "primary_g",
+      "handler": "pathsrole:pig_sleep",
+      "cooldown_ticks": 1200,
+      "initial_charges": -1,
+      "show_on_hud": true
     }
   ],
   "components": {
