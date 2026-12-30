@@ -783,6 +783,16 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
     private static InteractionResult useEntityInForm(Player player, Level world, InteractionHand hand, Entity entity) {
         if (world == null || player == null || hand == null || entity == null)
             return InteractionResult.PASS;
+        try {
+            return useEntityInFormInternal(player, world, hand, entity);
+        } catch (Throwable t) {
+            // 上游任务组件/商店组件等调用失败时兜底，绝不让异常冒泡到服务端交互流程
+            warnGuardFailed("useEntity", player, t);
+            return InteractionResult.PASS;
+        }
+    }
+
+    private static InteractionResult useEntityInFormInternal(Player player, Level world, InteractionHand hand, Entity entity) {
         // 猪猪自己右键任何实体都拦截（死后/局外不再拦截，否则旁观会被锁死）
         if (isPig(player) && !world.isClientSide()) {
             if (!PlayerParticipation.isActive(player) || !GameUtils.isGameRunning(player))
@@ -791,12 +801,25 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
         }
         // 睡觉中的丰饶猪不可喂食（双端拦截，避免客户端预测消耗食物）
         if (entity instanceof Player sleepingTarget && isSleepingPig(sleepingTarget)) {
-            if (world.isClientSide()) return InteractionResult.FAIL;
+            // 客户端手持吃喝时仍返回 SUCCESS 把交互包发给服务端，让服务端回 sleep_no_feed 提示
+            if (world.isClientSide())
+                return isPigFeedItem(player.getItemInHand(hand)) ? InteractionResult.SUCCESS : InteractionResult.FAIL;
             if (player instanceof ServerPlayer feeder && feeder != sleepingTarget) {
                 feeder.displayClientMessage(
                         Component.translatable("message.pathsrole.pig.sleep_no_feed"), true);
             }
             return InteractionResult.FAIL;
+        }
+
+        // 酒狐同源的双端预测拦截：客户端手持吃的/喝的右键丰饶猪时先吃掉这次交互，
+        // 防止原版继续走 useItem 把喂食者自己的食物吃掉；真正判定都在服务端。
+        if (world.isClientSide()) {
+            if (!(entity instanceof Player clientTarget) || clientTarget == player)
+                return InteractionResult.PASS;
+            if (isPig(player) || !isPig(clientTarget) || isCursedPig(clientTarget))
+                return InteractionResult.PASS;
+            return isPigFeedItem(player.getItemInHand(hand))
+                    ? InteractionResult.SUCCESS : InteractionResult.PASS;
         }
 
         if (!(player instanceof ServerPlayer feeder))
@@ -818,51 +841,57 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
         if (comp == null)
             return InteractionResult.PASS;
 
-        if (!comp.canFeed(feeder.getUUID()))
-            return InteractionResult.PASS;
-
         ItemStack stack = feeder.getItemInHand(hand);
-        if (stack == null || stack.isEmpty())
+        boolean isDrink = isPigDrink(stack);
+        boolean isFood = isPigFood(stack);
+        if (!isDrink && !isFood)
             return InteractionResult.PASS;
 
-        boolean isFood = stack.get(DataComponents.FOOD) != null;
-        boolean isDrink = stack.getItem() instanceof PotionItem
-                || stack.getItem() instanceof HoneyBottleItem
-                || stack.getItem() instanceof CocktailItem;
-
-        if (!isFood && !isDrink)
-            return InteractionResult.PASS;
-
-        // 只认主手，避免主手/副手各触发一次
-        if (hand != InteractionHand.MAIN_HAND)
-            return InteractionResult.PASS;
+        // 同一喂食者冷却中：吃掉这次交互但不消耗物品，避免喂食者把自己的食物吃掉
+        if (!comp.canFeed(feeder.getUUID()))
+            return InteractionResult.SUCCESS;
 
         SREPlayerTaskComponent taskComp = SREPlayerTaskComponent.KEY.getNullable(pigPlayer);
-        if (taskComp == null)
+        if (taskComp == null || taskComp.tasks == null)
             return InteractionResult.PASS;
 
-        if (taskComp.tasks.isEmpty())
-            return InteractionResult.PASS;
-
-        boolean taskCompleted = false;
-
-        if (isFood) {
-            SREPlayerTaskComponent.TrainTask eatTask = taskComp.tasks.get(SREPlayerTaskComponent.Task.EAT);
-            if (eatTask instanceof SREPlayerTaskComponent.EatTask eat && !eat.fulfilled) {
-                eat.fulfilled = true;
-                taskCompleted = true;
-            }
-        } else if (isDrink) {
-            // 用 else if：蜂蜜瓶既算食物又算饮料，原来一次喂食能同时完成 EAT + DRINK 两个任务
-            SREPlayerTaskComponent.TrainTask drinkTask = taskComp.tasks.get(SREPlayerTaskComponent.Task.DRINK);
-            if (drinkTask instanceof SREPlayerTaskComponent.DrinkTask drink && !drink.fulfilled) {
-                drink.fulfilled = true;
-                taskCompleted = true;
-            }
+        // 与酒狐一致：只看未完成的 EAT/DRINK 任务
+        int kind = 0;
+        SREPlayerTaskComponent.TrainTask eatTask = taskComp.tasks.get(SREPlayerTaskComponent.Task.EAT);
+        if (eatTask != null && !eatTask.isFulfilled(pigPlayer)) {
+            kind |= FEED_KIND_EAT;
+        }
+        SREPlayerTaskComponent.TrainTask drinkTask = taskComp.tasks.get(SREPlayerTaskComponent.Task.DRINK);
+        if (drinkTask != null && !drinkTask.isFulfilled(pigPlayer)) {
+            kind |= FEED_KIND_DRINK;
+        }
+        if (kind == 0) {
+            feeder.displayClientMessage(
+                    Component.translatable("message.pathsrole.pig.feed_no_task"), true);
+            return InteractionResult.SUCCESS;
         }
 
-        if (!taskCompleted)
-            return InteractionResult.PASS;
+        // 与酒狐一致：按物品类别匹配对应任务；蜂蜜瓶归为饮品（不再先判 FOOD 导致只尝试 EAT）
+        boolean correct = (isDrink && (kind & FEED_KIND_DRINK) != 0)
+                || (isFood && (kind & FEED_KIND_EAT) != 0);
+        if (!correct) {
+            feeder.displayClientMessage(
+                    Component.translatable("message.pathsrole.pig.feed_wrong_kind"), true);
+            return InteractionResult.SUCCESS;
+        }
+
+        // 与酒狐一致：走上游任务组件的官方完成入口，让任务循环照常结算
+        try {
+            if (isDrink) {
+                taskComp.drinkCocktail();
+            } else {
+                taskComp.eatFood();
+            }
+        } catch (Throwable t) {
+            // 任务结算异常时不扣物品、不给奖励，只记录日志并吃掉交互避免喂食者自己吃掉食物
+            warnGuardFailed("feedComplete", feeder, t);
+            return InteractionResult.SUCCESS;
+        }
 
         comp.setFeedCooldown(feeder.getUUID());
 
@@ -877,8 +906,13 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
 
         comp.onFeedComplete();
 
-        comp.sync();
-        taskComp.sync();
+        try {
+            comp.sync();
+            taskComp.sync();
+        } catch (Throwable t) {
+            // 同步失败不影响已完成的喂食结算，避免异常导致整次交互回滚/崩溃
+            warnGuardFailed("feedSync", feeder, t);
+        }
 
         feeder.playNotifySound(SoundEvents.PLAYER_BURP, SoundSource.PLAYERS, 0.5F, 1.0F);
 
@@ -986,7 +1020,9 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
                                                         net.minecraft.world.phys.EntityHitResult hit) {
         try {
             if (player == null || world == null || hand == null || entity == null) return InteractionResult.PASS;
-            return alternateForm(player) || (entity instanceof Player target && alternateForm(target))
+            // 丰饶猪目标（含被诅咒变猪）的喂食与交互直接在这里处理，不再依赖上游 RoleScope.TARGET 派发
+            return alternateForm(player)
+                    || (entity instanceof Player target && (alternateForm(target) || isPig(target)))
                     ? useEntityInForm(player, world, hand, entity) : InteractionResult.PASS;
         } catch (Throwable t) {
             warnGuardFailed("useEntity", player, t);
@@ -994,9 +1030,35 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
         }
     }
 
+    private static final int FEED_KIND_EAT = 1;
+    private static final int FEED_KIND_DRINK = 2;
+
+    /** 是否饮品（与 xiaoyu 酒狐一致：鸡尾酒 / 药水 / 蜂蜜瓶）。 */
+    private static boolean isPigDrink(ItemStack stack) {
+        if (stack == null || stack.isEmpty())
+            return false;
+        return stack.getItem() instanceof CocktailItem
+                || stack.getItem() instanceof PotionItem
+                || stack.getItem() instanceof HoneyBottleItem;
+    }
+
+    /** 是否食物（与 xiaoyu 酒狐一致：带 FOOD 组件且不是饮品，蜂蜜瓶按饮品算）。 */
+    private static boolean isPigFood(ItemStack stack) {
+        return stack != null && !stack.isEmpty()
+                && !isPigDrink(stack) && stack.has(DataComponents.FOOD);
+    }
+
+    private static boolean isPigFeedItem(ItemStack stack) {
+        return isPigDrink(stack) || isPigFood(stack);
+    }
+
     private static void warnGuardFailed(String action, @Nullable Player player, Throwable t) {
-        PathsRoleMod.LOGGER.warn("[pathsrole] pig interaction guard {} failed player={}",
-                action, player != null ? player.getUUID() : null, t);
+        try {
+            PathsRoleMod.LOGGER.warn("[pathsrole] pig interaction guard {} failed player={}",
+                    action, player != null ? player.getUUID() : null, t);
+        } catch (Throwable ignored) {
+            // 日志本身不能再抛异常打断服务端主线程
+        }
     }
 
     private static void registerPigInteractionGuards() {

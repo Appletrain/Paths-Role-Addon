@@ -48,7 +48,6 @@ import org.agmas.pathsrole.game.roles.paths.nihility.shion.ShionShopHandler;
 import org.jetbrains.annotations.Nullable;
 
 public class ModRoles {
-    private static final Map<UUID, Long> PIG_FLIGHT_END_TICKS = new HashMap<>();
     public static final ResourceLocation REIMU_ID = PathsRoleMod.id("reimu");
     public static final int REIMU_INSTINCT_COLOR = ReimuInstinctVisibility.REIMU_INSTINCT_COLOR;
     public static final ResourceLocation BOUNTY_HUNTER_ID = PathsRoleMod.id("bounty_hunter");
@@ -472,31 +471,6 @@ public class ModRoles {
 
     public static void bindCommittedRoles() {
         verifyUpstreamOverrides();
-        ServerTickEvents.END_SERVER_TICK.register(server -> {
-            if (PIG_FLIGHT_END_TICKS.isEmpty()) return;
-            long now = server.getTickCount();
-            PIG_FLIGHT_END_TICKS.entrySet().removeIf(entry -> {
-                if (now < entry.getValue()) return false;
-                ServerPlayer player = server.getPlayerList().getPlayer(entry.getKey());
-                if (player != null && !player.isCreative() && !player.isSpectator()) {
-                    // 到期必须同时关掉 mayfly 和 flying：只关 mayfly 时正在飞的玩家仍然悬空
-                    player.getAbilities().mayfly = false;
-                    player.getAbilities().flying = false;
-                    player.onUpdateAbilities();
-                    // 恢复猪原本的「不能跳」限制（上游用 -1.0f 的 ADD_MULTIPLIED_TOTAL）
-                    var jumpAttr = player.getAttribute(Attributes.JUMP_STRENGTH);
-                    if (jumpAttr != null && jumpAttr.getModifier(Noellesroles.id("no_jumping")) == null) {
-                        jumpAttr.addTransientModifier(new net.minecraft.world.entity.ai.attributes.AttributeModifier(
-                                Noellesroles.id("no_jumping"), -1.0f,
-                                net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
-                    }
-                }
-                return true;
-            });
-        });
-        ServerLifecycleEvents.SERVER_STOPPED.register(server -> PIG_FLIGHT_END_TICKS.clear());
-        io.wifi.starrailexpress.event.OnGameEnd.EVENT.register((level, gameWorldComponent) ->
-                PIG_FLIGHT_END_TICKS.clear());
         RoleSkill.register(ModRoles.PIG, new RoleSkill.Definition[]{
             RoleSkill.skill(
                 PathsRoleMod.id("pig_fly"),
@@ -521,20 +495,22 @@ public class ModRoles {
                         return false;
                     }
 
-                    caster.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 600, 2));
-                    caster.addEffect(new MobEffectInstance(MobEffects.JUMP, 600, 2));
-
-                    caster.getAbilities().mayfly = true;
-                    caster.onUpdateAbilities();
-                    var jumpAttr = caster.getAttribute(Attributes.JUMP_STRENGTH);
-                    if (jumpAttr != null) {
-                        jumpAttr.removeModifier(Noellesroles.id("no_jumping"));
+                    // 飞猪不提供飞行，只有 30 秒的速度 III + 跳跃提升 III；
+                    // 参照灵梦的解锁跳跃机制，由组件在 buff 期间每 tick 移除不可跳跃地图的 no_jumping 限制。
+                    try {
+                        PigPlayerComponent jumpComp = flyingComp != null
+                                ? flyingComp : PathsroleComponents.PIG_PLAYER_KEY.getOrCreate(caster);
+                        if (jumpComp == null) return false;
+                        caster.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 600, 2));
+                        caster.addEffect(new MobEffectInstance(MobEffects.JUMP, 600, 2));
+                        jumpComp.startJumpUnlock(PigPlayerComponent.JUMP_UNLOCK_DURATION_TICKS);
+                        return true;
+                    } catch (Throwable t) {
+                        // 服务端技能兜底：组件创建/加 buff/解锁跳跃任一步异常都不允许崩溃
+                        PathsRoleMod.LOGGER.warn("[pathsrole] pig_fly skill failed caster={}",
+                                caster != null ? caster.getUUID() : null, t);
+                        return false;
                     }
-
-                    PIG_FLIGHT_END_TICKS.put(caster.getUUID(),
-                            (long) serverLevel.getServer().getTickCount() + 30L * 20L);
-
-                    return true;
                 }
             ).cooldownSeconds(200).showOnHud(true).build(),
             RoleSkill.skill(

@@ -13,6 +13,7 @@ import net.minecraft.client.model.geom.builders.LayerDefinition;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.resources.ResourceLocation;
@@ -230,17 +231,14 @@ final class PigFormRenderer {
             if (lookupUuid == null || lookupUuid.equals(Util.NIL_UUID))
                 lookupUuid = player.getUUID();
 
-            var skinManager = Minecraft.getInstance().getSkinManager();
-            if (skinManager == null) {
-                return;
+            ResourceLocation skinTexture = resolveSkinTexture(player, lookupUuid);
+            if (skinTexture == null) {
+                skinTexture = DefaultPlayerSkin.get(lookupUuid).texture();
             }
-            var skin = skinManager.getInsecureSkin(new GameProfile(lookupUuid, player.getGameProfile().getName()));
-            if (skin == null) {
-                return;
-            }
-            ResourceLocation skinTexture = skin.texture();
 
-            VertexConsumer headConsumer = bufferSource.getBuffer(RenderType.entityTranslucent(skinTexture));
+            // 用 cutout 渲染（与 DangoRenderer 一致）：透明像素走 alpha test、写深度、不参与半透明排序。
+            // 之前 entityTranslucent 时外层帽层会被半透明批次吞掉/闪烁，看起来像没有玩家皮肤。
+            VertexConsumer headConsumer = bufferSource.getBuffer(RenderType.entityCutoutNoCull(skinTexture));
             playerHead.render(poseStack, headConsumer, packedLight, OverlayTexture.NO_OVERLAY, -1);
 
             playerHat = playerModel.hat;
@@ -285,6 +283,42 @@ final class PigFormRenderer {
             }
             poseStack.popPose();
         }
+    }
+
+    /**
+     * 解析猪头要显示的玩家皮肤贴图：优先目标皮肤拥有者在本地的皮肤，其次当前玩家自身皮肤，
+     * 最后回退到皮肤管理器查询；都不命中时返回 null 由调用方使用默认皮肤，绝不因此跳过整个头部渲染。
+     */
+    private static ResourceLocation resolveSkinTexture(AbstractClientPlayer player, UUID lookupUuid) {
+        if (player == null || lookupUuid == null) return null;
+        try {
+            Minecraft client = Minecraft.getInstance();
+            if (client == null) return null;
+            if (client.getConnection() != null) {
+                var info = client.getConnection().getPlayerInfo(lookupUuid);
+                if (info != null && info.getSkin() != null && info.getSkin().texture() != null) {
+                    return info.getSkin().texture();
+                }
+            }
+            if (lookupUuid.equals(player.getUUID())) {
+                var ownSkin = player.getSkin();
+                if (ownSkin != null && ownSkin.texture() != null) {
+                    return ownSkin.texture();
+                }
+            }
+            var skinManager = client.getSkinManager();
+            var profile = player.getGameProfile();
+            if (skinManager != null && profile != null) {
+                var skin = skinManager.getInsecureSkin(
+                        new GameProfile(lookupUuid, profile.getName() != null ? profile.getName() : ""));
+                if (skin != null && skin.texture() != null) {
+                    return skin.texture();
+                }
+            }
+        } catch (Throwable ignored) {
+            // 皮肤查询失败时返回 null 走默认皮肤，绝不能因渲染异常崩溃客户端
+        }
+        return null;
     }
 
 }

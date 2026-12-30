@@ -14,16 +14,20 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.HolderLookup;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.game.ClientboundSetEntityMotionPacket;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.Vec3;
+import org.agmas.noellesroles.Noellesroles;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.init.ModRoles;
@@ -46,6 +50,10 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
     private static final double KNOCKBACK_PER_BLOCK = 0.5D;
     /** 丰饶猪睡觉技能持续时间：40 秒。空中触发时会先落到地面再开始计时；期间锁定移动/交互/喂食并无敌，结束后才完成 SLEEP 任务。 */
     public static final int SLEEP_DURATION_TICKS = 40 * 20;
+    /** 飞猪技能持续时间：30 秒（跳跃提升 III + 速度 III，期间解除不可跳跃地图的禁跳）。 */
+    public static final int JUMP_UNLOCK_DURATION_TICKS = 30 * 20;
+    private static final ResourceLocation NO_JUMPING_ID =
+            ResourceLocation.fromNamespaceAndPath("noellesroles", "no_jumping");
     private static Field sleepTaskTimerField;
     private static boolean sleepTaskTimerResolved = false;
 
@@ -60,6 +68,10 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
     private int invCheckTick = 0;
     private int sleepTicks = 0;
     private boolean sleepLanded = false;
+    /** 飞猪剩余 buff tick（服务端权威）。期间每 tick 移除 no_jumping，让不可跳跃地图也能起跳。 */
+    private int jumpUnlockTicks = 0;
+    /** 期间是否确实移除了不可跳跃地图的 no_jumping 修饰符，用于结束后恢复地图限制。 */
+    private boolean jumpUnlockRemovedNoJumping = false;
     private boolean winTriggered = false;
     private boolean persistentWinTriggered = false;
 
@@ -117,11 +129,15 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         persistentWinTriggered = false;
         sleepTicks = 0;
         sleepLanded = false;
+        // 新一局由上游按地图类型重新施加禁跳，这里只清状态、不回写修饰符，避免跨局残留
+        clearJumpUnlock();
     }
 
     public boolean startSleep() {
         if (player == null || player.level() == null || player.level().isClientSide()) return false;
         if (sleepTicks > 0) return false;
+        // 睡觉期间不受飞猪 buff 影响：提前结束并恢复地图禁跳
+        stopJumpUnlock();
         sleepTicks = SLEEP_DURATION_TICKS;
         // 已站在地面/坐在载具上直接进入睡眠；空中则由服务端 tick 等落地后再开始计时
         sleepLanded = player.onGround() || player.isPassenger();
@@ -136,6 +152,92 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         sleepTicks = 0;
         sleepLanded = false;
         sync();
+    }
+
+    public int getJumpUnlockTicks() {
+        return jumpUnlockTicks;
+    }
+
+    public boolean isJumpUnlocked() {
+        return jumpUnlockTicks > 0;
+    }
+
+    /**
+     * 飞猪技能（不提供飞行）：只在持续时间内解除不可跳跃地图的 no_jumping 限制，
+     * 让跳跃提升 III 能正常起跳。速度 III / 跳跃提升 III 由技能本身施加的 buff 负责。
+     */
+    public void startJumpUnlock(int durationTicks) {
+        if (!(player instanceof ServerPlayer sp) || sp.level() == null || sp.level().isClientSide()) return;
+        if (durationTicks <= 0) return;
+        jumpUnlockTicks = durationTicks;
+        try {
+            removeNoJumping(sp);
+        } catch (Throwable t) {
+            // 属性操作失败时仅记录，不能影响技能施放与其他逻辑
+            PathsRoleMod.LOGGER.warn("[pathsrole] pig jump unlock remove no_jumping failed player={}",
+                    sp.getUUID(), t);
+        }
+    }
+
+    public void stopJumpUnlock() {
+        boolean had = jumpUnlockTicks > 0 || jumpUnlockRemovedNoJumping;
+        jumpUnlockTicks = 0;
+        if (!had) return;
+        if (player instanceof ServerPlayer sp && sp.level() != null && !sp.level().isClientSide()) {
+            restoreNoJumping(sp);
+        } else {
+            jumpUnlockRemovedNoJumping = false;
+        }
+    }
+
+    private void tickJumpUnlock() {
+        if (!(player instanceof ServerPlayer sp) || sp.level() == null) {
+            jumpUnlockTicks = 0;
+            jumpUnlockRemovedNoJumping = false;
+            return;
+        }
+        if (sp.isRemoved() || !sp.isAlive() || sp.isSpectator() || !PlayerParticipation.isActive(sp)
+                || isSleeping()) {
+            stopJumpUnlock();
+            return;
+        }
+        SREGameWorldComponent gw = SREGameWorldComponent.KEY.getNullable(sp.level());
+        if (gw == null || !gw.isRunning() || !gw.isRole(sp, ModRoles.PIG)) {
+            stopJumpUnlock();
+            return;
+        }
+        // 每 tick 重复移除：上游会在特定时机重新加回 no_jumping，只移一次会中途失效
+        removeNoJumping(sp);
+        if (jumpUnlockTicks > 0) --jumpUnlockTicks;
+        if (jumpUnlockTicks <= 0) {
+            stopJumpUnlock();
+        }
+    }
+
+    private void clearJumpUnlock() {
+        jumpUnlockTicks = 0;
+        jumpUnlockRemovedNoJumping = false;
+    }
+
+    private void removeNoJumping(ServerPlayer sp) {
+        var jumpAttr = sp.getAttribute(Attributes.JUMP_STRENGTH);
+        if (jumpAttr != null && jumpAttr.removeModifier(Noellesroles.id("no_jumping"))) {
+            jumpUnlockRemovedNoJumping = true;
+        }
+    }
+
+    private void restoreNoJumping(ServerPlayer sp) {
+        if (!jumpUnlockRemovedNoJumping) return;
+        jumpUnlockRemovedNoJumping = false;
+        if (sp == null || sp.level() == null) return;
+        // 只在同一局进行中恢复地图禁跳；局已结束/大厅阶段不回写，避免残留到下一局跳跃地图
+        SREGameWorldComponent gw = SREGameWorldComponent.KEY.getNullable(sp.level());
+        if (gw == null || !gw.isRunning()) return;
+        var jumpAttr = sp.getAttribute(Attributes.JUMP_STRENGTH);
+        if (jumpAttr != null && jumpAttr.getModifier(NO_JUMPING_ID) == null) {
+            jumpAttr.addTransientModifier(new AttributeModifier(
+                    NO_JUMPING_ID, -1.0F, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
+        }
     }
 
     public static boolean setSleepTaskTimer(SREPlayerTaskComponent.SleepTask task, int ticks) {
@@ -170,6 +272,7 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         this.isInPigForm = form;
         this.skinOwnerUuid = skinUuid != null ? skinUuid : Util.NIL_UUID;
         if (!form) {
+            stopJumpUnlock();
             this.sleepTicks = 0;
             this.sleepLanded = false;
         }
@@ -210,6 +313,7 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
 
     @Override
     public void clear() {
+        stopJumpUnlock();
         boolean wasWinTriggered = this.winTriggered;
         if (player != null && PigEvents.shouldPreservePigStateOnRoleRemoval(player)) {
             int currentArmor = 0;
@@ -292,6 +396,7 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
             hitThisDash = true;
             dashTicks = 0;
         } else {
+            PigDoorKicker.kickOpenNearbyDoors(sp);
             applyDashVelocity(sp);
         }
 
@@ -322,6 +427,17 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
                 if (expectedPigForm != isInPigForm) {
                     setPigForm(expectedPigForm, expectedPigForm ? sp.getUUID() : Util.NIL_UUID);
                 }
+            }
+        }
+
+        if (isJumpUnlocked()) {
+            try {
+                tickJumpUnlock();
+            } catch (Throwable t) {
+                // 服务端 tick 兜底：任何异常都不能冒泡，清掉状态并记录日志
+                clearJumpUnlock();
+                PathsRoleMod.LOGGER.warn("[pathsrole] pig jump unlock tick failed player={}",
+                        player != null ? player.getUUID() : null, t);
             }
         }
 
@@ -580,51 +696,7 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
     }
 
     private void kickOpenNearbyDoors(ServerPlayer sp) {
-        if (!(sp.level() instanceof ServerLevel level))
-            return;
-        BlockPos base = sp.blockPosition();
-        for (int dx = -1; dx <= 1; dx++)
-            for (int dz = -1; dz <= 1; dz++)
-                for (int dy = 0; dy <= 2; dy++)
-                    openBlock(level, base.offset(dx, dy, dz));
-    }
-
-    private static void openBlock(ServerLevel level, BlockPos pos) {
-        if (level == null || pos == null)
-            return;
-        BlockState state = level.getBlockState(pos);
-        if (!state.hasProperty(BlockStateProperties.OPEN) || state.getValue(BlockStateProperties.OPEN))
-            return;
-
-        // 上锁/被卡死/爆破中的列车门不能被冲刺硬撞开（原来只要带 OPEN 属性就一律置 true，
-        // 会直接开驾驶舱门、上锁客房门，并把 SmallDoorBlockEntity 的状态撕裂）
-        BlockPos doorPos = pos;
-        net.minecraft.world.level.block.entity.BlockEntity be = level.getBlockEntity(pos);
-        if (!(be instanceof io.wifi.starrailexpress.content.block_entity.SmallDoorBlockEntity)
-                && state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) {
-            doorPos = state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.LOWER
-                    ? pos.above()
-                    : pos.below();
-            be = level.getBlockEntity(doorPos);
-        }
-        if (be instanceof io.wifi.starrailexpress.content.block_entity.SmallDoorBlockEntity door) {
-            String keyName = door.getKeyName();
-            if (door.isBlasted() || door.isJammed() || door.isInCooldown()
-                    || (keyName != null && !keyName.isEmpty())) {
-                return;
-            }
-        }
-
-        level.setBlockAndUpdate(pos, state.setValue(BlockStateProperties.OPEN, true));
-        if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)) {
-            BlockPos otherHalf = state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.LOWER
-                    ? pos.above()
-                    : pos.below();
-            BlockState otherState = level.getBlockState(otherHalf);
-            if (otherState.hasProperty(BlockStateProperties.OPEN) && !otherState.getValue(BlockStateProperties.OPEN)) {
-                level.setBlockAndUpdate(otherHalf, otherState.setValue(BlockStateProperties.OPEN, true));
-            }
-        }
+        PigDoorKicker.kickOpenNearbyDoors(sp);
     }
 
     private static Vec3 flatten(Vec3 v) {
