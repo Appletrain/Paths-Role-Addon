@@ -60,6 +60,7 @@ import org.agmas.harpymodloader.events.ModdedRoleAssigned;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.init.ModRoles;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
 import java.util.HashSet;
@@ -491,6 +492,16 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
      * 40 秒结束后才由上游任务组件正常结算完成奖励。
      */
     public static boolean useSleepSkill(ServerPlayer caster) {
+        try {
+            return useSleepSkillInternal(caster);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] pig sleep skill failed caster={}",
+                    caster != null ? caster.getUUID() : null, t);
+            return false;
+        }
+    }
+
+    private static boolean useSleepSkillInternal(ServerPlayer caster) {
         if (caster == null || caster.isRemoved() || caster.level() == null || caster.level().isClientSide()) return false;
         if (!isPig(caster) || isCursedPig(caster)) return false;
         if (!PlayerParticipation.isActive(caster) || !GameUtils.isGameRunning(caster)) return false;
@@ -534,7 +545,17 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
         return true;
     }
 
-    private static void handlePigShieldBroken(ServerPlayer victim, Player killer) {
+    private static void handlePigShieldBroken(ServerPlayer victim, @Nullable Player killer) {
+        if (victim == null || victim.isRemoved() || victim.level() == null || victim.level().isClientSide()) return;
+        try {
+            handlePigShieldBrokenInternal(victim, killer);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] pig shield break handling failed victim={}",
+                    victim.getUUID(), t);
+        }
+    }
+
+    private static void handlePigShieldBrokenInternal(ServerPlayer victim, @Nullable Player killer) {
         ItemEntity porkEntity = new ItemEntity(victim.level(),
                 victim.getX(), victim.getY() + 0.5, victim.getZ(),
                 new ItemStack(Items.PORKCHOP));
@@ -911,39 +932,92 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
     private static final ResourceLocation PIG_INTERCEPT_PHASE = PathsRoleMod.id("pig_intercept");
 
     private static <T> void registerBeforeDefault(Event<T> event, T listener) {
+        if (event == null || listener == null) return;
         event.register(PIG_INTERCEPT_PHASE, listener);
         event.addPhaseOrdering(PIG_INTERCEPT_PHASE, Event.DEFAULT_PHASE);
     }
 
+    /** 猪交互拦截统一服务端防护：任何 Throwable 只记录日志并放行，绝不让异常冒泡导致服务端 tick/交互崩溃。 */
+    private static InteractionResultHolder<ItemStack> safeUseItemGuard(Player player, Level world, InteractionHand hand) {
+        try {
+            if (player == null || world == null || hand == null) return InteractionResultHolder.pass(ItemStack.EMPTY);
+            return alternateForm(player)
+                    ? useItemInForm(player, world, hand) : InteractionResultHolder.pass(player.getItemInHand(hand));
+        } catch (Throwable t) {
+            warnGuardFailed("useItem", player, t);
+            return InteractionResultHolder.pass(ItemStack.EMPTY);
+        }
+    }
+
+    private static InteractionResult safeUseBlockGuard(Player player, Level world, InteractionHand hand,
+                                                       BlockHitResult hitResult) {
+        try {
+            if (player == null || world == null || hand == null || hitResult == null) return InteractionResult.PASS;
+            return alternateForm(player) ? useBlockInForm(player, world, hand, hitResult) : InteractionResult.PASS;
+        } catch (Throwable t) {
+            warnGuardFailed("useBlock", player, t);
+            return InteractionResult.PASS;
+        }
+    }
+
+    private static InteractionResult safeAttackBlockGuard(Player player, Level world, InteractionHand hand, BlockPos pos,
+                                                          net.minecraft.core.Direction direction) {
+        try {
+            if (player == null || world == null || hand == null || pos == null) return InteractionResult.PASS;
+            return alternateForm(player) ? attackBlockInForm(player, world, hand, pos) : InteractionResult.PASS;
+        } catch (Throwable t) {
+            warnGuardFailed("attackBlock", player, t);
+            return InteractionResult.PASS;
+        }
+    }
+
+    private static InteractionResult safeAttackEntityGuard(Player player, Level world, InteractionHand hand, Entity entity,
+                                                           net.minecraft.world.phys.EntityHitResult hit) {
+        try {
+            if (player == null || world == null || hand == null || entity == null) return InteractionResult.PASS;
+            return alternateForm(player) ? attackEntityInForm(player, world, hand, entity) : InteractionResult.PASS;
+        } catch (Throwable t) {
+            warnGuardFailed("attackEntity", player, t);
+            return InteractionResult.PASS;
+        }
+    }
+
+    private static InteractionResult safeUseEntityGuard(Player player, Level world, InteractionHand hand, Entity entity,
+                                                        net.minecraft.world.phys.EntityHitResult hit) {
+        try {
+            if (player == null || world == null || hand == null || entity == null) return InteractionResult.PASS;
+            return alternateForm(player) || (entity instanceof Player target && alternateForm(target))
+                    ? useEntityInForm(player, world, hand, entity) : InteractionResult.PASS;
+        } catch (Throwable t) {
+            warnGuardFailed("useEntity", player, t);
+            return InteractionResult.PASS;
+        }
+    }
+
+    private static void warnGuardFailed(String action, @Nullable Player player, Throwable t) {
+        PathsRoleMod.LOGGER.warn("[pathsrole] pig interaction guard {} failed player={}",
+                action, player != null ? player.getUUID() : null, t);
+    }
+
     private static void registerPigInteractionGuards() {
         // 1. 阻止猪猪使用物品（空气右键）
-        registerBeforeDefault(UseItemCallback.EVENT, (player, world, hand) ->
-                alternateForm(player)
-                        ? useItemInForm(player, world, hand) : InteractionResultHolder.pass(player.getItemInHand(hand)));
+        registerBeforeDefault(UseItemCallback.EVENT, PigEvents::safeUseItemGuard);
 
         // 2. 阻止猪猪右键方块（放置/使用方块），但允许右键床睡觉
-        registerBeforeDefault(UseBlockCallback.EVENT, (player, world, hand, hitResult) ->
-                alternateForm(player)
-                        ? useBlockInForm(player, world, hand, hitResult) : InteractionResult.PASS);
+        registerBeforeDefault(UseBlockCallback.EVENT, PigEvents::safeUseBlockGuard);
 
         // 3. 阻止猪猪破坏方块
-        registerBeforeDefault(AttackBlockCallback.EVENT, (player, world, hand, pos, direction) ->
-                alternateForm(player)
-                        ? attackBlockInForm(player, world, hand, pos) : InteractionResult.PASS);
+        registerBeforeDefault(AttackBlockCallback.EVENT, PigEvents::safeAttackBlockGuard);
 
         // 4. 阻止猪猪攻击实体
-        registerBeforeDefault(AttackEntityCallback.EVENT, (player, world, hand, entity, hit) ->
-                alternateForm(player)
-                        ? attackEntityInForm(player, world, hand, entity) : InteractionResult.PASS);
+        registerBeforeDefault(AttackEntityCallback.EVENT, PigEvents::safeAttackEntityGuard);
 
         // 5. 猪猪不能右键实体（但其他玩家仍可喂食猪猪）
-        registerBeforeDefault(UseEntityCallback.EVENT, (player, world, hand, entity, hit) ->
-                alternateForm(player) || (entity instanceof Player target && alternateForm(target))
-                        ? useEntityInForm(player, world, hand, entity) : InteractionResult.PASS);
+        registerBeforeDefault(UseEntityCallback.EVENT, PigEvents::safeUseEntityGuard);
     }
 
     private static boolean alternateForm(Player player) {
-        if (player == null || player.level().isClientSide()) return false;
+        if (player == null || player.level() == null || player.level().isClientSide()) return false;
         var form = PathsroleComponents.PIG_PLAYER_KEY.peek(player);
         if (!isCursedPig(player) && (form == null || !form.isInPigForm())) return false;
         var world = SREGameWorldComponent.KEY.getNullable(player.level());

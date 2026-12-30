@@ -13,6 +13,7 @@ import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
@@ -82,19 +83,24 @@ public class DangoLockpickItem extends Item implements GeoItem, AdventureUsable,
      */
     @Override
     public void inventoryTick(ItemStack stack, Level level, Entity entity, int slot, boolean selected) {
-        if (level == null || level.isClientSide || stack == null || stack.isEmpty()) return;
-        if (!(entity instanceof ServerPlayer holder) || holder.isRemoved()) return;
-        UUID dangoId = DangoItems.readDangoUuid(stack);
-        if (dangoId == null) return;
-        if (!DangoItems.isLiveHeldDangoItem(holder, dangoId)) {
-            // 只停止“正在使用的这个开锁器”，不能无差别打断持有者正在使用的其他物品
-            ItemStack using = holder.getUseItem();
-            boolean usingThisStack = holder.isUsingItem()
-                    && (using == stack || ItemStack.isSameItemSameComponents(using, stack));
-            stack.setCount(0);
-            if (usingThisStack) holder.stopUsingItem();
-            if (holder.getInventory() != null) holder.getInventory().setChanged();
-            if (holder.containerMenu != null) holder.containerMenu.broadcastChanges();
+        try {
+            if (level == null || level.isClientSide || stack == null || stack.isEmpty()) return;
+            if (!(entity instanceof ServerPlayer holder) || holder.isRemoved()) return;
+            UUID dangoId = DangoItems.readDangoUuid(stack);
+            if (dangoId == null) return;
+            if (!DangoItems.isLiveHeldDangoItem(holder, dangoId)) {
+                // 只停止“正在使用的这个开锁器”，不能无差别打断持有者正在使用的其他物品
+                ItemStack using = holder.getUseItem();
+                boolean usingThisStack = holder.isUsingItem()
+                        && (using == stack || ItemStack.isSameItemSameComponents(using, stack));
+                stack.setCount(0);
+                if (usingThisStack) holder.stopUsingItem();
+                if (holder.getInventory() != null) holder.getInventory().setChanged();
+                if (holder.containerMenu != null) holder.containerMenu.broadcastChanges();
+            }
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] dango lockpick inventoryTick failed",
+                    entity != null ? entity.getUUID() : null, t);
         }
     }
 
@@ -108,7 +114,9 @@ public class DangoLockpickItem extends Item implements GeoItem, AdventureUsable,
         if (dangoId == null) return InteractionResult.PASS;
         try {
             BlockPos pos = context.getClickedPos();
+            if (pos == null) return InteractionResult.PASS;
             BlockState state = world.getBlockState(pos);
+            if (state == null) return InteractionResult.PASS;
             boolean door = state.getBlock() instanceof SmallDoorBlock;
             boolean button = !door && isLockableButtonBlock(state.getBlock());
             // 非小门/可锁按钮：交回默认逻辑（潜行右键其它方块仍可回落到 DangoEvents 的统一脱离）
@@ -125,7 +133,7 @@ public class DangoLockpickItem extends Item implements GeoItem, AdventureUsable,
                     : pressLockableButton(holder, world, pos, state);
         } catch (Throwable t) {
             PathsRoleMod.LOGGER.warn("[pathsrole] dango lockpick useOn failed player={}",
-                    player.getUUID(), t);
+                    player != null ? player.getUUID() : null, t);
             return InteractionResult.FAIL;
         }
     }
@@ -136,8 +144,11 @@ public class DangoLockpickItem extends Item implements GeoItem, AdventureUsable,
      */
     private static InteractionResult jamDoorOrButton(ServerPlayer holder, Level world, BlockPos pos, BlockState state,
                                                      boolean door, ItemStack stack, UUID dangoId) {
+        if (holder == null || world == null || pos == null || state == null || stack == null || dangoId == null) {
+            return InteractionResult.FAIL;
+        }
         BlockPos entityPos = door ? doorLowerPos(state, pos) : pos;
-        if (!(world.getBlockEntity(entityPos) instanceof SmallDoorBlockEntity entity)) {
+        if (entityPos == null || !(world.getBlockEntity(entityPos) instanceof SmallDoorBlockEntity entity)) {
             return InteractionResult.FAIL;
         }
         if (!DangoItems.isLiveHeldDangoForm(holder, dangoId, DangoPlayerComponent.FORM_LOCKPICK)) {
@@ -154,7 +165,7 @@ public class DangoLockpickItem extends Item implements GeoItem, AdventureUsable,
         if (!holder.isCreative()) {
             applyUpstreamLockpickCooldown(holder);
         }
-        world.playSound(null, entityPos.getX() + 0.5F, entityPos.getY() + 1.0F, entityPos.getZ() + 0.5F,
+        playSoundSafe(world, entityPos.getX() + 0.5F, entityPos.getY() + 1.0F, entityPos.getZ() + 0.5F,
                 TMMSounds.ITEM_LOCKPICK_DOOR, SoundSource.BLOCKS, 1.0F, 1.0F);
         return DangoItems.consumeHeldDangoForm(holder, dangoId, DangoPlayerComponent.FORM_LOCKPICK)
                 ? InteractionResult.SUCCESS : InteractionResult.FAIL;
@@ -167,9 +178,13 @@ public class DangoLockpickItem extends Item implements GeoItem, AdventureUsable,
      */
     private static InteractionResult openDoorWithLockpick(ServerPlayer holder, Level world, BlockPos pos,
                                                           BlockState state, UUID dangoId) {
+        if (holder == null || world == null || pos == null || state == null || dangoId == null) {
+            return InteractionResult.FAIL;
+        }
         BlockPos lowerPos = doorLowerPos(state, pos);
+        if (lowerPos == null) return InteractionResult.FAIL;
         BlockState lowerState = world.getBlockState(lowerPos);
-        if (!(lowerState.getBlock() instanceof SmallDoorBlock doorBlock)) return InteractionResult.FAIL;
+        if (lowerState == null || !(lowerState.getBlock() instanceof SmallDoorBlock doorBlock)) return InteractionResult.FAIL;
         if (!(world.getBlockEntity(lowerPos) instanceof SmallDoorBlockEntity entity)) return InteractionResult.FAIL;
         if (!DangoItems.isLiveHeldDangoForm(holder, dangoId, DangoPlayerComponent.FORM_LOCKPICK)) {
             return InteractionResult.FAIL;
@@ -184,7 +199,7 @@ public class DangoLockpickItem extends Item implements GeoItem, AdventureUsable,
         }
         if (!bypassLock) {
             if (entity.isJammed()) {
-                world.playSound(null, lowerPos.getX() + 0.5F, lowerPos.getY() + 1.0F, lowerPos.getZ() + 0.5F,
+                playSoundSafe(world, lowerPos.getX() + 0.5F, lowerPos.getY() + 1.0F, lowerPos.getZ() + 0.5F,
                         TMMSounds.BLOCK_DOOR_LOCKED, SoundSource.BLOCKS, 1.0F, 1.0F);
                 holder.displayClientMessage(Component.translatable("tip.door.jammed"), true);
                 return InteractionResult.FAIL;
@@ -192,12 +207,12 @@ public class DangoLockpickItem extends Item implements GeoItem, AdventureUsable,
             boolean requiresKey = entity.getKeyName() != null && !entity.getKeyName().isEmpty();
             if (requiresKey) {
                 // 开锁器视作上游 hasLockpick：可打开需要钥匙的门
-                world.playSound(null, lowerPos.getX() + 0.5F, lowerPos.getY() + 1.0F, lowerPos.getZ() + 0.5F,
+                playSoundSafe(world, lowerPos.getX() + 0.5F, lowerPos.getY() + 1.0F, lowerPos.getZ() + 0.5F,
                         TMMSounds.ITEM_LOCKPICK_DOOR, SoundSource.BLOCKS, 1.0F, 1.0F);
             }
         }
         InteractionResult opened = doorBlock.open(lowerState, world, entity, lowerPos);
-        if (!opened.consumesAction()) return InteractionResult.FAIL;
+        if (opened == null || !opened.consumesAction()) return InteractionResult.FAIL;
         if (wasOpen) return InteractionResult.SUCCESS;
         // 普通右键开门可开 2 次：第 1 次成功只标记“已使用 1 次”并保留开锁器，第 2 次成功才耗尽进入粒子态；
         // 已使用的开锁器禁止切换形态，任何丢弃/丢失/持有者死亡脱离也按耗尽直接进粒子态（见 DangoPlayerComponent.detachToNormal）。
@@ -219,15 +234,17 @@ public class DangoLockpickItem extends Item implements GeoItem, AdventureUsable,
      */
     private static InteractionResult pressLockableButton(ServerPlayer holder, Level world, BlockPos pos,
                                                          BlockState state) {
+        if (holder == null || world == null || pos == null || state == null) return InteractionResult.FAIL;
         if (state.hasProperty(ButtonBlock.POWERED) && state.getValue(ButtonBlock.POWERED)) {
             return InteractionResult.FAIL;
         }
         if (world.getBlockEntity(pos) instanceof SmallDoorBlockEntity entity && entity.isJammed()) {
-            world.playSound(null, pos.getX() + 0.5F, pos.getY() + 0.5F, pos.getZ() + 0.5F,
+            playSoundSafe(world, pos.getX() + 0.5F, pos.getY() + 0.5F, pos.getZ() + 0.5F,
                     TMMSounds.BLOCK_DOOR_LOCKED, SoundSource.BLOCKS, 0.5F, 1.0F);
             return InteractionResult.FAIL;
         }
         Block block = state.getBlock();
+        if (block == null) return InteractionResult.FAIL;
         try {
             try {
                 Object active = block.getClass().getMethod("canOpen", Level.class, BlockPos.class)
@@ -246,8 +263,20 @@ public class DangoLockpickItem extends Item implements GeoItem, AdventureUsable,
         }
     }
 
+    /** 上游静态音效字段可能因版本差异为空：空值或播放异常都只跳过音效，绝不让服务端交互抛异常。 */
+    private static void playSoundSafe(@Nullable Level world, double x, double y, double z,
+                                      @Nullable SoundEvent sound, SoundSource source, float volume, float pitch) {
+        if (world == null || sound == null) return;
+        try {
+            world.playSound(null, x, y, z, sound, source, volume, pitch);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] dango lockpick playSound failed", t);
+        }
+    }
+
     /** 复刻上游 canOpenDoor 的 DisallowPlayerOpenDoor 事件检查（该类未导出到 role-api，运行时反射调用）。 */
     private static boolean disallowPlayerOpenDoor(ServerPlayer player) {
+        if (player == null) return false;
         Object event = DangoUpstream.readStaticField(DISALLOW_OPEN_DOOR_CLASS, "EVENT");
         if (event == null) return false;
         Object invoker = DangoUpstream.invokeUpstream(event, "invoker");
@@ -257,6 +286,7 @@ public class DangoLockpickItem extends Item implements GeoItem, AdventureUsable,
 
     /** 取小门下半块坐标（SmallDoorBlock.HALF 与 BlockStateProperties.DOUBLE_BLOCK_HALF 是同一属性）。 */
     private static BlockPos doorLowerPos(BlockState state, BlockPos pos) {
+        if (pos == null) return null;
         if (state != null && state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF)
                 && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER) {
             return pos.below();
@@ -324,20 +354,26 @@ public class DangoLockpickItem extends Item implements GeoItem, AdventureUsable,
     /** 复刻上游 LockpickItem：非创造使用后给上游开锁器物品加冷却（GameConstants.ITEM_COOLDOWNS，默认 40 tick）。 */
     private static void applyUpstreamLockpickCooldown(ServerPlayer holder) {
         if (holder == null) return;
-        if (TMMItems.LOCKPICK == null || GameConstants.ITEM_COOLDOWNS == null) return;
-        holder.getCooldowns().addCooldown(TMMItems.LOCKPICK,
-                GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.LOCKPICK, 40));
+        try {
+            if (TMMItems.LOCKPICK == null || GameConstants.ITEM_COOLDOWNS == null) return;
+            holder.getCooldowns().addCooldown(TMMItems.LOCKPICK,
+                    GameConstants.ITEM_COOLDOWNS.getOrDefault(TMMItems.LOCKPICK, 40));
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] dango lockpick cooldown failed player={}", holder.getUUID(), t);
+        }
     }
 
     private static void recordDoorSeal(ServerPlayer holder, BlockPos lowerPos) {
+        if (holder == null || lowerPos == null) return;
         Object replay = DangoUpstream.readStaticField(UPSTREAM_SRE_CLASS, UPSTREAM_REPLAY_FIELD);
         if (replay == null) return;
         DangoUpstream.invokeUpstream(replay, "recordDoorSeal", holder.getUUID(), lowerPos);
     }
 
     private static void recordItemUse(ServerPlayer holder, Item item) {
+        if (holder == null || item == null) return;
         Object replay = DangoUpstream.readStaticField(UPSTREAM_SRE_CLASS, UPSTREAM_REPLAY_FIELD);
-        if (replay == null || item == null) return;
+        if (replay == null) return;
         DangoUpstream.invokeUpstream(replay, "recordItemUse", holder.getUUID(),
                 BuiltInRegistries.ITEM.getKey(item));
     }

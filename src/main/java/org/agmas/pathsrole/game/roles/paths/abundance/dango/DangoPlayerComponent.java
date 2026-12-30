@@ -348,9 +348,9 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
 
     public void sync() {
         if (player == null) return;
-        refreshHolderIndex();
-        if (player.level() == null) return;
         try {
+            refreshHolderIndex();
+            if (player.level() == null) return;
             // 碎裂倒地状态的语音/瞄准隔离统一在 sync 里同步（覆盖 startConcussion、finishConcussion、
             // clear、forceResetForRound、releaseDangoState、断线等全部阶段切换与清场路径）
             if (!player.level().isClientSide() && player instanceof ServerPlayer dangoSp) {
@@ -1299,6 +1299,16 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
 
     /** 刀（或盾）被用掉一次之后：团子进入 200 秒粒子态。 */
     public void onFormUsedByHolder() {
+        try {
+            onFormUsedByHolderInternal();
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] dango onFormUsedByHolder failed player={}",
+                    player != null ? player.getUUID() : null, t);
+            forceResetHeldAfterFailure();
+        }
+    }
+
+    private void onFormUsedByHolderInternal() {
         if (phase != PHASE_HELD) return;
         if (player instanceof ServerPlayer sp) {
             if (sp.isRemoved() || sp.level() == null || sp.serverLevel() == null) return;
@@ -1324,6 +1334,16 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
      *  - 记录 10 秒共享冷却，下一 tick 写回团子玩家的三个形态技能冷却（HUD 同步显示 10s）。
      */
     public boolean switchFormWhileHeld(ServerPlayer caster, int newForm) {
+        try {
+            return switchFormWhileHeldInternal(caster, newForm);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] dango switchFormWhileHeld failed caster={} form={}",
+                    caster != null ? caster.getUUID() : null, newForm, t);
+            return false;
+        }
+    }
+
+    private boolean switchFormWhileHeldInternal(ServerPlayer caster, int newForm) {
         if (phase != PHASE_HELD || caster == null) return false;
         if (!isValidForm(newForm)) return false;
         if (form == newForm) return false;
@@ -1369,6 +1389,38 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
 
     /** 持有者手持物品潜行右键“丢弃”/物品离开背包：团子脱离并清掉持有者手上的团子工具，回到普通团子形态（阵营保留）。 */
     public void detachToNormal(@Nullable ServerPlayer sp) {
+        try {
+            detachToNormalInternal(sp);
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] dango detachToNormal failed player={}",
+                    sp != null ? sp.getUUID() : null, t);
+            forceResetHeldAfterFailure();
+            if (sp != null) {
+                try {
+                    restorePlayerFlags(sp);
+                } catch (Throwable ignored) {
+                }
+            }
+        }
+    }
+
+    /** 异常兜底：绝不把团子卡死在 HELD，强制回到普通形态并清理残留标记。 */
+    private void forceResetHeldAfterFailure() {
+        try {
+            if (phase != PHASE_HELD) return;
+            phase = PHASE_NORMAL;
+            phaseTicks = 0;
+            holderUuid = null;
+            heldSwitchCooldownTicks = 0;
+            pendingHeldSwitchCooldownApply = false;
+            heldVerifyCooldown = 0;
+            lockpickUsedOnce = false;
+            sync();
+        } catch (Throwable ignored) {
+        }
+    }
+
+    private void detachToNormalInternal(@Nullable ServerPlayer sp) {
         if (phase != PHASE_HELD || sp == null || sp.isRemoved() || sp.level() == null
                 || sp.level().isClientSide() || sp.serverLevel() == null) return;
         Player anchorHolder = holderUuid != null && sp.level() != null
@@ -1425,6 +1477,15 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     // ============================================================
 
     public void startParticle() {
+        try {
+            startParticleInternal();
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] dango startParticle failed player={}",
+                    player != null ? player.getUUID() : null, t);
+        }
+    }
+
+    private void startParticleInternal() {
         if (!(player instanceof ServerPlayer sp)) return;
         if (sp.isRemoved() || sp.level() == null || sp.level().isClientSide() || sp.serverLevel() == null) return;
         if (petterUuid != null) cancelPetting(false);

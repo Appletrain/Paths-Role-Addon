@@ -100,11 +100,17 @@ public final class DangoItems {
     public static boolean isLiveHeldDangoItem(@Nullable ServerPlayer holder, @Nullable UUID dangoId) {
         if (holder == null || dangoId == null || holder.isRemoved() || holder.level() == null
                 || holder.level().isClientSide() || holder.getServer() == null) return false;
-        ServerPlayer dangoPlayer = holder.getServer().getPlayerList().getPlayer(dangoId);
-        if (dangoPlayer == null || dangoPlayer.isRemoved()) return false;
-        DangoPlayerComponent comp = PathsroleComponents.DANGO_PLAYER_KEY.peek(dangoPlayer);
-        return comp != null && !comp.isReleased() && comp.getPhase() == DangoPlayerComponent.PHASE_HELD
-                && holder.getUUID().equals(comp.getHolderUuid());
+        try {
+            ServerPlayer dangoPlayer = holder.getServer().getPlayerList().getPlayer(dangoId);
+            if (dangoPlayer == null || dangoPlayer.isRemoved()) return false;
+            DangoPlayerComponent comp = PathsroleComponents.DANGO_PLAYER_KEY.peek(dangoPlayer);
+            return comp != null && !comp.isReleased() && comp.getPhase() == DangoPlayerComponent.PHASE_HELD
+                    && holder.getUUID().equals(comp.getHolderUuid());
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] isLiveHeldDangoItem failed holder={} dango={}",
+                    holder.getUUID(), dangoId, t);
+            return false;
+        }
     }
 
     /**
@@ -123,13 +129,21 @@ public final class DangoItems {
     public static DangoPlayerComponent liveHeldDangoComponent(@Nullable ServerPlayer holder, @Nullable UUID dangoId,
                                                               int form) {
         if (!isLiveHeldDangoItem(holder, dangoId)) return null;
-        ServerPlayer dangoPlayer = holder.getServer().getPlayerList().getPlayer(dangoId);
-        DangoPlayerComponent comp = dangoPlayer == null ? null : PathsroleComponents.DANGO_PLAYER_KEY.peek(dangoPlayer);
-        if (comp == null || comp.isReleased() || comp.getPhase() != DangoPlayerComponent.PHASE_HELD
-                || comp.getForm() != form || !holder.getUUID().equals(comp.getHolderUuid())) {
+        try {
+            var server = holder.getServer();
+            if (server == null || server.getPlayerList() == null) return null;
+            ServerPlayer dangoPlayer = server.getPlayerList().getPlayer(dangoId);
+            DangoPlayerComponent comp = dangoPlayer == null ? null : PathsroleComponents.DANGO_PLAYER_KEY.peek(dangoPlayer);
+            if (comp == null || comp.isReleased() || comp.getPhase() != DangoPlayerComponent.PHASE_HELD
+                    || comp.getForm() != form || !holder.getUUID().equals(comp.getHolderUuid())) {
+                return null;
+            }
+            return comp;
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] liveHeldDangoComponent failed holder={} dango={}",
+                    holder.getUUID(), dangoId, t);
             return null;
         }
-        return comp;
     }
 
     /**
