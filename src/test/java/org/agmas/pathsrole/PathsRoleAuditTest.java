@@ -1,5 +1,6 @@
 package org.agmas.pathsrole;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -354,7 +355,9 @@ class PathsRoleAuditTest {
         List<String> pigComp = extractConstantPoolUtf8(pigCompClass);
         for (String symbol : List.of("hasWinTriggered", "markWinTriggered", "persistentWinTriggered",
                 "resetRoundState", "SLEEP_DURATION_TICKS", "SleepTask", "timer", "isSleeping",
-                "isSleepLanded", "SleepLanded", "startSleep", "cancelSleeping", "tickSleep")) {
+                "isSleepLanded", "SleepLanded", "startSleep", "cancelSleeping", "tickSleep",
+                "enforcePigTaskWhitelist", "isPigTaskRestricted",
+                "isAllowedPigTaskName")) {
             assertTrue(pigComp.stream().anyMatch(value -> value.contains(symbol)),
                     "PigPlayerComponent missing " + symbol);
         }
@@ -370,16 +373,35 @@ class PathsRoleAuditTest {
                 "LOCK_TRAVEL", "INPUT_FROZEN", "LOCK_INVENTORY", "IMMUNE_TO_MELEE",
                 "allowDeath", "allowDeathByKiller", "afterShieldAllowDeath", "afterShieldAllowDeathByKiller",
                 "useSleepSkill", "isSleepingPig", "isSleepLandedPig", "markWinTriggered", "cancelSleeping",
-                "sleep_no_feed", "FELL_OUT_OF_TRAIN", "LOOSE_END", "SleepTask")) {
+                "sleep_no_feed", "FELL_OUT_OF_TRAIN", "LOOSE_END", "SleepTask",
+                "ALLOW_MINIGAME", "MODIFY_TASK_WEIGHT", "isPigTaskRestricted", "isAllowedPigTaskName",
+                "PIG_ALLOWED_TASK_NAMES")) {
             assertTrue(pigEvents.stream().anyMatch(value -> value.contains(symbol)),
                     "PigEvents missing " + symbol);
         }
+        // 丰饶猪任务只能从上游 QuestEvents 收口：权重白名单 + 禁小游戏轮换 + 服务端兜底清理
+        String pigEventsSource = Files.readString(
+                projectDir.resolve("src/main/java/org/agmas/pathsrole/game/roles/paths/abundance/pig/PigEvents.java"));
+        assertTrue(pigEventsSource.contains("Set.of(\"SLEEP\", \"EAT\", \"DRINK\")"),
+                "Pig task whitelist must only contain SLEEP/EAT/DRINK");
+        assertTrue(pigEventsSource.contains("QuestEvents.ALLOW_MINIGAME.register(player -> !isPigTaskRestricted(player));"),
+                "Pigs must never receive minigame rotation tasks");
+        assertTrue(pigEventsSource.contains("QuestEvents.MODIFY_TASK_WEIGHT.register((player, task, current) ->"),
+                "Non-whitelisted pig tasks (including DLC task full ids) must be zero-weighted");
+        assertTrue(pigEventsSource.contains("isPigTaskRestricted(player) && !isAllowedPigTaskName(task) ? 0F : current"),
+                "Pig weight filter must zero every task outside the whitelist");
+        assertTrue(pigCompSource.contains("enforcePigTaskWhitelist();"),
+                "PigPlayerComponent must sweep leaked tasks every server tick");
+        assertTrue(pigCompSource.contains("taskComp.generateTask();")
+                        && pigCompSource.contains("PigEvents.isAllowedPigTaskName(replacement.getType().name())"),
+                "Pig fallback replacement must use the public generateTask() and re-check the whitelist");
 
         // 睡觉动画必须使用腿/头字段且保留原基准变换
         List<String> renderer = extractConstantPoolUtf8(rendererClass);
-        for (String symbol : List.of("isSleepLanded", "SLEEP_LEG_FOLD_RAD", "SLEEP_DROP_PX",
+        for (String symbol : List.of("isSleepLanded", "SLEEP_LEG_SPLAY_RAD", "SLEEP_DROP_PX",
                 "SLEEP_HEAD_PITCH_RAD", "rightFrontLeg", "leftFrontLeg", "rightHindLeg",
-                "leftHindLeg", "PigFormOffsets")) {
+                "leftHindLeg", "PigFormOffsets", "SLEEP_ZZZ_TEXT", "SLEEP_ZZZ_SCALE",
+                "SLEEP_ZZZ_HEIGHT", "renderSleepZzz", "drawInBatch", "cameraOrientation")) {
             assertTrue(renderer.stream().anyMatch(value -> value.contains(symbol)),
                     "PigFormRenderer missing " + symbol);
         }
@@ -387,6 +409,19 @@ class PathsRoleAuditTest {
                 projectDir.resolve("src/main/java/org/agmas/pathsrole/client/PigFormRenderer.java"));
         assertTrue(rendererSource.contains("comp.isSleepLanded()"),
                 "PigFormRenderer must only show the lying pose after landing");
+        // 睡姿必须按 PigModel 几何：前腿向前 90°（-π/2）、后腿向后 90°（+π/2），整体下沉 6px 让肚皮贴地
+        assertTrue(rendererSource.contains("SLEEP_LEG_SPLAY_RAD = (float) (Math.PI / 2.0)"),
+                "Sleep pose legs must splay out 90 degrees");
+        assertTrue(rendererSource.contains("pm.rightFrontLeg.xRot = Mth.lerp(s, pm.rightFrontLeg.xRot, -SLEEP_LEG_SPLAY_RAD);"));
+        assertTrue(rendererSource.contains("pm.leftFrontLeg.xRot = Mth.lerp(s, pm.leftFrontLeg.xRot, -SLEEP_LEG_SPLAY_RAD);"));
+        assertTrue(rendererSource.contains("pm.rightHindLeg.xRot = Mth.lerp(s, pm.rightHindLeg.xRot, SLEEP_LEG_SPLAY_RAD);"));
+        assertTrue(rendererSource.contains("pm.leftHindLeg.xRot = Mth.lerp(s, pm.leftHindLeg.xRot, SLEEP_LEG_SPLAY_RAD);"));
+        assertTrue(rendererSource.contains("SLEEP_DROP_PX = 6.0F"),
+                "Sleeping belly (y=18) must drop 6 model pixels onto the ground (y=24)");
+        assertTrue(rendererSource.contains("Component.literal(\"ZZZ\")"),
+                "Sleeping pig must render a big ZZZ above its head");
+        assertTrue(rendererSource.contains("renderSleepZzz(poseStack, bufferSource, packedLight, sleepProgress, ageInTicks,"),
+                "ZZZ must be rendered from the sleeping pose path");
         for (String baseline : List.of("poseStack.scale(bodyScale, bodyScale, bodyScale);",
                 "poseStack.mulPose(Axis.XP.rotationDegrees(180));",
                 "poseStack.translate(0, -1.4, 0);",
@@ -593,6 +628,15 @@ class PathsRoleAuditTest {
                 "knife/shield READY form must also be non-solid to avoid snagging feet");
         assertTrue(events.contains("phase == DangoPlayerComponent.PHASE_READY\n                || phase == DangoPlayerComponent.PHASE_CARRIED\n                || phase == DangoPlayerComponent.PHASE_HELD"));
         assertTrue(events.contains("CollisionRules.cantPushableBy.add(CollisionRules.cacheable((Entity entity) -> isNonSolidDangoEntity(entity)))"));
+        // 上游 EntityMixin#canCollideWith 先问 CanCollideWith.ENTITY，再问 CanCollideWith.PLAYER（PlayerMountainHandler
+        // 会在该层直接 pushApart，绕开 CollisionRules 与 noPhysics）：必须像 CarryEntityRuntime 一样在 ENTITY 层返回 FALSE
+        assertTrue(events.contains("CanCollideWith.ENTITY.register((self, other) ->"),
+                "Dango non-solid phases must short-circuit CanCollideWith.ENTITY before PlayerMountainHandler pushes apart");
+        assertTrue(events.contains("? TrueFalseResult.FALSE : TrueFalseResult.PASS);"),
+                "Dango non-solid pair must return FALSE from CanCollideWith.ENTITY");
+        // 变成刀/盾/开锁器后（READY/HELD/CARRIED）由上游 SILENT_STEPS 静音脚步
+        assertTrue(events.contains("PlayerRuleEvents.SILENT_STEPS.register(DangoEvents::isNonSolidDangoEntity);"),
+                "Dango non-solid phases must register upstream SILENT_STEPS to silence footsteps");
 
         assertTrue(settlement.contains("boolean killerEligible = killerRole.canEarnKillerCoinAwardsFromKills();"),
                 "dango kill bounty must only be paid to killers that originally earn kill rewards");
@@ -828,6 +872,27 @@ class PathsRoleAuditTest {
         assertEquals(17, bones.size());
         for (int i = 1; i <= 16; i++) {
             assertEquals("p" + (i - 1), bones.get(i).getAsJsonObject().get("name").getAsString());
+        }
+        // 模型几何必须逐行还原上游 wathe 开锁器 16x16 贴图的斜向开锁针轮廓：
+        // 每行一条水平像素条（高 1、厚 1），行宽与 x 区间和贴图每一行的像素列范围一致，
+        // 模型正面朝 -Z（显示变换与预览都会绕 Y 转 180°），所以 x 取镜像后的 6.5 - maxCol。
+        int[][] upstreamLockpickRows = {
+                {3, 4}, {3, 5}, {4, 5}, {4, 6}, {5, 6}, {5, 7}, {6, 8}, {6, 9},
+                {6, 9}, {6, 10}, {7, 10}, {7, 10}, {8, 11}, {8, 11}, {9, 11}, {9, 11}
+        };
+        for (int row = 0; row < 16; row++) {
+            JsonObject cube = bones.get(row + 1).getAsJsonObject()
+                    .getAsJsonArray("cubes").get(0).getAsJsonObject();
+            JsonArray origin = cube.getAsJsonArray("origin");
+            JsonArray size = cube.getAsJsonArray("size");
+            int minCol = upstreamLockpickRows[row][0];
+            int maxCol = upstreamLockpickRows[row][1];
+            assertEquals(7.0F - row, origin.get(1).getAsFloat(), 0.001F, "lockpick row " + row + " y");
+            assertEquals(1.0F, size.get(1).getAsFloat(), 0.001F, "lockpick row " + row + " height");
+            assertEquals(1.0F, size.get(2).getAsFloat(), 0.001F, "lockpick row " + row + " thickness");
+            assertEquals(6.5F - maxCol, origin.get(0).getAsFloat(), 0.001F, "lockpick row " + row + " x");
+            assertEquals((float) (maxCol - minCol + 1), size.get(0).getAsFloat(), 0.001F,
+                    "lockpick row " + row + " width");
         }
         JsonObject anim = JsonParser.parseString(Files.readString(animPath, StandardCharsets.UTF_8)).getAsJsonObject();
         assertTrue(anim.getAsJsonObject("animations").has("idle"));

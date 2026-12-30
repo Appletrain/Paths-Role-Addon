@@ -15,6 +15,7 @@ import io.wifi.starrailexpress.contract.role.RoleBehaviorEvents;
 import io.wifi.starrailexpress.rules.CollisionRules;
 import io.wifi.starrailexpress.event.AllowPlayerDeathWithKiller;
 import io.wifi.starrailexpress.event.AllowShootRevolverDrop;
+import io.wifi.starrailexpress.event.CanCollideWith;
 import io.wifi.starrailexpress.event.AfterShieldAllowPlayerDeathWithKiller;
 import io.wifi.starrailexpress.event.OnGameEnd;
 import io.wifi.starrailexpress.event.OnGameStarted;
@@ -355,12 +356,25 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
      *  - CollisionRules.noPush：push(Entity) 在自身或对方为团子时双向取消，团子不挤压持有者或路人；
      *  - CollisionRules.cantPushableBy：把团子从持有者 pushEntities 候选里直接过滤掉，避免团子与持有者/
      *    其他玩家重叠站位时互相挤开、卡脚（READY 待拿起、CARRIED 被抱、HELD 被手持都登记，恢复普通形态自动失效）。
+     *
+     * 另外两条必须配套注册（否则上面的 CollisionRules 全被绕过）：
+     *  - CanCollideWith.ENTITY（先于 CanCollideWith.PLAYER 求值）：上游 EntityMixin#canCollideWith 会先问
+     *    CanCollideWith.PLAYER，默认开启的 PlayerMountainHandler 会对「垂直方向未双向重叠」的玩家对直接
+     *    pushApart（Entity.push(double,double,double) 绕开 noPhysics 与所有 CollisionRules，且团子 0.05 格
+     *    贴地小碰撞箱必然命中这个分支）——团子与持有人同坐标时就会被它每 tick 推来推去。这里像上游
+     *    CarryEntityRuntime 一样在 ENTITY 这一层直接返回 FALSE：既不碰撞，也不触发 PlayerMountainHandler。
+     *  - PlayerRuleEvents.SILENT_STEPS：团子变成刀/盾/开锁器后外观是道具（不再是会走路的团子），READY 待拿起
+     *    期间仍可被玩家操控移动，脚步声由 Entity#playStepSound 经 SILENT_STEPS 静音。
      */
     private static void registerCarriedCollisionRules() {
         CollisionRules.cantCollide.add(CollisionRules.cacheable((Player player) -> isNonSolidDangoEntity(player)));
         CollisionRules.cantPushableBy.add(CollisionRules.cacheable((Entity entity) -> isNonSolidDangoEntity(entity)));
         CollisionRules.notPushable.add(CollisionRules.cacheable((Entity entity) -> isNonSolidDangoEntity(entity)));
         CollisionRules.noPush.add(CollisionRules.cacheable((Entity entity) -> isNonSolidDangoEntity(entity)));
+        CanCollideWith.ENTITY.register((self, other) ->
+                isNonSolidDangoEntity(self) || isNonSolidDangoEntity(other)
+                        ? TrueFalseResult.FALSE : TrueFalseResult.PASS);
+        PlayerRuleEvents.SILENT_STEPS.register(DangoEvents::isNonSolidDangoEntity);
     }
 
     /** 断线清理：不依赖对局仍在运行，直接复位组件状态并移除全局索引/阵营记录。 */

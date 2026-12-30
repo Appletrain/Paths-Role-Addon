@@ -329,6 +329,10 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
             tickSleep();
         }
 
+        if (isCurrentlyPig()) {
+            enforcePigTaskWhitelist();
+        }
+
         for (Map.Entry<UUID, Integer> entry : feedCooldowns.entrySet()) {
             if (entry.getValue() > 0) {
                 entry.setValue(entry.getValue() - 1);
@@ -386,6 +390,45 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
             }
         }
         dashTicks--;
+    }
+
+    /**
+     * 服务端兜底：丰饶猪只允许 SLEEP / EAT / DRINK 三类任务。任何非白名单任务（MANIC 修饰符的 ManicTask、
+     * DLC 任务、小游戏轮换任务、被 preferred/bias 替换或换职业残留的任务）一出现就移除；
+     * 移除后若没有任务，立即通过公开的 generateTask() 补一个（走正常生成策略/权重白名单；若结果仍非白名单，
+     * 例如 MANIC 修饰符强制返回 ManicTask，则丢弃并在 1 秒后重试，避免每 tick 空转）。
+     * 正常情况下 QuestEvents 的权重白名单已拦住生成，这里只处理绕过事件或历史残留。
+     */
+    private void enforcePigTaskWhitelist() {
+        if (!(player instanceof ServerPlayer sp) || sp.isRemoved()) return;
+        if (!PigEvents.isPigTaskRestricted(sp)) return;
+        SREPlayerTaskComponent taskComp = SREPlayerTaskComponent.KEY.getNullable(sp);
+        if (taskComp == null || taskComp.tasks.isEmpty()) return;
+        boolean removed = false;
+        var it = taskComp.tasks.entrySet().iterator();
+        while (it.hasNext()) {
+            var entry = it.next();
+            if (!PigEvents.isAllowedPigTaskName(entry.getKey().name())) {
+                it.remove();
+                taskComp.parallelTaskTypes.remove(entry.getKey());
+                removed = true;
+            }
+        }
+        if (!removed) return;
+        if (taskComp.tasks.isEmpty() && taskComp.nextTaskTimer <= 0) {
+            // generateTask() 仅在 tasks 为空时生效；MANIC 会直接返回 ManicTask，此时保持空任务并推迟重试
+            SREPlayerTaskComponent.TrainTask replacement = taskComp.generateTask();
+            if (replacement != null && PigEvents.isAllowedPigTaskName(replacement.getType().name())) {
+                taskComp.tasks.put(replacement.getType(), replacement);
+                taskComp.timesGotten.put(replacement.getType(),
+                        taskComp.timesGotten.getOrDefault(replacement.getType(), 0) + 1);
+                taskComp.parallelTaskGenerated = false;
+                taskComp.currentTaskAge = 0;
+            } else {
+                taskComp.nextTaskTimer = 20;
+            }
+        }
+        taskComp.sync();
     }
 
     private void tickSleep() {

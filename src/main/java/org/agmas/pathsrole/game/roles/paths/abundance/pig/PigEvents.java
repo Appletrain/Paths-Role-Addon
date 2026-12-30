@@ -12,6 +12,7 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraft.core.BlockPos;
 import io.wifi.starrailexpress.contract.match.PlayerParticipation;
 import io.wifi.starrailexpress.contract.economy.EconomyEvents.LedgerCategory;
+import io.wifi.starrailexpress.contract.economy.QuestEvents;
 
 import io.wifi.starrailexpress.api.RoleMethodDispatcher;
 import io.wifi.starrailexpress.rules.ArmorRules;
@@ -77,6 +78,8 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
     private static final Map<UUID, PigStateSnapshot> SAVED_PIG_STATES = new HashMap<>();
     private static final int CURSE_BREAK_THRESHOLD = 5;
     private static final long SNAPSHOT_MAX_AGE_TICKS = 2L;
+    /** 丰饶猪任务白名单：上游 {@code SREPlayerTaskComponent.Task} 枚举名，只允许 睡觉 / 吃东西 / 喝水。 */
+    public static final Set<String> PIG_ALLOWED_TASK_NAMES = Set.of("SLEEP", "EAT", "DRINK");
 
     private record PigStateSnapshot(
             int armor,
@@ -88,6 +91,19 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
     }
 
     public static void register() {
+        // ==================== 丰饶猪任务限制：只允许睡觉 / 吃东西 / 喝水 ====================
+        // 角色只挂了 addOnlyRefreshableTasks(SLEEP, EAT, DRINK)，但那只能拦上游 selectGeneratedTask 普通池；
+        // 以下路径都不经过 canRefreshTask：上游小游戏轮换任务（dispatchMinigameTask 只看 ALLOW_MINIGAME）、
+        // habitrain-core DLC 任务池（只按 def.canAssign + MODIFY_TASK_WEIGHT）、MODIFY_TASK_WEIGHT 后 / TASK_BIAS
+        // 的替换、以及 MANIC 修饰符直接生成 ManicTask。这里用上游 QuestEvents 统一收口：
+        //  - ALLOW_MINIGAME：禁止给猪派发/推进小游戏轮换任务；
+        //  - MODIFY_TASK_WEIGHT：非白名单任务权重归零（上游 selectGeneratedTask 与 habitrain-core 原版池都过这个事件；
+        //    DLC 任务传入的是 fullId，同样不在白名单里 → 权重 0 被丢弃）；
+        //  - PigPlayerComponent#serverTick 里再加服务端兜底清理（含 MANIC 任务、换职业残留任务）。
+        QuestEvents.ALLOW_MINIGAME.register(player -> !isPigTaskRestricted(player));
+        QuestEvents.MODIFY_TASK_WEIGHT.register((player, task, current) ->
+                isPigTaskRestricted(player) && !isAllowedPigTaskName(task) ? 0F : current);
+
         // 护甲可被穿透的死亡原因：猪猪掉出列车和AFK死亡不保护
         ArmorRules.canStickArmor.add((deathInfo -> {
             if (deathInfo == null || deathInfo.deathReason() == null)
@@ -459,6 +475,21 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
         if (player == null || player.level() == null) return false;
         PigPlayerComponent comp = PathsroleComponents.PIG_PLAYER_KEY.peek(player);
         return comp != null && comp.isSleepLanded() && comp.isInPigForm() && !isCursedPig(player);
+    }
+
+    /** 任务名是否在丰饶猪白名单内（睡觉 / 吃东西 / 喝水）。 */
+    public static boolean isAllowedPigTaskName(String taskName) {
+        return taskName != null && PIG_ALLOWED_TASK_NAMES.contains(taskName);
+    }
+
+    /**
+     * 该玩家当前是否受丰饶猪任务限制：进行中对局里角色为丰饶猪且仍存活在局中（被诅咒变成猪形态的其他职业不受限）。
+     */
+    public static boolean isPigTaskRestricted(Player player) {
+        if (player == null || player.level() == null || player.level().isClientSide()) return false;
+        if (!(player instanceof ServerPlayer sp) || isCursedPig(sp)) return false;
+        SREGameWorldComponent gw = SREGameWorldComponent.KEY.getNullable(sp.level());
+        return gw != null && gw.isRole(sp, ModRoles.PIG) && PlayerParticipation.isActive(sp);
     }
 
     private static boolean isSleepBypassReason(ResourceLocation reason) {

@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Font;
 import net.minecraft.client.model.PigModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
@@ -15,10 +16,12 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import com.mojang.math.Axis;
 import org.agmas.pathsrole.cca.PathsroleComponents;
+import org.joml.Matrix4f;
 import org.agmas.pathsrole.game.roles.paths.abundance.pig.PigFormOffsets;
 import org.agmas.pathsrole.game.roles.paths.abundance.pig.PigPlayerComponent;
 
@@ -31,15 +34,25 @@ final class PigFormRenderer {
     private static final ResourceLocation PIG_TEXTURE =
             ResourceLocation.withDefaultNamespace("textures/entity/pig/pig.png");
 
-    // 睡觉姿态参数（单位：模型像素，1 px = 1/16 格；四足猪腿长 6px，腿底 y=24、肚皮底 y=18）
-    /** 四腿折叠角：≈100°，腿向腹部下方收拢并略微上收，避免脚穿地。 */
-    private static final float SLEEP_LEG_FOLD_RAD = 1.75F;
-    /** 整体下沉 5px（约 0.29 格），使肚皮贴近地面、腿收进肚下。 */
-    private static final float SLEEP_DROP_PX = 5.0F;
+    // 睡觉姿态参数（基于原版 PigModel / QuadrupedModel 模型数据，单位：模型像素，1 px = 1/16 格）：
+    //  - 头 offset y=12（模型 y 8..16），躯干 offset y=11 绕 X 转 90° 后占 y=10..18（肚皮底 y=18），
+    //    四腿 pivot y=18、脚底 y=24（站立时地面）；头/鼻在 -Z（前方），后腿 pivot z=7，前腿 pivot z=-5。
+    //  - 腿的方块相对各自 pivot 为 y∈[0,6]、z∈[-2,2]；绕 X 旋转 θ 后腿尖 (y=6, z=0) 落在 (6cosθ, 6sinθ)：
+    //      θ = -π/2 → 腿尖指向 -Z（前）；θ = +π/2 → 腿尖指向 +Z（后）。即前腿 -π/2 往前平伸、后腿 +π/2 往后平伸。
+    /** 睡姿四腿水平外伸 90°：前腿向前（-Z，-π/2），后腿向后（+Z，+π/2），整体趴地摊开。 */
+    private static final float SLEEP_LEG_SPLAY_RAD = (float) (Math.PI / 2.0);
+    /** 整体下沉 6px（0.375 格）：趴地时肚皮底 y=18 落到地面 y=24；水平外伸的腿厚 4px（y 16..20）随之压到贴地。 */
+    private static final float SLEEP_DROP_PX = 6.0F;
     /** 玩家头趴下时低头的目标俯仰角。 */
     private static final float SLEEP_HEAD_PITCH_RAD = 0.35F;
     /** 站姿 <-> 睡姿过渡时长（秒）。 */
     private static final float SLEEP_TRANSITION_SECONDS = 0.35F;
+    /** 头顶大号 ZZZ：字号倍率（相对名牌基准 0.025 缩放）、离地基准高度（格）、前移到头顶的水平距离（格）。 */
+    private static final float SLEEP_ZZZ_SCALE = 3.2F;
+    private static final float SLEEP_ZZZ_HEIGHT = 1.05F;
+    private static final float SLEEP_ZZZ_FORWARD = 0.35F;
+    private static final int SLEEP_ZZZ_COLOR = 0xFFE8F4FF;
+    private static final Component SLEEP_ZZZ_TEXT = Component.literal("ZZZ");
     private static final Map<UUID, SleepPoseState> SLEEP_POSE_STATES = new HashMap<>();
 
     private record SleepPoseState(float progress, long updatedAtNanos) {
@@ -124,13 +137,23 @@ final class PigFormRenderer {
         boolean pigPoseModified = sleepProgress > 0.001F;
         if (pigPoseModified) {
             float s = sleepProgress;
-            // 四腿绕各自 pivot（y=18）折叠：前腿向 +Z（腹下后方）收、后腿向 -Z（腹下前方）收
-            pm.rightFrontLeg.xRot = Mth.lerp(s, pm.rightFrontLeg.xRot, SLEEP_LEG_FOLD_RAD);
-            pm.leftFrontLeg.xRot = Mth.lerp(s, pm.leftFrontLeg.xRot, SLEEP_LEG_FOLD_RAD);
-            pm.rightHindLeg.xRot = Mth.lerp(s, pm.rightHindLeg.xRot, -SLEEP_LEG_FOLD_RAD);
-            pm.leftHindLeg.xRot = Mth.lerp(s, pm.leftHindLeg.xRot, -SLEEP_LEG_FOLD_RAD);
+            // 四腿绕各自 pivot（y=18）水平外伸 90°：前腿向前（-Z）、后腿向后（+Z），像趴在地上把腿摊开
+            pm.rightFrontLeg.xRot = Mth.lerp(s, pm.rightFrontLeg.xRot, -SLEEP_LEG_SPLAY_RAD);
+            pm.leftFrontLeg.xRot = Mth.lerp(s, pm.leftFrontLeg.xRot, -SLEEP_LEG_SPLAY_RAD);
+            pm.rightHindLeg.xRot = Mth.lerp(s, pm.rightHindLeg.xRot, SLEEP_LEG_SPLAY_RAD);
+            pm.leftHindLeg.xRot = Mth.lerp(s, pm.leftHindLeg.xRot, SLEEP_LEG_SPLAY_RAD);
             // 模型坐标 +Y 向下：玩家头定位直接读取 pigHead.y，因此会随猪身一起下沉
             pm.head.y = origPigHeadY + SLEEP_DROP_PX * s;
+        }
+
+        // 头顶大号 ZZZ：在实体原点（未叠加猪身变换）的 PoseStack 上按镜头朝向做 billboard
+        float bodyYaw = Mth.rotLerp(g, player.yBodyRotO, player.yBodyRot);
+        if (pigPoseModified) {
+            float yawRad = (float) Math.toRadians(bodyYaw);
+            float forwardX = -Mth.sin(yawRad);
+            float forwardZ = Mth.cos(yawRad);
+            renderSleepZzz(poseStack, bufferSource, packedLight, sleepProgress, ageInTicks,
+                    forwardX * SLEEP_ZZZ_FORWARD, forwardZ * SLEEP_ZZZ_FORWARD);
         }
 
         poseStack.pushPose();
@@ -158,7 +181,6 @@ final class PigFormRenderer {
             poseStack.mulPose(Axis.XP.rotationDegrees(180));
             poseStack.translate(0, -1.4, 0);
 
-            float bodyYaw = Mth.rotLerp(g, player.yBodyRotO, player.yBodyRot);
             poseStack.mulPose(Axis.YP.rotationDegrees(bodyYaw));
 
             poseStack.translate(
@@ -266,6 +288,32 @@ final class PigFormRenderer {
                 playerHat.yRot = origHatYRot;
                 playerHat.xRot = origHatXRot;
             }
+            poseStack.popPose();
+        }
+    }
+
+    /**
+     * 睡觉时头顶飘浮的大号「ZZZ」：始终面向镜头（billboard），随睡姿进度从小放大并轻微上下浮动/呼吸缩放。
+     * 只在睡姿过渡/趴睡期间调用；自身 pushPose/popPose 用 try/finally 保护，不污染外层渲染栈。
+     */
+    private static void renderSleepZzz(PoseStack poseStack, MultiBufferSource bufferSource, int packedLight,
+                                       float sleepProgress, float ageInTicks, float offsetX, float offsetZ) {
+        Minecraft client = Minecraft.getInstance();
+        if (client.font == null || client.getEntityRenderDispatcher() == null) return;
+        float s = Mth.clamp(sleepProgress, 0.0F, 1.0F);
+        float bob = Mth.sin(ageInTicks * 0.12F) * 0.06F;
+        float pulse = 1.0F + Mth.sin(ageInTicks * 0.18F) * 0.06F;
+        float textScale = SLEEP_ZZZ_SCALE * (0.6F + 0.4F * s) * pulse;
+        poseStack.pushPose();
+        try {
+            poseStack.translate(offsetX, SLEEP_ZZZ_HEIGHT * s + bob, offsetZ);
+            poseStack.mulPose(client.getEntityRenderDispatcher().cameraOrientation());
+            poseStack.scale(-0.025F * textScale, -0.025F * textScale, 0.025F * textScale);
+            Matrix4f matrix = poseStack.last().pose();
+            float halfWidth = client.font.width(SLEEP_ZZZ_TEXT) / 2.0F;
+            client.font.drawInBatch(SLEEP_ZZZ_TEXT, -halfWidth, 0.0F, SLEEP_ZZZ_COLOR, true, matrix,
+                    bufferSource, Font.DisplayMode.NORMAL, 0, packedLight);
+        } finally {
             poseStack.popPose();
         }
     }
