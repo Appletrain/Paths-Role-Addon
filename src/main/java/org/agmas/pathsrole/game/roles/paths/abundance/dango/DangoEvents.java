@@ -89,8 +89,8 @@ import java.util.UUID;
  *    团子进入 200s 粒子态（真实体、可低空飞但离地不超过 2 格、无敌、不能穿墙）。
  *  - 抱起/放下/挣脱不受阵营限制（挣脱视为放下）；READY 窗口内拿起刀/盾仍限同阵营。
  *    每个抱起者累计抱起 2 次后，该抱起者个人进入 60 秒冷却；冷却不作用于团子，其他人仍可抱起。
- *  - 致命伤不会真的死：进入 60s 粒子散落的死亡/碎裂状态；期间仿上游脑震荡：禁开麦、禁死亡频道、
- *    听不到存活玩家声音、不可被枪瞄准/刀击；60s 内接上游 IS_RESTING 严格判定为非存活（杀手可获胜），
+ *  - 致命伤不会真的死：进入 100s 粒子散落的死亡/碎裂状态；期间仿上游脑震荡：禁开麦、禁死亡频道、
+ *    听不到存活玩家声音、不可被枪瞄准/刀击；100s 内接上游 IS_RESTING 严格判定为非存活（杀手可获胜），
  *    醒来“焕然一新”：阵营回未定义。被拉下车 / 跳车出界（上游 FELL_OUT_OF_TRAIN）同样转入该状态并拉回安全位置，不再卡成旁观。
  */
 public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks {
@@ -201,7 +201,7 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         // 被抱着的团子不与玩家/实体发生推挤碰撞（替代 EntityPushMixin）
         registerCarriedCollisionRules();
 
-        // 上游判活接口：团子 60s 死亡/碎裂状态期间严格算“非存活（resting）”，杀手阵营可以正常获胜/结算
+        // 上游判活接口：团子 100s 死亡/碎裂状态期间严格算“非存活（resting）”，杀手阵营可以正常获胜/结算
         PlayerEliminationEvents.IS_RESTING.register(DangoEvents::isResting);
 
         // 碎裂状态倒下期间禁言（学习上游碎裂状态：无法打开 T 聊天 / 无法发言）
@@ -211,7 +211,7 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
             return c == null || c.isReleased() || c.getPhase() != DangoPlayerComponent.PHASE_CONCUSSION;
         });
 
-        // 上游处死请求入口（包括 forceDeath 强制处决/环境出界）：团子不被踢成旁观，转 60s 碎裂状态
+        // 上游处死请求入口（包括 forceDeath 强制处决/环境出界）：团子不被踢成旁观，转 100s 碎裂状态
         PlayerEliminationEvents.BEFORE_KILL.register(DangoEvents::beforeKill);
 
         // 被变成其他角色：释放团子状态、渲染与视角
@@ -479,7 +479,7 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     // 死亡 / 伤害
     // ============================================================
 
-    /** 上游 PlayerEliminationEvents.IS_RESTING：60s 死亡/碎裂状态期间团子严格算非存活。 */
+    /** 上游 PlayerEliminationEvents.IS_RESTING：100s 死亡/碎裂状态期间团子严格算非存活。 */
     private static boolean isResting(@Nullable Player player) {
         if (player == null) return false;
         DangoPlayerComponent comp = peek(player);
@@ -489,8 +489,8 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     /**
      * 上游 PlayerEliminationEvents.BEFORE_KILL：所有处死请求（含 forceDeath 强制处死）先到这里。
      *  - 被拉下车 / 跳车出界（FELL_OUT_OF_TRAIN）：团子唯一会进入“真正死亡”判定的上游途径，
-     *    无论当前什么阶段都转为 60s 碎裂状态（之后上游 IS_RESTING 接管，不会再被 forceKill 成旁观）。
-     *  - 其它处死请求：普通/READY 阶段转为 60s 碎裂状态；变硬/粒子/被拿/被抱阶段免疫直接拦下。
+     *    无论当前什么阶段都转为 100s 碎裂状态（之后上游 IS_RESTING 接管，不会再被 forceKill 成旁观）。
+     *  - 其它处死请求：普通/READY 阶段转为 100s 碎裂状态；变硬/粒子/被拿/被抱阶段免疫直接拦下。
      */
     @Nullable
     private static PlayerEliminationEvents.Kill beforeKill(@Nullable PlayerEliminationEvents.Kill attempt) {
@@ -514,7 +514,7 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         // 服务端防护：只拦截进行中对局里当前角色仍是团子的玩家；对局结束/角色被替换后不再吞掉处死请求
         if (!isActiveDango(sp)) return attempt;
         if (comp.getPhase() == DangoPlayerComponent.PHASE_CONCUSSION) {
-            // 已经处于 60s 碎裂状态：重复的处死请求直接忽略并留日志，便于排查重复击杀/强制处决
+            // 已经处于 100s 碎裂状态：重复的处死请求直接忽略并留日志，便于排查重复击杀/强制处决
             PathsRoleMod.LOGGER.debug("Ignored duplicate kill request for downed dango {} (reason={}, forced={})",
                     sp.getUUID(), attempt.reason(), attempt.forced());
             return null;
@@ -1045,7 +1045,8 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
             // 旧 stack 已被 detachToNormal 从背包/菜单清除，返回 EMPTY 而不是失效的旧 stack，避免客户端保留幽灵物品
             return InteractionResultHolder.success(ItemStack.EMPTY);
         }
-        // 非潜行右键：盾 → 原版盾牌举盾格挡；刀 → 交给 DangoKnifeItem（extends 上游 KnifeItem）举起蓄力 → 捅人
+        // 非潜行右键：盾 → 原版盾牌举盾格挡；刀 → 交给 DangoKnifeItem（extends 上游 KnifeItem）举起蓄力 → 捅人；
+        // 开锁器 → 潜行右键方块走 DangoLockpickItem.useOn 封锁小门/可锁按钮，潜行右键空中仍走上方丢弃（脱离）
         return InteractionResultHolder.pass(stack);
     }
 

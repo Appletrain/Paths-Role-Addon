@@ -558,6 +558,131 @@ class PathsRoleAuditTest {
         assertTrue(en.contains("Non-lethal hits or fake guns do not trigger it"));
     }
 
+    @Test
+    void dangoLockpickFormAndShatterDurationAudit() throws IOException {
+        Path root = getProjectDir().resolve("src/main/java/org/agmas/pathsrole");
+        Path resRoot = getProjectDir().resolve("src/main/resources");
+
+        String component = Files.readString(root.resolve(
+                "game/roles/paths/abundance/dango/DangoPlayerComponent.java"));
+        assertTrue(component.contains("public static final int FORM_LOCKPICK = 2;"));
+        assertTrue(component.contains("CONCUSSION_TICKS = 100 * 20;"),
+                "dango shattered state duration must be 100 seconds");
+        assertTrue(component.contains("isValidForm(rawForm) ? rawForm : FORM_KNIFE"));
+        assertTrue(component.contains("if (!isValidForm(form)) return false;"));
+        assertTrue(component.contains("if (!isValidForm(newForm)) return false;"));
+        assertTrue(component.contains("DANGO_BECOME_LOCKPICK_SKILL_ID, READY_TIMEOUT_COOLDOWN_TICKS"));
+        assertTrue(component.contains("DANGO_BECOME_LOCKPICK_SKILL_ID, HELD_SWITCH_COOLDOWN_TICKS"));
+
+        String items = Files.readString(root.resolve(
+                "game/roles/paths/abundance/dango/DangoItems.java"));
+        assertTrue(items.contains("ModItems.DANGO_LOCKPICK"));
+        assertTrue(items.contains("\"item.pathsrole.dango_lockpick\""));
+        assertTrue(items.contains("public static boolean isLiveHeldDangoForm"));
+        assertTrue(items.contains("public static boolean consumeHeldDangoForm"));
+        assertTrue(items.contains("comp.onFormUsedByHolder()"));
+
+        String modItems = Files.readString(root.resolve("init/ModItems.java"));
+        assertTrue(modItems.contains("DangoLockpickItem DANGO_LOCKPICK"));
+        assertTrue(modItems.contains("\"dango_lockpick\"), DANGO_LOCKPICK"));
+
+        String lockpick = Files.readString(root.resolve("item/DangoLockpickItem.java"));
+        assertTrue(lockpick.contains("implements GeoItem, AdventureUsable"));
+        assertTrue(lockpick.contains("public InteractionResult useOn(UseOnContext context)"));
+        assertTrue(lockpick.contains("player.isShiftKeyDown()"));
+        assertTrue(lockpick.contains("instanceof SmallDoorBlock"));
+        assertTrue(lockpick.contains("BlockStateProperties.DOUBLE_BLOCK_HALF"));
+        assertTrue(lockpick.contains("isLockableButtonBlock"));
+        assertTrue(lockpick.contains("jamDoorEntity"));
+        assertTrue(lockpick.contains("jamNearBy"));
+        assertTrue(lockpick.contains("TMMSounds.ITEM_LOCKPICK_DOOR"));
+        assertTrue(lockpick.contains("recordDoorSeal"));
+        assertTrue(lockpick.contains("recordItemUse"));
+        assertTrue(lockpick.contains("GameConstants.ITEM_COOLDOWNS"));
+        assertTrue(lockpick.contains("DangoPlayerComponent.FORM_LOCKPICK"));
+        assertTrue(lockpick.contains("DangoItems.consumeHeldDangoForm"));
+        assertTrue(lockpick.contains("public void inventoryTick"));
+        assertTrue(lockpick.contains("DangoItems.isLiveHeldDangoItem"));
+        assertFalse(lockpick.contains("SREItemProperties.DoorCustomOpenItem"),
+                "lockpick must not override normal door opening when not sneaking");
+
+        String modRoles = Files.readString(root.resolve("init/ModRoles.java"));
+        assertTrue(modRoles.contains("DANGO_BECOME_LOCKPICK_SKILL_ID = PathsRoleMod.id(\"dango_become_lockpick\")"));
+        assertTrue(modRoles.contains("skill.pathsrole.dango.become_lockpick"));
+        assertTrue(modRoles.contains("skill.pathsrole.dango.ready.lockpick"));
+        assertTrue(modRoles.contains("skill.pathsrole.dango.held_switch.lockpick"));
+
+        JsonObject dangoJson = JsonParser.parseString(
+                Files.readString(resRoot.resolve("data/pathsrole/sre_roles/dango.json"), StandardCharsets.UTF_8))
+                .getAsJsonObject();
+        var skills = dangoJson.getAsJsonArray("skills");
+        assertEquals(5, skills.size());
+        boolean hasLockpickSkill = false;
+        for (JsonElement skill : skills) {
+            if ("pathsrole:dango_become_lockpick".equals(skill.getAsJsonObject().get("handler").getAsString())) {
+                hasLockpickSkill = true;
+            }
+        }
+        assertTrue(hasLockpickSkill);
+
+        String preview = Files.readString(root.resolve("client/DangoWeaponPreviewRenderer.java"));
+        assertTrue(preview.contains("FORM_LOCKPICK) return \"dango_lockpick\""));
+        String clientEntry = Files.readString(root.resolve("PathsRoleModClient.java"));
+        assertTrue(clientEntry.contains("ModItems.DANGO_LOCKPICK"));
+        assertTrue(clientEntry.contains("new DangoItemGeoRenderer<DangoLockpickItem>(PathsRoleMod.id(\"dango_lockpick\"))"));
+
+        Path geoPath = resRoot.resolve("assets/pathsrole/geo/item/dango_lockpick.geo.json");
+        Path animPath = resRoot.resolve("assets/pathsrole/animations/item/dango_lockpick.animation.json");
+        Path modelPath = resRoot.resolve("assets/pathsrole/models/item/dango_lockpick.json");
+        assertTrue(Files.isRegularFile(geoPath));
+        assertTrue(Files.isRegularFile(animPath));
+        assertTrue(Files.isRegularFile(modelPath));
+        JsonObject geo = JsonParser.parseString(Files.readString(geoPath, StandardCharsets.UTF_8)).getAsJsonObject();
+        JsonObject geometry = geo.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject();
+        assertEquals("geometry.dango_lockpick", geometry.getAsJsonObject("description").get("identifier").getAsString());
+        var bones = geometry.getAsJsonArray("bones");
+        assertEquals(17, bones.size());
+        for (int i = 1; i <= 16; i++) {
+            assertEquals("p" + (i - 1), bones.get(i).getAsJsonObject().get("name").getAsString());
+        }
+        JsonObject anim = JsonParser.parseString(Files.readString(animPath, StandardCharsets.UTF_8)).getAsJsonObject();
+        assertTrue(anim.getAsJsonObject("animations").has("idle"));
+        assertTrue(anim.getAsJsonObject("animations").getAsJsonObject("materialize")
+                .getAsJsonObject("bones").has("p15"));
+        JsonObject model = JsonParser.parseString(Files.readString(modelPath, StandardCharsets.UTF_8)).getAsJsonObject();
+        assertEquals("builtin/entity", model.get("parent").getAsString());
+
+        JsonObject zh = JsonParser.parseString(
+                Files.readString(resRoot.resolve("assets/pathsrole/lang/zh_cn.json"), StandardCharsets.UTF_8))
+                .getAsJsonObject();
+        JsonObject en = JsonParser.parseString(
+                Files.readString(resRoot.resolve("assets/pathsrole/lang/en_us.json"), StandardCharsets.UTF_8))
+                .getAsJsonObject();
+        assertTrue(zh.has("item.pathsrole.dango_lockpick"));
+        assertTrue(en.has("item.pathsrole.dango_lockpick"));
+        assertTrue(zh.has("skill.pathsrole.dango.become_lockpick"));
+        assertTrue(en.has("skill.pathsrole.dango.become_lockpick"));
+        assertTrue(zh.has("skill.pathsrole.dango.ready.lockpick"));
+        assertTrue(en.has("skill.pathsrole.dango.ready.lockpick"));
+        assertTrue(zh.has("skill.pathsrole.dango.held_switch.lockpick"));
+        assertTrue(en.has("skill.pathsrole.dango.held_switch.lockpick"));
+
+        String zhIntro = zh.get("role.pathsrole.dango.intro").getAsString();
+        String enIntro = en.get("role.pathsrole.dango.intro").getAsString();
+        assertTrue(zhIntro.contains("变开锁器"));
+        assertTrue(enIntro.contains("Lockpick:"));
+        assertTrue(zhIntro.contains("碎裂状态：100 秒后复活并重置阵营"));
+        assertFalse(zhIntro.contains("碎裂状态：60 秒后复活并重置阵营"));
+        assertTrue(enIntro.contains("Shattered state: revives after 100s"));
+        assertFalse(enIntro.contains("Shattered state: revives after 60s"));
+        assertTrue(zhIntro.contains("100 秒后重生"));
+        assertTrue(enIntro.contains("100s later it revives"));
+        assertTrue(zh.get("message.pathsrole.dango.faction_wiped").getAsString().contains("100 秒后重生"));
+        assertTrue(en.get("message.pathsrole.dango.faction_wiped").getAsString().contains("revives after 100s"));
+        assertTrue(zh.get("message.pathsrole.dango.ready.timeout").getAsString().contains("开锁器"));
+        assertTrue(en.get("message.pathsrole.dango.ready.timeout").getAsString().contains("lockpick"));
+    }
+
     private static void verifyLocalSoundExists(Path resRoot, String soundId) {
         if (soundId.startsWith("pathsrole:")) {
             String relPath = soundId.substring("pathsrole:".length());

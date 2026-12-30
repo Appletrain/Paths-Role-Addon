@@ -17,7 +17,7 @@ import org.agmas.pathsrole.PathsRoleMod;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * 团子被击倒进 60s 碎裂状态时，按上游 GameMode.killPlayer 的奖励段顺序补发结算。
+ * 团子被击倒进 100s 碎裂状态时，按上游 GameMode.killPlayer 的奖励段顺序补发结算。
  *
  * 背景：BEFORE_KILL / ALLOW_DAMAGE 拦截了真正死亡，上游 GameMode.killPlayer 的奖励段不会执行，
  * 杀手会拿不到击杀金币、角色击杀奖励、击杀加时与回放记录。本类只负责“补发”，不修改上游。
@@ -140,7 +140,7 @@ public final class DangoKillSettlement {
         Object replayManager = DangoUpstream.readStaticField("io.wifi.starrailexpress.SRE", "REPLAY_MANAGER");
         DangoUpstream.invokeUpstream(replayManager, "recordPlayerKill", killer.getUUID(), victim.getUUID(), reason);
         // 语音：与上游一致只在受害者已是旁观者且语音模组可用时才切到观战分组；
-        // 团子进的是 60s 碎裂状态（仍存活、不是旁观），绝不能被塞进 Train Spectators 组。
+        // 团子进的是 100s 碎裂状态（仍存活、不是旁观），绝不能被塞进 Train Spectators 组。
         if (victim.isSpectator() && !DangoUpstream.isVoiceChatMissing()) {
             DangoUpstream.invokeUpstreamStaticByClass("io.wifi.starrailexpress.compat.TrainVoicePlugin", "addPlayer", victim.getUUID());
         }

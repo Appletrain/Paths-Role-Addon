@@ -206,6 +206,7 @@ public class ModRoles {
     public static final ResourceLocation DANGO_ID = PathsRoleMod.id("dango");
     public static final ResourceLocation DANGO_BECOME_SHIELD_SKILL_ID = PathsRoleMod.id("dango_become_shield");
     public static final ResourceLocation DANGO_BECOME_KNIFE_SKILL_ID = PathsRoleMod.id("dango_become_knife");
+    public static final ResourceLocation DANGO_BECOME_LOCKPICK_SKILL_ID = PathsRoleMod.id("dango_become_lockpick");
     public static final ResourceLocation DANGO_HARDEN_SKILL_ID = PathsRoleMod.id("dango_harden");
     public static final ResourceLocation DANGO_EXPAND_SKILL_ID = PathsRoleMod.id("dango_expand");
 
@@ -542,9 +543,9 @@ public class ModRoles {
                 }
             ).cooldownSeconds(42).showOnHud(true).build()
         });
-        // 团子的四个技能全部挂在 primary_g：
+        // 团子的五个技能全部挂在 primary_g：
         // 上游统一技能键（默认）—— Y = nextAbilityBind 切换当前选中的技能，G = abilityBind 启用当前技能。
-        // 顺序与 dango.json 一致：变成盾 → 变成刀 → 变硬 → 膨胀（Y 键循环）。
+        // 顺序与 dango.json 一致：变成盾 → 变成刀 → 变成开锁器 → 变硬 → 膨胀（Y 键循环）。
         RoleSkill.register(ModRoles.DANGO, new RoleSkill.Definition[]{
                 // 技能1：变成盾 —— 进入 10 秒待拿起窗口（同阵营右键拿起后变成盾牌）
                 RoleSkill.skill(
@@ -557,7 +558,7 @@ public class ModRoles {
                             if (!PlayerParticipation.isActive(caster)) return false;
                             DangoPlayerComponent comp = PathsroleComponents.DANGO_PLAYER_KEY.peek(caster);
                             if (comp == null) return false;
-                            // 团子正被玩家手持（HELD）时：持有者也可以按 Y 选形态 + G 切换刀/盾，冷却 10 秒（两形态共享）
+                            // 团子正被玩家手持（HELD）时：持有者也可以按 Y 选形态 + G 切换刀/盾/开锁器，冷却 10 秒（三形态共享）
                             if (comp.getPhase() == DangoPlayerComponent.PHASE_HELD) {
                                 if (comp.switchFormWhileHeld(caster, DangoPlayerComponent.FORM_SHIELD)) {
                                     dangoMessage(caster, "skill.pathsrole.dango.held_switch.shield");
@@ -603,7 +604,35 @@ public class ModRoles {
                         }
                 ).cooldownSeconds(0).showOnHud(true).build(),
 
-                // 技能3：变硬（不需要追随/待拿起，普通团子状态直接可用；5 秒内无法移动 + 无敌，冷却 200 秒；
+                // 技能3：变成开锁器 —— 进入 10 秒待拿起窗口（同阵营右键拿起后变成开锁器，潜行右键小门/可锁按钮封锁）
+                RoleSkill.skill(
+                        ModRoles.DANGO_BECOME_LOCKPICK_SKILL_ID,
+                        "skill.pathsrole.dango.become_lockpick",
+                        context -> {
+                            ServerPlayer caster = context.player();
+                            if (caster == null || caster.isRemoved()) return false;
+                            if (caster.level() == null || caster.level().isClientSide()) return false;
+                            if (!PlayerParticipation.isActive(caster)) return false;
+                            DangoPlayerComponent comp = PathsroleComponents.DANGO_PLAYER_KEY.peek(caster);
+                            if (comp == null) return false;
+                            if (comp.getPhase() == DangoPlayerComponent.PHASE_HELD) {
+                                if (comp.switchFormWhileHeld(caster, DangoPlayerComponent.FORM_LOCKPICK)) {
+                                    dangoMessage(caster, "skill.pathsrole.dango.held_switch.lockpick");
+                                    return true;
+                                }
+                                dangoHeldSwitchFailure(caster, comp, DangoPlayerComponent.FORM_LOCKPICK);
+                                return false;
+                            }
+                            if (comp.enterReady(DangoPlayerComponent.FORM_LOCKPICK)) {
+                                dangoMessage(caster, "skill.pathsrole.dango.ready.lockpick");
+                                return true;
+                            }
+                            dangoReadyFailure(caster, comp, DangoPlayerComponent.FORM_LOCKPICK);
+                            return false;
+                        }
+                ).cooldownSeconds(0).showOnHud(true).build(),
+
+                // 技能4：变硬（不需要追随/待拿起，普通团子状态直接可用；5 秒内无法移动 + 无敌，冷却 200 秒；
                 // 注意：冷却同时声明在 dango.json(cooldown_ticks=4000) / 这里 cooldownSeconds(200) /
                 // DangoPlayerComponent.HARDEN_COOLDOWN_TICKS(200*20)，数据包存在时以 JSON 为生效值，改一处必须三处同步）
                 // 常态 0.5 格会放大 2 倍 → 1 格；若已开膨胀则 1 格 → 2 格）
@@ -626,7 +655,7 @@ public class ModRoles {
                         }
                 ).cooldownSeconds(200).showOnHud(true).build(),
 
-                // 技能4：膨胀（toggleable 开关切换：常态 0.5 格 ↔ 膨胀 1 格正方体；
+                // 技能5：膨胀（toggleable 开关切换：常态 0.5 格 ↔ 膨胀 1 格正方体；
                 // 变硬期间同样可切换：1 格 ↔ 2 格，且变硬状态保持不变）
                 RoleSkill.skill(
                         ModRoles.DANGO_EXPAND_SKILL_ID,
@@ -691,7 +720,7 @@ public class ModRoles {
         }
     }
 
-    /** 变成刀/变成盾失败时给出原因，避免“按了 G 没反应以为键位坏了”。 */
+    /** 变成刀/变成盾/变成开锁器失败时给出原因，避免“按了 G 没反应以为键位坏了”。 */
     private static void dangoReadyFailure(ServerPlayer player, DangoPlayerComponent comp, int targetForm) {
         int phase = comp.getPhase();
         if (comp.isUndefinedFaction()) {

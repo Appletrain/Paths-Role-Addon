@@ -54,7 +54,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * 阶段：NORMAL（普通团子）→ READY（启用待拿起 10s 窗口）
  *      → HELD（被同阵营玩家拿在背包/手里）→ PARTICLE（粒子态 200s，可低空飞、无敌）→ NORMAL
  *      → HARDENED（变硬 5s，当前体型 ×2 = 1 格 / 2 格立方体无敌）→ NORMAL
- *      → CONCUSSION（假死倒地 60s）→ NORMAL（焕然一新：阵营回未定义）
+ *      → CONCUSSION（假死倒地 100s）→ NORMAL（焕然一新：阵营回未定义）
  */
 public class DangoPlayerComponent implements RoleComponent, ServerTickingComponent {
 
@@ -86,6 +86,13 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     // ===== 形态 =====
     public static final int FORM_KNIFE = 0;
     public static final int FORM_SHIELD = 1;
+    /** 开锁器形态：潜行右键小门/可锁按钮将其封锁（复刻上游 LockpickItem 逻辑），使用后同样进入 200 秒粒子态。 */
+    public static final int FORM_LOCKPICK = 2;
+
+    /** 是否为合法的团子形态值（刀 / 盾 / 开锁器）。 */
+    public static boolean isValidForm(int form) {
+        return form == FORM_KNIFE || form == FORM_SHIELD || form == FORM_LOCKPICK;
+    }
 
     // ===== 阵营归属 =====
     public static final int FACTION_NONE = 0;
@@ -99,8 +106,8 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     public static final int PARTICLE_TICKS = 200 * 20;
     public static final int HARDEN_TICKS = 5 * 20;
     public static final int HARDEN_COOLDOWN_TICKS = 200 * 20;
-    public static final int CONCUSSION_TICKS = 60 * 20;
-    /** 被玩家手持（HELD）时切换刀/盾形态的冷却：10 秒（两个形态技能共享）。 */
+    public static final int CONCUSSION_TICKS = 100 * 20;
+    /** 被玩家手持（HELD）时切换刀/盾/开锁器形态的冷却：10 秒（三个形态技能共享）。 */
     public static final int HELD_SWITCH_COOLDOWN_TICKS = 10 * 20;
 
     // ===== 抚摸（蹲下右键团子 3 秒认主） =====
@@ -459,7 +466,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         phase = rawPhase >= PHASE_NORMAL && rawPhase <= PHASE_CARRIED ? rawPhase : PHASE_NORMAL;
         phaseTicks = Math.max(0, tag.getInt("PhaseTicks"));
         int rawForm = tag.getInt("Form");
-        form = rawForm == FORM_SHIELD ? FORM_SHIELD : FORM_KNIFE;
+        form = isValidForm(rawForm) ? rawForm : FORM_KNIFE;
         expanded = tag.getBoolean("Expanded");
         splatSeq = Math.max(0, tag.getInt("SplatSeq"));
         int rawFaction = tag.getInt("FactionKind");
@@ -950,10 +957,10 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     // 技能入口
     // ============================================================
 
-    /** 技能：变成刀 / 变成盾 —— 设置形态并进入 10 秒待拿起窗口。 */
+    /** 技能：变成刀 / 变成盾 / 变成开锁器 —— 设置形态并进入 10 秒待拿起窗口。 */
     public boolean enterReady(int form) {
         if (petterUuid != null) cancelPetting(false);
-        if (form != FORM_KNIFE && form != FORM_SHIELD) return false;
+        if (!isValidForm(form)) return false;
         if (phase == PHASE_READY) {
             // 已在 10 秒待拿起窗口内：按 G 可以切换成另一个形态，但不重置倒计时；同形态再按视为未生效
             if (this.form == form) return false;
@@ -1296,14 +1303,14 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     }
 
     /**
-     * 团子玩家在被玩家手持（HELD）时自己按 Y 选“变成刀/变成盾”再按 G 切换形态：
+     * 团子玩家在被玩家手持（HELD）时自己按 Y 选“变成刀/变成盾/变成开锁器”再按 G 切换形态：
      *  - 要求当前是 HELD、目标形态与当前不同、10 秒内部冷却已好；
-     *  - 找到当前持有者，把其背包/鼠标光标/容器槽位里的旧团子物品栈直接替换成新形态物品（不会多掉一个盾牌或刀）；
-     *  - 记录 10 秒共享冷却，下一 tick 写回团子玩家的两个形态技能冷却（HUD 同步显示 10s）。
+     *  - 找到当前持有者，把其背包/鼠标光标/容器槽位里的旧团子物品栈直接替换成新形态物品（不会多掉一个盾牌/刀/开锁器）；
+     *  - 记录 10 秒共享冷却，下一 tick 写回团子玩家的三个形态技能冷却（HUD 同步显示 10s）。
      */
     public boolean switchFormWhileHeld(ServerPlayer caster, int newForm) {
         if (phase != PHASE_HELD || caster == null) return false;
-        if (newForm != FORM_KNIFE && newForm != FORM_SHIELD) return false;
+        if (!isValidForm(newForm)) return false;
         if (form == newForm) return false;
         if (heldSwitchCooldownTicks > 0) return false;
         if (!(player instanceof ServerPlayer sp) || sp.level() == null || sp.level().isClientSide()) return false;
@@ -1455,11 +1462,11 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     // ============================================================
 
     /**
-     * 死亡 / 碎裂状态 60s：
+     * 死亡 / 碎裂状态 100s：
      *  - 上游通过 IS_RESTING 把团子严格判定为非存活（杀手阵营可正常获胜/结算）；
      *  - 表现改为客户端散落一地的皮肤像素粒子（见 DangoRenderer），不再借用上游假尸体；
      *  - 被拉/跳下车（FELL_OUT_OF_TRAIN）或其它致命伤都进入这里，位置会拉回最近的安全点；
-     *  - 60s 后“焕然一新”：阵营回未定义，需要重新被摸一次。
+     *  - 100s 后“焕然一新”：阵营回未定义，需要重新被摸一次。
      */
     public boolean startConcussion(ServerPlayer sp) {
         if (sp == null || sp.isRemoved() || sp.level() == null || sp.level().isClientSide()
@@ -1932,7 +1939,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
             cancelPetting(false);
         }
 
-        // 跟随的阵营全员阵亡：团子立即碎裂（进入 60s 倒地），复活后阵营回未定义、可重新认主跟随新阵营
+        // 跟随的阵营全员阵亡：团子立即碎裂（进入 100s 倒地），复活后阵营回未定义、可重新认主跟随新阵营
         if (!settlementFactionFrozen && factionKind != FACTION_NONE && phase != PHASE_CONCUSSION
                 && gameWorld != null && gameWorld.isRunning()
                 && !hasLivingFactionMember(sp)) {
@@ -2059,9 +2066,10 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
             phaseTicks = 0;
             SREAbilityPlayerComponent ability = SREAbilityPlayerComponent.KEY.getNullable(sp);
             if (ability != null) {
-                // 10 秒无人拿起：变成刀 / 变成盾 两个技能一起进 30 秒冷却（防止换另一个形态绕过冷却）
+                // 10 秒无人拿起：变成刀 / 变成盾 / 变成开锁器 三个形态技能一起进 30 秒冷却（防止换另一个形态绕过冷却）
                 ability.setSkillCooldown(ModRoles.DANGO_BECOME_KNIFE_SKILL_ID, READY_TIMEOUT_COOLDOWN_TICKS);
                 ability.setSkillCooldown(ModRoles.DANGO_BECOME_SHIELD_SKILL_ID, READY_TIMEOUT_COOLDOWN_TICKS);
+                ability.setSkillCooldown(ModRoles.DANGO_BECOME_LOCKPICK_SKILL_ID, READY_TIMEOUT_COOLDOWN_TICKS);
             }
             // 给出可见反馈：否则玩家只看到技能突然进冷却，不知道为什么
             sp.displayClientMessage(Component.translatable("message.pathsrole.dango.ready.timeout"), true);
@@ -2084,6 +2092,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
             if (ability != null) {
                 ability.setSkillCooldown(ModRoles.DANGO_BECOME_KNIFE_SKILL_ID, HELD_SWITCH_COOLDOWN_TICKS);
                 ability.setSkillCooldown(ModRoles.DANGO_BECOME_SHIELD_SKILL_ID, HELD_SWITCH_COOLDOWN_TICKS);
+                ability.setSkillCooldown(ModRoles.DANGO_BECOME_LOCKPICK_SKILL_ID, HELD_SWITCH_COOLDOWN_TICKS);
             }
         }
         Player holder = sp.level().getPlayerByUUID(holderUuid);

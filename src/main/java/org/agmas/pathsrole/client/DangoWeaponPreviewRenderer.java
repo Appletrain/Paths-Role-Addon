@@ -24,8 +24,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 团子按下「变成刀 / 变成盾」技能进入 READY（10 秒待拿起窗口）时，直接在团子位置播放
- * GeckoLib 刀 / 盾模型的皮肤粒子重组（materialize）动画 + 皮肤粒子爆发；
+ * 团子按下「变成刀 / 变成盾 / 变成开锁器」技能进入 READY（10 秒待拿起窗口）时，直接在团子位置播放
+ * GeckoLib 刀 / 盾 / 开锁器模型的皮肤粒子重组（materialize）动画 + 皮肤粒子爆发；
  * 不再等到主人把物品拿在手上才开始播粒子重组。
  */
 public final class DangoWeaponPreviewRenderer {
@@ -97,7 +97,9 @@ public final class DangoWeaponPreviewRenderer {
         }
 
         String modelName() {
-            return form == DangoPlayerComponent.FORM_SHIELD ? "dango_shield" : "dango_knife";
+            if (form == DangoPlayerComponent.FORM_SHIELD) return "dango_shield";
+            if (form == DangoPlayerComponent.FORM_LOCKPICK) return "dango_lockpick";
+            return "dango_knife";
         }
 
         @Override

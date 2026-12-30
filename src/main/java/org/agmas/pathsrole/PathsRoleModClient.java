@@ -20,6 +20,7 @@ import org.agmas.pathsrole.client.DangoWeaponPreviewRenderer;
 import org.agmas.pathsrole.game.roles.paths.abundance.dango.DangoPlayerComponent;
 import org.agmas.pathsrole.game.roles.paths.abundance.dango.DangoPredicates;
 import org.agmas.pathsrole.item.DangoKnifeItem;
+import org.agmas.pathsrole.item.DangoLockpickItem;
 import org.agmas.pathsrole.item.DangoShieldItem;
 import org.jetbrains.annotations.Nullable;
 import java.util.HashMap;
@@ -425,6 +426,8 @@ implements RoleClientBootstrap.Initializer {
                 new DangoItemGeoRenderer<DangoKnifeItem>(PathsRoleMod.id("dango_knife")));
         BuiltinItemRendererRegistry.INSTANCE.register(ModItems.DANGO_SHIELD,
                 new DangoItemGeoRenderer<DangoShieldItem>(PathsRoleMod.id("dango_shield")));
+        BuiltinItemRendererRegistry.INSTANCE.register(ModItems.DANGO_LOCKPICK,
+                new DangoItemGeoRenderer<DangoLockpickItem>(PathsRoleMod.id("dango_lockpick")));
 
         CommonInstinctEvents.ALIVE_COMMON_BEFORE_EVENT.register((self, target, hasInstinct) -> {
             if (target == null) {

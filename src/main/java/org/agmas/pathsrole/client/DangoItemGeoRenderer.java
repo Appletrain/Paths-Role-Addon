@@ -29,8 +29,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 团子刀 / 盾的 GeckoLib 物品渲染器：
- *  - 模型不是“头按在物品上”，而是用 GeckoLib geo 模型把刀/盾本身做成皮肤像素块；
+ * 团子刀 / 盾 / 开锁器的 GeckoLib 物品渲染器：
+ *  - 模型不是“头按在物品上”，而是用 GeckoLib geo 模型把刀/盾/开锁器本身做成皮肤像素块；
  *  - 贴图动态取团子玩家当前皮肤（DangoItems.readDangoUuid）；
  *  - 第一次出现时播放 GeckoLib materialize 动画 + 触发 DangoRenderer 的皮肤粒子爆发。
  */

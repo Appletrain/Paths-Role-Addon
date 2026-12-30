@@ -15,7 +15,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * 团子 60s 碎裂（倒地）状态的「仿上游脑震荡 / 静语」隔离规则。
+ * 团子 100s 碎裂（倒地）状态的「仿上游脑震荡 / 静语」隔离规则。
  *
  * <p>上游 SRE 5.1 把团子通过 {@code PlayerEliminationEvents.IS_RESTING} 判为非存活，
  * {@code GameUtils.isPlayerSpectator} 因此会把它当旁观者，死亡频道、麦克风与实体瞄准都会按普通旁观处理。

@@ -20,6 +20,13 @@
     },
     {
       "slot": "primary_g",
+      "handler": "pathsrole:dango_become_lockpick",
+      "cooldown_ticks": 0,
+      "initial_charges": -1,
+      "show_on_hud": true
+    },
+    {
+      "slot": "primary_g",
       "handler": "pathsrole:dango_harden",
       "cooldown_ticks": 4000,
       "initial_charges": -1,

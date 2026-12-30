@@ -37,17 +37,25 @@ public final class DangoItems {
     public static ItemStack createDangoStack(int form, @Nullable UUID dangoUuid, @Nullable ServerLevel level) {
         if (dangoUuid == null) return ItemStack.EMPTY;
         try {
-            boolean shield = form == DangoPlayerComponent.FORM_SHIELD;
-            Item item = shield ? ModItems.DANGO_SHIELD : ModItems.DANGO_KNIFE;
+            Item item;
+            String nameKey;
+            if (form == DangoPlayerComponent.FORM_SHIELD) {
+                item = ModItems.DANGO_SHIELD;
+                nameKey = "item.pathsrole.dango_shield";
+            } else if (form == DangoPlayerComponent.FORM_LOCKPICK) {
+                item = ModItems.DANGO_LOCKPICK;
+                nameKey = "item.pathsrole.dango_lockpick";
+            } else {
+                item = ModItems.DANGO_KNIFE;
+                nameKey = "item.pathsrole.dango_knife";
+            }
             if (item == null) return ItemStack.EMPTY;
             ItemStack stack = new ItemStack(item);
             CompoundTag tag = new CompoundTag();
             tag.putString(TAG_DANGO_UUID, dangoUuid.toString());
             tag.putInt(TAG_DANGO_FORM, form);
             CustomData.set(DataComponents.CUSTOM_DATA, stack, tag);
-            stack.set(DataComponents.CUSTOM_NAME, Component.translatable(shield
-                    ? "item.pathsrole.dango_shield"
-                    : "item.pathsrole.dango_knife"));
+            stack.set(DataComponents.CUSTOM_NAME, Component.translatable(nameKey));
             // GeckoLib GeoItem 实例 id（动画/材质实例用）：服务端给每个团子物品分配唯一 id
             if (level != null) {
                 try {
@@ -75,6 +83,42 @@ public final class DangoItems {
         DangoPlayerComponent comp = PathsroleComponents.DANGO_PLAYER_KEY.peek(dangoPlayer);
         return comp != null && !comp.isReleased() && comp.getPhase() == DangoPlayerComponent.PHASE_HELD
                 && holder.getUUID().equals(comp.getHolderUuid());
+    }
+
+    /**
+     * 服务端防残留：该团子物品是否仍属于当前在线且确实 HELD、持有者匹配、形态一致的团子。
+     * 供三个形态物品在真正生效前做最终校验（复制/伪造/切换瞬间残留的旧形态物品不能生效）。
+     */
+    public static boolean isLiveHeldDangoForm(@Nullable ServerPlayer holder, @Nullable UUID dangoId, int form) {
+        if (!isLiveHeldDangoItem(holder, dangoId)) return false;
+        ServerPlayer dangoPlayer = holder.getServer().getPlayerList().getPlayer(dangoId);
+        DangoPlayerComponent comp = dangoPlayer == null ? null : PathsroleComponents.DANGO_PLAYER_KEY.peek(dangoPlayer);
+        return comp != null && !comp.isReleased() && comp.getPhase() == DangoPlayerComponent.PHASE_HELD
+                && comp.getForm() == form && holder.getUUID().equals(comp.getHolderUuid());
+    }
+
+    /**
+     * 一次性形态物品（刀/盾/开锁器）生效后的统一收尾：
+     * 停掉使用动作 → 清掉持有者身上该团子物品 → 团子进入 200 秒粒子态（与刀/盾同款）。
+     */
+    public static boolean consumeHeldDangoForm(@Nullable ServerPlayer holder, @Nullable UUID dangoId, int expectedForm) {
+        if (holder == null || dangoId == null || holder.isRemoved() || holder.level() == null
+                || holder.level().isClientSide() || holder.getServer() == null) return false;
+        if (!isLiveHeldDangoForm(holder, dangoId, expectedForm)) return false;
+        ServerPlayer dangoPlayer = holder.getServer().getPlayerList().getPlayer(dangoId);
+        DangoPlayerComponent comp = dangoPlayer == null ? null : PathsroleComponents.DANGO_PLAYER_KEY.peek(dangoPlayer);
+        if (comp == null) return false;
+        try {
+            holder.stopUsingItem();
+            comp.onFormUsedByHolder();
+            if (holder.getInventory() != null) holder.getInventory().setChanged();
+            if (holder.containerMenu != null) holder.containerMenu.broadcastChanges();
+            return true;
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] consumeHeldDangoForm failed holder={} dango={}",
+                    holder.getUUID(), dangoId, t);
+            return false;
+        }
     }
 
     @Nullable

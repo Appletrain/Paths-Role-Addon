@@ -8,7 +8,7 @@ import org.agmas.pathsrole.PathsRoleMod;
 import org.jetbrains.annotations.Nullable;
 
 /**
- * 团子“被击倒 → 60s 碎裂状态”的唯一生命周期入口。
+ * 团子“被击倒 → 100s 碎裂状态”的唯一生命周期入口。
  *
  * 所有致死来源（上游 BEFORE_KILL 处死/强制处死/出界、ALLOW_DAMAGE 致命伤、RoleCombatHooks.allowDeath*）
  * 都必须走 {@link #down(ServerPlayer, ServerPlayer, ResourceLocation)}：
