@@ -485,8 +485,8 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
     }
 
     /**
-     * 丰饶猪的「睡觉」技能：仅当拥有未完成的 SLEEP 任务且护盾低于 4 层时可用。
-     * 成功后护盾 +1 并进入 40 秒睡眠（空中会先关闭飞行并落到地面，落地后才开始计时与趴睡）：
+     * 丰饶猪的「睡觉」技能：仅当拥有未完成的 SLEEP 任务时可用（不再限制护盾层数）。
+     * 成功后护盾未满 5 层时 +1，并进入 40 秒睡眠（空中会先关闭飞行并落到地面，落地后才开始计时与趴睡）：
      * 无敌、不可被喂食、不可移动/交互/使用其他技能；通过每 tick 推进上游 SleepTask 的 timer，
      * 40 秒结束后才由上游任务组件正常结算完成奖励。
      */
@@ -511,19 +511,14 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
                     Component.translatable("message.pathsrole.pig.sleep_no_task"), true);
             return false;
         }
-        SREArmorPlayerComponent armor = SREArmorPlayerComponent.KEY.getNullable(caster);
-        int currentArmor = armor != null ? armor.getArmor() : 0;
-        if (currentArmor >= 4) {
-            caster.displayClientMessage(
-                    Component.translatable("message.pathsrole.pig.sleep_shield_full"), true);
-            return false;
-        }
         if (!PigPlayerComponent.setSleepTaskTimer(sleepTask, PigPlayerComponent.SLEEP_DURATION_TICKS)) {
             PathsRoleMod.LOGGER.warn("[pathsrole] Cannot start pig sleep: SleepTask.timer unavailable for {}", caster.getUUID());
             return false;
         }
         if (!comp.startSleep()) return false;
-        if (armor != null) armor.addArmor(1);
+        // 加盾上限：仅睡觉这一处，护盾已达 5 层及以上时不再加盾
+        SREArmorPlayerComponent armor = SREArmorPlayerComponent.KEY.getNullable(caster);
+        if (armor != null && armor.getArmor() < 5) armor.addArmor(1);
         caster.setSprinting(false);
         if (caster.getAbilities().flying) {
             caster.getAbilities().flying = false;

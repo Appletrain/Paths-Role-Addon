@@ -462,18 +462,18 @@ class PathsRoleAuditTest {
             assertTrue(en.get(key).getAsString().toLowerCase().contains("surviving to the end"), key);
         }
         for (String key : List.of("skill.pathsrole.pig.sleep", "message.pathsrole.pig.sleep_no_task",
-                "message.pathsrole.pig.sleep_shield_full", "message.pathsrole.pig.sleep_already",
+                "message.pathsrole.pig.sleep_already",
                 "message.pathsrole.pig.sleep_locked", "message.pathsrole.pig.sleep_no_feed")) {
             assertTrue(zh.has(key) && en.has(key), "missing lang key " + key);
         }
         String zhDetail = zh.get("role.pathsrole.pig.detail").getAsString();
         String enDetail = en.get("role.pathsrole.pig.detail").getAsString();
-        assertTrue(zhDetail.contains("40秒") && zhDetail.contains("60秒") && zhDetail.contains("低于4层")
-                        && zhDetail.contains("落地"),
-                "zh pig detail must describe the 40s ground-landing sleep");
-        assertTrue(enDetail.contains("40s") && enDetail.contains("60s") && enDetail.contains("fewer than 4 shield")
-                        && enDetail.contains("ground"),
-                "en pig detail must describe the 40s ground-landing sleep");
+        assertTrue(zhDetail.contains("40秒") && zhDetail.contains("60秒") && zhDetail.contains("不限制护盾层数")
+                        && zhDetail.contains("未满5层") && zhDetail.contains("落地"),
+                "zh pig detail must describe the unrestricted 40s ground-landing sleep with a 5-layer shield cap");
+        assertTrue(enDetail.contains("40s") && enDetail.contains("60s") && enDetail.contains("no shield-layer restriction")
+                        && enDetail.contains("below 5 layers") && enDetail.contains("ground"),
+                "en pig detail must describe the unrestricted 40s ground-landing sleep with a 5-layer shield cap");
         assertFalse(zhDetail.contains("睡30秒"), "zh pig detail still mentions 30s sleep");
         assertFalse(enDetail.contains("sleep for 30s"), "en pig detail still mentions 30s sleep");
     }
