@@ -517,12 +517,12 @@ public final class PigEvents implements RoleCombatHooks, RoleInteractionHooks {
         SREPlayerTaskComponent taskComp = SREPlayerTaskComponent.KEY.getNullable(caster);
         SREPlayerTaskComponent.TrainTask task = taskComp != null
                 ? taskComp.tasks.get(SREPlayerTaskComponent.Task.SLEEP) : null;
-        if (!(task instanceof SREPlayerTaskComponent.SleepTask sleepTask) || task.isFulfilled(caster)) {
+        if (!(task instanceof SREPlayerTaskComponent.SleepTask) || task.isFulfilled(caster)) {
             caster.displayClientMessage(
                     Component.translatable("message.pathsrole.pig.sleep_no_task"), true);
             return false;
         }
-        if (!PigPlayerComponent.setSleepTaskTimer(sleepTask, PigPlayerComponent.SLEEP_DURATION_TICKS)) {
+        if (!PigPlayerComponent.setSleepTaskTimer(taskComp, PigPlayerComponent.SLEEP_DURATION_TICKS)) {
             PathsRoleMod.LOGGER.warn("[pathsrole] Cannot start pig sleep: SleepTask.timer unavailable for {}", caster.getUUID());
             return false;
         }

@@ -32,15 +32,11 @@ import org.agmas.pathsrole.init.ModRoles;
 import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.animatable.GeoItem;
 
-import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 团子刀/盾物品的纯工具层：NBT 标记、创建、存活性校验、背包/菜单/末影箱清理与替换。
@@ -488,10 +484,8 @@ public final class DangoItems {
     private static final String TAG_COURIER_ATTACHED = "CourierAttached";
     private static final String TAG_COURIER_ATTACH_NAME = "CourierAttachName";
     private static final String PIGEON_ENTITY_CLASS = "org.agmas.noellesroles.content.entity.PigeonEntity";
-    private static final String PIGEON_ATTACHMENT_FIELD = "attachmentItemTag";
     private static final String DELIVERY_MOD_COMPONENTS_CLASS = "org.agmas.noellesroles.component.ModComponents";
     private static final int MAX_NEST_DEPTH = 8;
-    private static final Map<String, Optional<Field>> REFLECT_FIELDS = new ConcurrentHashMap<>();
     private static int sweepTick;
 
     /** 物品本身是其形态物品时返回对应形态；否则 -1。 */
@@ -1018,7 +1012,9 @@ public final class DangoItems {
             return;
         }
         if (isInstanceOfClass(entity.getClass(), PIGEON_ENTITY_CLASS)) {
-            Object raw = readFieldCached(entity, PIGEON_ATTACHMENT_FIELD);
+            // PigeonEntity.attachmentItemTag 当前为上游私有字段且严禁使用 setAccessible/trySetAccessible；
+            // 仅在未来上游提供公开访问器时主动剥离，否则依赖每 tick 玩家背包脱离判定与信封/掉落物嵌套扫描兜底清理。
+            Object raw = readPublicField(entity, "attachmentItemTag");
             if (!(raw instanceof CompoundTag attachTag) || attachTag.isEmpty()) return;
             ItemStack attached = ItemStack.parseOptional(registries, attachTag);
             if (attached.isEmpty()) return;
@@ -1028,10 +1024,10 @@ public final class DangoItems {
             if (!extracted.isEmpty()) recoverOrDiscardAll(server, extracted);
             if (!changed) return;
             if (attached.isEmpty()) {
-                writeFieldCached(entity, PIGEON_ATTACHMENT_FIELD, null);
+                writePublicField(entity, "attachmentItemTag", null);
             } else {
                 Tag saved = attached.save(registries);
-                writeFieldCached(entity, PIGEON_ATTACHMENT_FIELD, saved instanceof CompoundTag ct ? ct : null);
+                writePublicField(entity, "attachmentItemTag", saved instanceof CompoundTag ct ? ct : null);
             }
             return;
         }
@@ -1131,51 +1127,6 @@ public final class DangoItems {
         try {
             target.getClass().getField(name).set(target, value);
         } catch (Throwable ignored) {
-        }
-    }
-
-    @Nullable
-    private static Field resolveField(Class<?> cls, String name) {
-        if (cls == null || name == null) return null;
-        String cacheKey = cls.getName() + "#" + name;
-        Optional<Field> cached = REFLECT_FIELDS.get(cacheKey);
-        if (cached != null) return cached.orElse(null);
-        Field found = null;
-        for (Class<?> c = cls; c != null && c != Object.class; c = c.getSuperclass()) {
-            try {
-                Field f = c.getDeclaredField(name);
-                // PigeonEntity 的 attachmentItemTag 无公共访问器且不写入存档，只能反射读取/清空；
-                // trySetAccessible 失败时降级依赖信封物品的嵌套扫描（投递到玩家背包后仍会被清理）。
-                if (f.trySetAccessible()) found = f;
-                break;
-            } catch (NoSuchFieldException ignored) {
-            } catch (Throwable ignored) {
-                break;
-            }
-        }
-        REFLECT_FIELDS.put(cacheKey, Optional.ofNullable(found));
-        return found;
-    }
-
-    @Nullable
-    private static Object readFieldCached(Object target, String name) {
-        Field f = resolveField(target.getClass(), name);
-        if (f == null) return null;
-        try {
-            return f.get(target);
-        } catch (Throwable ignored) {
-            return null;
-        }
-    }
-
-    private static boolean writeFieldCached(Object target, String name, @Nullable Object value) {
-        Field f = resolveField(target.getClass(), name);
-        if (f == null) return false;
-        try {
-            f.set(target, value);
-            return true;
-        } catch (Throwable ignored) {
-            return false;
         }
     }
 

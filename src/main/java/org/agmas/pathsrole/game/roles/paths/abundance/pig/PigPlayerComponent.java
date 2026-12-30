@@ -35,7 +35,6 @@ import org.jetbrains.annotations.NotNull;
 import org.ladysnake.cca.api.v3.component.tick.ClientTickingComponent;
 import org.ladysnake.cca.api.v3.component.tick.ServerTickingComponent;
 
-import java.lang.reflect.Field;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -54,8 +53,6 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
     public static final int JUMP_UNLOCK_DURATION_TICKS = 30 * 20;
     private static final ResourceLocation NO_JUMPING_ID =
             ResourceLocation.fromNamespaceAndPath("noellesroles", "no_jumping");
-    private static Field sleepTaskTimerField;
-    private static boolean sleepTaskTimerResolved = false;
 
     private final Player player;
     private int dashTicks = 0;
@@ -240,32 +237,13 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         }
     }
 
-    public static boolean setSleepTaskTimer(SREPlayerTaskComponent.SleepTask task, int ticks) {
-        if (task == null) return false;
-        Field field = resolveSleepTaskTimerField();
-        if (field == null) return false;
-        try {
-            field.setInt(task, Math.max(0, ticks));
-            return true;
-        } catch (Throwable t) {
-            PathsRoleMod.LOGGER.warn("[pathsrole] Failed to write pig sleep task timer", t);
-            return false;
-        }
-    }
-
-    private static Field resolveSleepTaskTimerField() {
-        if (!sleepTaskTimerResolved) {
-            sleepTaskTimerResolved = true;
-            try {
-                Field field = SREPlayerTaskComponent.SleepTask.class.getDeclaredField("timer");
-                if (field.trySetAccessible()) {
-                    sleepTaskTimerField = field;
-                }
-            } catch (Throwable t) {
-                PathsRoleMod.LOGGER.warn("[pathsrole] Cannot resolve SleepTask.timer for pig sleep skill", t);
-            }
-        }
-        return sleepTaskTimerField;
+    /** 通过公开 role-api 替换 SleepTask 实例来推进剩余计时，避免反射访问私有字段 SleepTask.timer。 */
+    public static boolean setSleepTaskTimer(SREPlayerTaskComponent taskComp, int ticks) {
+        if (taskComp == null) return false;
+        SREPlayerTaskComponent.TrainTask current = taskComp.tasks.get(SREPlayerTaskComponent.Task.SLEEP);
+        if (!(current instanceof SREPlayerTaskComponent.SleepTask)) return false;
+        taskComp.tasks.put(SREPlayerTaskComponent.Task.SLEEP, new SREPlayerTaskComponent.SleepTask(Math.max(0, ticks)));
+        return true;
     }
 
     public void setPigForm(boolean form, UUID skinUuid) {
@@ -565,7 +543,7 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         SREPlayerTaskComponent taskComp = SREPlayerTaskComponent.KEY.getNullable(sp);
         SREPlayerTaskComponent.TrainTask task = taskComp != null
                 ? taskComp.tasks.get(SREPlayerTaskComponent.Task.SLEEP) : null;
-        if (!(task instanceof SREPlayerTaskComponent.SleepTask sleepTask) || task.isFulfilled(sp)) {
+        if (!(task instanceof SREPlayerTaskComponent.SleepTask) || task.isFulfilled(sp)) {
             cancelSleeping();
             return;
         }
@@ -590,7 +568,7 @@ public class PigPlayerComponent implements RoleComponent, ServerTickingComponent
         }
         sleepTicks--;
         int remaining = Math.max(0, sleepTicks);
-        if (!setSleepTaskTimer(sleepTask, remaining)) {
+        if (!setSleepTaskTimer(taskComp, remaining)) {
             PathsRoleMod.LOGGER.warn("[pathsrole] Failed to update pig sleep task timer for {}", sp.getUUID());
         }
         if (sleepTicks <= 0) {
