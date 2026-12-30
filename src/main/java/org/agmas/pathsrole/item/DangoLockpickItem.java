@@ -2,6 +2,8 @@ package org.agmas.pathsrole.item;
 
 import io.wifi.starrailexpress.content.block.SmallDoorBlock;
 import io.wifi.starrailexpress.content.block_entity.SmallDoorBlockEntity;
+import io.wifi.starrailexpress.content.item.api.SREItemProperties.DoorCustomOpenItem;
+import io.wifi.starrailexpress.event.AllowPlayerOpenLockedDoor;
 import io.wifi.starrailexpress.game.GameConstants;
 import io.wifi.starrailexpress.index.TMMItems;
 import io.wifi.starrailexpress.index.TMMSounds;
@@ -9,6 +11,7 @@ import io.wifi.starrailexpress.util.AdventureUsable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Vec3i;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionResult;
@@ -19,13 +22,17 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.HitResult;
 import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.game.roles.paths.abundance.dango.DangoItems;
 import org.agmas.pathsrole.game.roles.paths.abundance.dango.DangoPlayerComponent;
 import org.agmas.pathsrole.game.roles.paths.abundance.dango.DangoUpstream;
+import org.jetbrains.annotations.Nullable;
 import software.bernie.geckolib.animatable.GeoItem;
 import software.bernie.geckolib.animatable.instance.AnimatableInstanceCache;
 import software.bernie.geckolib.animation.AnimatableManager;
@@ -36,26 +43,36 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 import java.util.UUID;
 
 /**
- * 团子变成的开锁器（第三形态，复刻上游 LockpickItem 的潜行右键逻辑）：
+ * 团子变成的开锁器（第三形态，复刻上游 LockpickItem 的潜行封锁逻辑并接管小门普通右键开门）：
  *  - 与刀/盾同款 GeckoLib GeoItem + 皮肤粒子渲染（材质来自团子玩家皮肤），可被 READY 预览与 materialize 动画驱动；
- *  - 潜行 + 右键小门：封锁该小门（取下半块方块实体）并波及点击位置上下左右紧邻的小门，记录回放 recordDoorSeal，
- *    播上游 ITEM_LOCKPICK_DOOR 音效；非创造则按上游给 TMMItems.LOCKPICK 加物品冷却；
- *  - 潜行 + 右键可锁按钮：封锁按钮方块实体，非创造时记录回放 recordItemUse 并加同一冷却，同样播音效；
- *  - 不潜行时不拦截：交给小门/按钮原版逻辑（可正常开门/按按钮），与上游 LockpickItem 一致；
- *  - 真正封锁成功后按刀/盾同款“一次性形态物品”收尾：清掉持有者物品并让团子进入 200 秒粒子态；
+ *  - 实现上游 DoorCustomOpenItem：普通右键小门时接管上游 SmallDoorBlock.canOpenDoor 的判定顺序并实际开门，
+ *    “关闭 -> 打开”成功才算使用（已开的门右键关闭、已封锁/爆炸/冷却/禁止开门都不算使用）；
+ *  - 潜行 + 右键小门：仅当“之前未封锁 -> 本次 jam 后变为封锁”才算锁上；封锁该小门（取下半块方块实体）
+ *    并波及点击位置上下左右紧邻的小门，记录回放 recordDoorSeal，播上游 ITEM_LOCKPICK_DOOR 音效；
+ *  - 潜行 + 右键可锁按钮：同样仅在从未封锁变封锁时算锁上，记录回放 recordItemUse 并加物品冷却；
+ *  - 非潜行右键可锁按钮保持原版按压（不消耗开锁器），与上游按钮交互一致；
+ *  - 真正开门或真正锁上后按刀/盾同款“一次性形态物品”收尾：清掉持有者物品并让团子进入 200 秒粒子态；
  *  - 服务端防残留：团子脱离/碎裂/离线，或物品被复制到非持有者背包时，inventoryTick 自动清除且不掉落；
+ *  - 不可放入收纳袋/容器物品（canFitInsideContainerItems=false），与上游禁止装入的绑定物品规则一致；
  *  - 潜行 + 右键空中 / 按 Q 仍走统一脱离清理（DangoEvents.onUseItem / handleDropKey）。
  */
-public class DangoLockpickItem extends Item implements GeoItem, AdventureUsable {
+public class DangoLockpickItem extends Item implements GeoItem, AdventureUsable, DoorCustomOpenItem {
     private static final String LOCKABLE_BUTTON_BLOCK_CLASS =
             "io.wifi.starrailexpress.content.block.LockableButtonBlock";
     private static final String UPSTREAM_SRE_CLASS = "io.wifi.starrailexpress.SRE";
     private static final String UPSTREAM_REPLAY_FIELD = "REPLAY_MANAGER";
+    private static final String DISALLOW_OPEN_DOOR_CLASS = "io.wifi.starrailexpress.event.DisallowPlayerOpenDoor";
     private final AnimatableInstanceCache cache = GeckoLibUtil.createInstanceCache(this);
 
     public DangoLockpickItem(Item.Properties properties) {
         super(properties);
         GeoItem.registerSyncedAnimatable(this);
+    }
+
+    /** 团子形态物品不允许进入收纳袋/潜影盒等容器物品，避免脱离持有者保护。 */
+    @Override
+    public boolean canFitInsideContainerItems() {
+        return false;
     }
 
     /**
@@ -90,58 +107,141 @@ public class DangoLockpickItem extends Item implements GeoItem, AdventureUsable 
         try {
             BlockPos pos = context.getClickedPos();
             BlockState state = world.getBlockState(pos);
-            // 1) 小门：只在潜行右键时封锁；不潜行时返回 PASS，由原版/上游门的正常交互决定是否开门
-            if (state.getBlock() instanceof SmallDoorBlock) {
-                if (!player.isShiftKeyDown()) return InteractionResult.PASS;
-                BlockPos lowerPos = doorLowerPos(state, pos);
-                if (!(world.getBlockEntity(lowerPos) instanceof SmallDoorBlockEntity entity)) {
-                    return InteractionResult.PASS;
-                }
-                if (!world.isClientSide) {
-                    if (!(player instanceof ServerPlayer holder)) return InteractionResult.PASS;
-                    if (!DangoItems.isLiveHeldDangoForm(holder, dangoId, DangoPlayerComponent.FORM_LOCKPICK)) {
-                        return InteractionResult.PASS;
-                    }
-                    if (!jamDoorEntity(entity)) return InteractionResult.PASS;
-                    jamNearBy(world, pos);
-                    recordDoorSeal(holder, lowerPos);
-                    if (!holder.isCreative()) {
-                        applyUpstreamLockpickCooldown(holder);
-                    }
-                    world.playSound(null, lowerPos.getX() + 0.5F, lowerPos.getY() + 1.0F, lowerPos.getZ() + 0.5F,
-                            TMMSounds.ITEM_LOCKPICK_DOOR, SoundSource.BLOCKS, 1.0F, 1.0F);
-                    DangoItems.consumeHeldDangoForm(holder, dangoId, DangoPlayerComponent.FORM_LOCKPICK);
-                }
-                return InteractionResult.SUCCESS;
+            boolean door = state.getBlock() instanceof SmallDoorBlock;
+            boolean button = !door && isLockableButtonBlock(state.getBlock());
+            // 非小门/可锁按钮：交回默认逻辑（潜行右键其它方块仍可回落到 DangoEvents 的统一脱离）
+            if (!door && !button) return super.useOn(context);
+            // 客户端预测统一返回 SUCCESS 消费本次方块交互，避免客户端因未消费而回落发送“使用物品”包，
+            // 误触发 DangoEvents.onUseItem 的潜行右键脱离团子；真实成败、消耗与状态变化只由服务端判定。
+            if (world.isClientSide) return InteractionResult.SUCCESS;
+            if (!(player instanceof ServerPlayer holder)) return InteractionResult.FAIL;
+            if (player.isShiftKeyDown()) {
+                return jamDoorOrButton(holder, world, pos, state, door, stack, dangoId);
             }
-            // 2) 可锁按钮：运行时不导出到 role-api，按上游类名判定；同样只在潜行右键时封锁
-            if (isLockableButtonBlock(state.getBlock())) {
-                if (!player.isShiftKeyDown()) return InteractionResult.PASS;
-                if (!(world.getBlockEntity(pos) instanceof SmallDoorBlockEntity entity)) {
-                    return InteractionResult.PASS;
-                }
-                if (!world.isClientSide) {
-                    if (!(player instanceof ServerPlayer holder)) return InteractionResult.PASS;
-                    if (!DangoItems.isLiveHeldDangoForm(holder, dangoId, DangoPlayerComponent.FORM_LOCKPICK)) {
-                        return InteractionResult.PASS;
-                    }
-                    if (!jamDoorEntity(entity)) return InteractionResult.PASS;
-                    if (!holder.isCreative()) {
-                        recordItemUse(holder, stack.getItem());
-                        applyUpstreamLockpickCooldown(holder);
-                    }
-                    world.playSound(null, pos.getX() + 0.5F, pos.getY() + 1.0F, pos.getZ() + 0.5F,
-                            TMMSounds.ITEM_LOCKPICK_DOOR, SoundSource.BLOCKS, 1.0F, 1.0F);
-                    DangoItems.consumeHeldDangoForm(holder, dangoId, DangoPlayerComponent.FORM_LOCKPICK);
-                }
-                return InteractionResult.SUCCESS;
-            }
-            return super.useOn(context);
+            return door
+                    ? openDoorWithLockpick(holder, world, pos, state, dangoId)
+                    : pressLockableButton(holder, world, pos, state);
         } catch (Throwable t) {
             PathsRoleMod.LOGGER.warn("[pathsrole] dango lockpick useOn failed player={}",
                     player.getUUID(), t);
-            return InteractionResult.PASS;
+            return InteractionResult.FAIL;
         }
+    }
+
+    /**
+     * 潜行右键小门/可锁按钮：复刻上游 LockpickItem 的封锁逻辑。
+     * 只有“之前未封锁 -> 本次 jam 后确实封锁”才算真正锁上并消耗开锁器；已封锁/无效目标返回 FAIL 不消耗也不脱离团子。
+     */
+    private static InteractionResult jamDoorOrButton(ServerPlayer holder, Level world, BlockPos pos, BlockState state,
+                                                     boolean door, ItemStack stack, UUID dangoId) {
+        BlockPos entityPos = door ? doorLowerPos(state, pos) : pos;
+        if (!(world.getBlockEntity(entityPos) instanceof SmallDoorBlockEntity entity)) {
+            return InteractionResult.FAIL;
+        }
+        if (!DangoItems.isLiveHeldDangoForm(holder, dangoId, DangoPlayerComponent.FORM_LOCKPICK)) {
+            return InteractionResult.FAIL;
+        }
+        if (entity.isJammed()) return InteractionResult.FAIL;
+        if (!jamDoorEntity(entity)) return InteractionResult.FAIL;
+        if (door) {
+            jamNearBy(world, pos);
+            recordDoorSeal(holder, entityPos);
+        } else if (!holder.isCreative()) {
+            recordItemUse(holder, stack.getItem());
+        }
+        if (!holder.isCreative()) {
+            applyUpstreamLockpickCooldown(holder);
+        }
+        world.playSound(null, entityPos.getX() + 0.5F, entityPos.getY() + 1.0F, entityPos.getZ() + 0.5F,
+                TMMSounds.ITEM_LOCKPICK_DOOR, SoundSource.BLOCKS, 1.0F, 1.0F);
+        return DangoItems.consumeHeldDangoForm(holder, dangoId, DangoPlayerComponent.FORM_LOCKPICK)
+                ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+    }
+
+    /**
+     * 普通右键小门：实现上游 DoorCustomOpenItem 后接管原 canOpenDoor 判定，
+     * 复刻上游顺序（冷却/爆炸/禁止开门 → 已开的门切换关闭 → 封锁/需要钥匙 → 打开）：
+     * 仅当门从“关”真正变为“开”时才消耗开锁器；已开的门被右键关闭不算使用。
+     */
+    private static InteractionResult openDoorWithLockpick(ServerPlayer holder, Level world, BlockPos pos,
+                                                          BlockState state, UUID dangoId) {
+        BlockPos lowerPos = doorLowerPos(state, pos);
+        BlockState lowerState = world.getBlockState(lowerPos);
+        if (!(lowerState.getBlock() instanceof SmallDoorBlock doorBlock)) return InteractionResult.FAIL;
+        if (!(world.getBlockEntity(lowerPos) instanceof SmallDoorBlockEntity entity)) return InteractionResult.FAIL;
+        if (!DangoItems.isLiveHeldDangoForm(holder, dangoId, DangoPlayerComponent.FORM_LOCKPICK)) {
+            return InteractionResult.FAIL;
+        }
+        if (entity.isInCooldown() || entity.isBlasted()) return InteractionResult.FAIL;
+        if (!holder.isCreative() && disallowPlayerOpenDoor(holder)) return InteractionResult.FAIL;
+        boolean wasOpen = doorBlock.isOpen(lowerState);
+        boolean bypassLock = holder.isCreative() || AllowPlayerOpenLockedDoor.EVENT.invoker().allowOpen(holder);
+        if (wasOpen && !bypassLock) {
+            doorBlock.open(lowerState, world, entity, lowerPos);
+            return InteractionResult.SUCCESS;
+        }
+        if (!bypassLock) {
+            if (entity.isJammed()) {
+                world.playSound(null, lowerPos.getX() + 0.5F, lowerPos.getY() + 1.0F, lowerPos.getZ() + 0.5F,
+                        TMMSounds.BLOCK_DOOR_LOCKED, SoundSource.BLOCKS, 1.0F, 1.0F);
+                holder.displayClientMessage(Component.translatable("tip.door.jammed"), true);
+                return InteractionResult.FAIL;
+            }
+            boolean requiresKey = entity.getKeyName() != null && !entity.getKeyName().isEmpty();
+            if (requiresKey) {
+                // 开锁器视作上游 hasLockpick：可打开需要钥匙的门
+                world.playSound(null, lowerPos.getX() + 0.5F, lowerPos.getY() + 1.0F, lowerPos.getZ() + 0.5F,
+                        TMMSounds.ITEM_LOCKPICK_DOOR, SoundSource.BLOCKS, 1.0F, 1.0F);
+            }
+        }
+        InteractionResult opened = doorBlock.open(lowerState, world, entity, lowerPos);
+        if (!opened.consumesAction()) return InteractionResult.FAIL;
+        if (wasOpen) return InteractionResult.SUCCESS;
+        return DangoItems.consumeHeldDangoForm(holder, dangoId, DangoPlayerComponent.FORM_LOCKPICK)
+                ? InteractionResult.SUCCESS : InteractionResult.FAIL;
+    }
+
+    /**
+     * 非潜行右键可锁按钮：本物品实现 DoorCustomOpenItem 会让上游 canOpenDoor 返回 PASS，
+     * 因此这里复刻 LockableButtonBlock 的普通按压（ACTIVE/已按下/封锁判定 + ButtonBlock.press 原生按压），
+     * 与用户确认一致：普通按按钮不算使用开锁器，不消耗、不进入粒子态。
+     */
+    private static InteractionResult pressLockableButton(ServerPlayer holder, Level world, BlockPos pos,
+                                                         BlockState state) {
+        if (state.hasProperty(ButtonBlock.POWERED) && state.getValue(ButtonBlock.POWERED)) {
+            return InteractionResult.FAIL;
+        }
+        if (world.getBlockEntity(pos) instanceof SmallDoorBlockEntity entity && entity.isJammed()) {
+            world.playSound(null, pos.getX() + 0.5F, pos.getY() + 0.5F, pos.getZ() + 0.5F,
+                    TMMSounds.BLOCK_DOOR_LOCKED, SoundSource.BLOCKS, 0.5F, 1.0F);
+            return InteractionResult.FAIL;
+        }
+        Block block = state.getBlock();
+        try {
+            try {
+                Object active = block.getClass().getMethod("canOpen", Level.class, BlockPos.class)
+                        .invoke(block, world, pos);
+                if (active instanceof Boolean b && !b) return InteractionResult.FAIL;
+            } catch (NoSuchMethodException ignored) {
+                // 非 LockableButtonBlock 子类时跳过该判定，继续原版按压
+            }
+            block.getClass().getMethod("press", BlockState.class, Level.class, BlockPos.class, Player.class)
+                    .invoke(block, state, world, pos, holder);
+            return InteractionResult.SUCCESS;
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] dango lockpick press button failed player={}",
+                    holder.getUUID(), t);
+            return InteractionResult.FAIL;
+        }
+    }
+
+    /** 复刻上游 canOpenDoor 的 DisallowPlayerOpenDoor 事件检查（该类未导出到 role-api，运行时反射调用）。 */
+    private static boolean disallowPlayerOpenDoor(ServerPlayer player) {
+        Object event = DangoUpstream.readStaticField(DISALLOW_OPEN_DOOR_CLASS, "EVENT");
+        if (event == null) return false;
+        Object invoker = DangoUpstream.invokeUpstream(event, "invoker");
+        Object result = DangoUpstream.invokeUpstream(invoker, "cantOpen", player);
+        return result instanceof Boolean b && b;
     }
 
     /** 取小门下半块坐标（SmallDoorBlock.HALF 与 BlockStateProperties.DOUBLE_BLOCK_HALF 是同一属性）。 */
@@ -189,6 +289,25 @@ public class DangoLockpickItem extends Item implements GeoItem, AdventureUsable 
             if (LOCKABLE_BUTTON_BLOCK_CLASS.equals(c.getName())) return true;
         }
         return false;
+    }
+
+    /** 目标方块是否为本开锁器接管交互的小门/可锁按钮（供 DangoEvents 识别潜行右键不误触发脱离）。 */
+    public static boolean isLockpickTarget(@Nullable BlockState state) {
+        return state != null
+                && (state.getBlock() instanceof SmallDoorBlock || isLockableButtonBlock(state.getBlock()));
+    }
+
+    /** 玩家当前准星是否正对着小门/可锁按钮（服务端射线校验，防止客户端回落的使用物品包误触发脱离）。 */
+    public static boolean isLookingAtLockpickTarget(@Nullable ServerPlayer player) {
+        if (player == null || player.level() == null || player.isRemoved()) return false;
+        try {
+            double reach = Math.max(2.0D, player.blockInteractionRange());
+            HitResult hit = player.pick(reach, 1.0F, false);
+            return hit instanceof BlockHitResult blockHit
+                    && isLockpickTarget(player.level().getBlockState(blockHit.getBlockPos()));
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     /** 复刻上游 LockpickItem：非创造使用后给上游开锁器物品加冷却（GameConstants.ITEM_COOLDOWNS，默认 40 tick）。 */

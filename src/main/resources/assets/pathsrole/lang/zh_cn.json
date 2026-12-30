@@ -420,5 +420,6 @@
   "message.pathsrole.dango.carry_no_slot": "快捷栏没有空位，无法抱起团子",
   "message.pathsrole.dango.carry_cooldown": "抱起团子太频繁，还需 %ss 才能再次抱起（只冷却你自己，其他人仍可抱起）",
   "message.pathsrole.dango.faction_wiped": "你跟随的阵营已全部阵亡，团子陷入碎裂（100 秒后重生，可重新认主跟随）",
-  "message.pathsrole.dango.ready.timeout": "变成刀/盾/开锁器的 10 秒待拿起窗口已超时，形态技能进入 30 秒冷却"
+  "message.pathsrole.dango.ready.timeout": "变成刀/盾/开锁器的 10 秒待拿起窗口已超时，形态技能进入 30 秒冷却",
+  "message.pathsrole.dango.storage_blocked": "团子形态物品不能放进收纳袋、信封、容器或展示对象中"
 }

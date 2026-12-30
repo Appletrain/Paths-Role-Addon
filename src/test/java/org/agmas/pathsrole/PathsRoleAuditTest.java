@@ -587,7 +587,7 @@ class PathsRoleAuditTest {
         assertTrue(modItems.contains("\"dango_lockpick\"), DANGO_LOCKPICK"));
 
         String lockpick = Files.readString(root.resolve("item/DangoLockpickItem.java"));
-        assertTrue(lockpick.contains("implements GeoItem, AdventureUsable"));
+        assertTrue(lockpick.contains("implements GeoItem, AdventureUsable, DoorCustomOpenItem"));
         assertTrue(lockpick.contains("public InteractionResult useOn(UseOnContext context)"));
         assertTrue(lockpick.contains("player.isShiftKeyDown()"));
         assertTrue(lockpick.contains("instanceof SmallDoorBlock"));
@@ -596,6 +596,7 @@ class PathsRoleAuditTest {
         assertTrue(lockpick.contains("jamDoorEntity"));
         assertTrue(lockpick.contains("jamNearBy"));
         assertTrue(lockpick.contains("TMMSounds.ITEM_LOCKPICK_DOOR"));
+        assertTrue(lockpick.contains("TMMSounds.BLOCK_DOOR_LOCKED"));
         assertTrue(lockpick.contains("recordDoorSeal"));
         assertTrue(lockpick.contains("recordItemUse"));
         assertTrue(lockpick.contains("GameConstants.ITEM_COOLDOWNS"));
@@ -603,8 +604,51 @@ class PathsRoleAuditTest {
         assertTrue(lockpick.contains("DangoItems.consumeHeldDangoForm"));
         assertTrue(lockpick.contains("public void inventoryTick"));
         assertTrue(lockpick.contains("DangoItems.isLiveHeldDangoItem"));
-        assertFalse(lockpick.contains("SREItemProperties.DoorCustomOpenItem"),
-                "lockpick must not override normal door opening when not sneaking");
+        // 普通右键开门：接管上游 DoorCustomOpenItem 判定，只有“关 -> 开”成功才消耗；已封锁/已开不算使用
+        assertTrue(lockpick.contains("openDoorWithLockpick"));
+        assertTrue(lockpick.contains("boolean wasOpen = doorBlock.isOpen(lowerState);"));
+        assertTrue(lockpick.contains("wasOpen && !bypassLock"));
+        // 潜行锁门：只有从未封锁变封锁才算锁上，已封锁不算
+        assertTrue(lockpick.contains("if (entity.isJammed()) return InteractionResult.FAIL;"));
+        // 非潜行按按钮按原版按压且不消耗
+        assertTrue(lockpick.contains("pressLockableButton"));
+        // 防止客户端回落到使用物品包误触发潜行右键脱离
+        assertTrue(lockpick.contains("isLookingAtLockpickTarget"));
+        assertTrue(lockpick.contains("canFitInsideContainerItems"));
+
+        String knife = Files.readString(root.resolve("item/DangoKnifeItem.java"));
+        String shield = Files.readString(root.resolve("item/DangoShieldItem.java"));
+        assertTrue(knife.contains("canFitInsideContainerItems"));
+        assertTrue(shield.contains("canFitInsideContainerItems"));
+
+        String rules = Files.readString(root.resolve(
+                "game/roles/paths/abundance/dango/DangoInventoryRules.java"));
+        assertTrue(rules.contains("public boolean handleBundle(ItemStack pouch, ItemStack other, Slot slot, Player player, SlotAccess cursor)"));
+        assertTrue(rules.contains("DangoItems.containsDangoDeep"));
+        assertTrue(rules.contains("DangoItems.sanitizeCarrierStack"));
+        assertTrue(rules.contains("DangoItems.sanitizeExternalSlot"));
+
+        assertTrue(items.contains("public static boolean containsDangoDeep"));
+        assertTrue(items.contains("stripNestedDango"));
+        assertTrue(items.contains("TAG_GREED_CONTENTS"));
+        assertTrue(items.contains("TAG_COURIER_ATTACH_ITEM"));
+        assertTrue(items.contains("PIGEON_ENTITY_CLASS"));
+        assertTrue(items.contains("sanitizeCarrierStack"));
+        assertTrue(items.contains("sanitizeExternalSlot"));
+        assertTrue(items.contains("sanitizeWorldEntity"));
+        assertTrue(items.contains("sweepServer"));
+
+        String events = Files.readString(root.resolve(
+                "game/roles/paths/abundance/dango/DangoEvents.java"));
+        assertTrue(events.contains("registerDangoItemProtectionEvents"));
+        assertTrue(events.contains("UseBlockCallback.EVENT.register"));
+        assertTrue(events.contains("UseEntityCallback.EVENT.register"));
+        assertTrue(events.contains("ServerEntityEvents.ENTITY_LOAD.register"));
+        assertTrue(events.contains("ServerTickEvents.END_SERVER_TICK.register"));
+        assertTrue(events.contains("DangoLockpickItem.isLookingAtLockpickTarget(sp)"));
+        assertTrue(events.contains("PlatterBlock"));
+        assertTrue(events.contains("instanceof ItemFrame"));
+        assertTrue(events.contains("instanceof ArmorStand"));
 
         String modRoles = Files.readString(root.resolve("init/ModRoles.java"));
         assertTrue(modRoles.contains("DANGO_BECOME_LOCKPICK_SKILL_ID = PathsRoleMod.id(\"dango_become_lockpick\")"));
@@ -663,6 +707,8 @@ class PathsRoleAuditTest {
         assertTrue(zh.has("skill.pathsrole.dango.become_lockpick"));
         assertTrue(en.has("skill.pathsrole.dango.become_lockpick"));
         assertTrue(zh.has("skill.pathsrole.dango.ready.lockpick"));
+        assertTrue(zh.has("message.pathsrole.dango.storage_blocked"));
+        assertTrue(en.has("message.pathsrole.dango.storage_blocked"));
         assertTrue(en.has("skill.pathsrole.dango.ready.lockpick"));
         assertTrue(zh.has("skill.pathsrole.dango.held_switch.lockpick"));
         assertTrue(en.has("skill.pathsrole.dango.held_switch.lockpick"));

@@ -30,7 +30,11 @@ import io.wifi.starrailexpress.util.ShopEntry;
 import io.wifi.starrailexpress.util.WeaponRaycastUtils;
 import java.util.concurrent.atomic.AtomicBoolean;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerEntityEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
+import net.fabricmc.fabric.api.event.player.UseBlockCallback;
+import net.fabricmc.fabric.api.event.player.UseEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
@@ -48,11 +52,14 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.decoration.ArmorStand;
+import net.minecraft.world.entity.decoration.ItemFrame;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.Vec3;
 import org.agmas.harpymodloader.component.WorldModifierComponent;
@@ -67,6 +74,7 @@ import org.agmas.pathsrole.PathsRoleMod;
 import org.agmas.pathsrole.cca.PathsroleComponents;
 import org.agmas.pathsrole.init.ModItems;
 import org.agmas.pathsrole.init.ModRoles;
+import org.agmas.pathsrole.item.DangoLockpickItem;
 import org.agmas.pathsrole.item.DangoShieldItem;
 import org.agmas.pathsrole.network.DangoKeyPayload;
 import org.jetbrains.annotations.Nullable;
@@ -268,8 +276,62 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
 
         registerConspiratorImmunity();
         registerInnocentGunDropPenalty();
+        registerDangoItemProtectionEvents();
         // 碎裂倒地状态仿上游脑震荡：禁开麦 / 禁死亡频道 / 禁听存活玩家 / 禁枪瞄准与刀击
         DangoDownedRules.register();
+    }
+
+    /**
+     * 团子形态物品的跨载体防护（零 Mixin，全部复用 Fabric 事件 + 上游钩子）：
+     *  - UseEntityCallback：手持团子物品右键物品展示框/盔甲架等会把手中物品“收进去”的世界对象直接拒绝；
+     *  - UseBlockCallback：手持团子物品右键上游餐盘（创造模式会把主手物品收进餐盘）直接拒绝；
+     *  - ServerEntityEvents.ENTITY_LOAD + 每 5 tick 巡检：清理信鸽附件与地面掉落物里夹带的团子物品；
+     *  - DangoItems.sweepServer：每个 tick 统一扫描玩家背包/菜单/光标/末影箱/嵌套收纳袋与贪婪袋账本/
+     *    信封附件/快递盒组件，非法或复制的团子物品直接清除，合法持有者被藏进载体的那份补回背包；
+     *  - 收纳袋/贪婪袋插入拦截走 DangoInventoryRules.handleBundle（上游 BundleItemMixin 钩子），
+     *    同时三个团子形态物品均覆写 canFitInsideContainerItems()=false 从原版层阻止装入。
+     */
+    private static void registerDangoItemProtectionEvents() {
+        UseEntityCallback.EVENT.register((player, world, hand, entity, hit) -> {
+            if (player == null || world == null || hand == null || entity == null) return InteractionResult.PASS;
+            if (world.isClientSide()) return InteractionResult.PASS;
+            if (!(entity instanceof ItemFrame) && !(entity instanceof ArmorStand)) return InteractionResult.PASS;
+            ItemStack held = player.getItemInHand(hand);
+            if (!DangoItems.isDangoStack(held) && !DangoItems.containsDangoDeep(held)) return InteractionResult.PASS;
+            if (player instanceof ServerPlayer sp) {
+                sp.displayClientMessage(Component.translatable("message.pathsrole.dango.storage_blocked"), true);
+            }
+            return InteractionResult.FAIL;
+        });
+        UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
+            if (player == null || world == null || hand == null || hitResult == null) return InteractionResult.PASS;
+            if (world.isClientSide()) return InteractionResult.PASS;
+            ItemStack held = player.getItemInHand(hand);
+            if (!DangoItems.isDangoStack(held) && !DangoItems.containsDangoDeep(held)) return InteractionResult.PASS;
+            BlockState state = world.getBlockState(hitResult.getBlockPos());
+            if (!(state.getBlock() instanceof io.wifi.starrailexpress.content.block.PlatterBlock)) {
+                return InteractionResult.PASS;
+            }
+            if (player instanceof ServerPlayer sp) {
+                sp.displayClientMessage(Component.translatable("message.pathsrole.dango.storage_blocked"), true);
+            }
+            return InteractionResult.FAIL;
+        });
+        ServerEntityEvents.ENTITY_LOAD.register((entity, world) -> {
+            if (entity == null || world == null) return;
+            try {
+                DangoItems.sanitizeWorldEntity(entity, world.getServer());
+            } catch (Throwable t) {
+                PathsRoleMod.LOGGER.warn("[pathsrole] dango entity load sanitize failed", t);
+            }
+        });
+        ServerTickEvents.END_SERVER_TICK.register(server -> {
+            try {
+                DangoItems.sweepServer(server);
+            } catch (Throwable t) {
+                PathsRoleMod.LOGGER.warn("[pathsrole] dango server sweep failed", t);
+            }
+        });
     }
 
     /**
@@ -1040,6 +1102,11 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         if (comp == null) return InteractionResultHolder.pass(stack);
         // 潜行 + 右键 = 丢弃：团子脱落到持有者位置，同时清掉手上的团子工具（不会团子掉下来工具还在手上）
         if (sp.isShiftKeyDown()) {
+            // 防护：拿着开锁器对着小门/可锁按钮潜行右键时，客户端预测可能额外回落发送“使用物品”包；
+            // 若此时手中开锁器已被服务端消耗（清空）会提前返回，尚未处理时也不能误判成主动脱离团子。
+            if (stack.getItem() instanceof DangoLockpickItem && DangoLockpickItem.isLookingAtLockpickTarget(sp)) {
+                return InteractionResultHolder.pass(stack);
+            }
             comp.detachToNormal(dangoPlayer);
             sp.stopUsingItem();
             // 旧 stack 已被 detachToNormal 从背包/菜单清除，返回 EMPTY 而不是失效的旧 stack，避免客户端保留幽灵物品

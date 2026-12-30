@@ -32,6 +32,12 @@ public class DangoShieldItem extends ShieldItem implements GeoItem {
         GeoItem.registerSyncedAnimatable(this);
     }
 
+    /** 团子形态物品不允许进入收纳袋/潜影盒等容器物品，避免脱离持有者保护。 */
+    @Override
+    public boolean canFitInsideContainerItems() {
+        return false;
+    }
+
     /**
      * 服务端防残留：如果团子已经脱离/碎裂/离线，或这面盾被复制到非持有者背包，自动清除物品堆，绝不掉落。
      */
