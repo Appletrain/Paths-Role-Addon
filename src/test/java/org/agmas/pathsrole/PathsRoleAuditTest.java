@@ -400,8 +400,8 @@ class PathsRoleAuditTest {
         List<String> renderer = extractConstantPoolUtf8(rendererClass);
         for (String symbol : List.of("isSleepLanded", "SLEEP_LEG_SPLAY_RAD", "SLEEP_DROP_PX",
                 "SLEEP_HEAD_PITCH_RAD", "rightFrontLeg", "leftFrontLeg", "rightHindLeg",
-                "leftHindLeg", "PigFormOffsets", "SLEEP_ZZZ_TEXT", "SLEEP_ZZZ_SCALE",
-                "SLEEP_ZZZ_HEIGHT", "renderSleepZzz", "drawInBatch", "cameraOrientation")) {
+                "leftHindLeg", "PigFormOffsets", "SLEEP_ZZZ_HEIGHT", "SLEEP_ZZZ_FORWARD",
+                "PigSleepZzzRenderer")) {
             assertTrue(renderer.stream().anyMatch(value -> value.contains(symbol)),
                     "PigFormRenderer missing " + symbol);
         }
@@ -418,10 +418,10 @@ class PathsRoleAuditTest {
         assertTrue(rendererSource.contains("pm.leftHindLeg.xRot = Mth.lerp(s, pm.leftHindLeg.xRot, SLEEP_LEG_SPLAY_RAD);"));
         assertTrue(rendererSource.contains("SLEEP_DROP_PX = 6.0F"),
                 "Sleeping belly (y=18) must drop 6 model pixels onto the ground (y=24)");
-        assertTrue(rendererSource.contains("Component.literal(\"ZZZ\")"),
-                "Sleeping pig must render a big ZZZ above its head");
-        assertTrue(rendererSource.contains("renderSleepZzz(poseStack, bufferSource, packedLight, sleepProgress, ageInTicks,"),
-                "ZZZ must be rendered from the sleeping pose path");
+        assertTrue(rendererSource.contains("PigSleepZzzRenderer.render(player.getUUID(), poseStack, bufferSource, packedLight, g,"),
+                "Sleeping pig must render the GeckoLib ZZZ from the sleeping pose path");
+        assertFalse(rendererSource.contains("drawInBatch"),
+                "Font.drawInBatch ZZZ was invisible in-game; must use GeckoLib geometry");
         for (String baseline : List.of("poseStack.scale(bodyScale, bodyScale, bodyScale);",
                 "poseStack.mulPose(Axis.XP.rotationDegrees(180));",
                 "poseStack.translate(0, -1.4, 0);",
@@ -476,6 +476,104 @@ class PathsRoleAuditTest {
                 "en pig detail must describe the 40s ground-landing sleep");
         assertFalse(zhDetail.contains("睡30秒"), "zh pig detail still mentions 30s sleep");
         assertFalse(enDetail.contains("sleep for 30s"), "en pig detail still mentions 30s sleep");
+    }
+
+    @Test
+    void testPigOutlineSuppressionAndGeckoLibSleepZzz() throws Exception {
+        Path projectDir = getProjectDir();
+        Path javaRoot = projectDir.resolve("src/main/java");
+        Path resRoot = projectDir.resolve("src/main/resources");
+        Path mainRoot = getCompiledMainRoot();
+
+        // 1) 常驻蓝描边：客户端走上游 ClientRoleController.glow 短路，服务端走 RoleVisibilityService HIDE
+        List<String> controller = extractConstantPoolUtf8(
+                mainRoot.resolve("org/agmas/pathsrole/client/PigClientController.class"));
+        for (String symbol : List.of("glow", "isInPigForm", "PIG_PLAYER_KEY", "ClientRoleController")) {
+            assertTrue(controller.stream().anyMatch(value -> value.contains(symbol)),
+                    "PigClientController missing " + symbol);
+        }
+        String controllerSource = Files.readString(
+                javaRoot.resolve("org/agmas/pathsrole/client/PigClientController.java"));
+        assertTrue(controllerSource.contains("public Boolean glow(Entity entity)"),
+                "Pig glow must be decided through ClientRoleController.glow");
+        assertTrue(controllerSource.contains("comp.isInPigForm() ? Boolean.FALSE : null"),
+                "Pig form must force shouldEntityAppearGlowing to false and pass through otherwise");
+        assertTrue(Files.readString(javaRoot.resolve("org/agmas/pathsrole/PathsRoleModClient.java"))
+                        .contains("context.registerController(PathsRoleMod.id(\"pig_client\")"),
+                "PigClientController must be registered in the SRE client bootstrap");
+
+        String visibilitySource = Files.readString(
+                javaRoot.resolve("org/agmas/pathsrole/game/roles/paths/abundance/pig/PigInstinctVisibility.java"));
+        assertTrue(visibilitySource.contains("PROVIDER_PRIORITY = 100"),
+                "Pig instinct HIDE must outrank upstream COLOR providers");
+        assertTrue(visibilitySource.contains("ModRoles.PIG_ID.equals(targetRole.identifier())")
+                        && visibilitySource.contains("InstinctOverride.hide()"),
+                "Server must mark pig targets instinct-hidden");
+        assertTrue(Files.readString(javaRoot.resolve("org/agmas/pathsrole/PathsRules.java"))
+                        .contains("pig.PigInstinctVisibility.register();"),
+                "PigInstinctVisibility must be registered from PathsRules");
+
+        // 2) 头顶 ZZZ 改用 GeckoLib：资源齐全、动画循环、走实体阶段可 flush 的 RenderType
+        Path geoPath = resRoot.resolve("assets/pathsrole/geo/entity/pig_sleep_zzz.geo.json");
+        Path animPath = resRoot.resolve("assets/pathsrole/animations/entity/pig_sleep_zzz.animation.json");
+        Path texturePath = resRoot.resolve("assets/pathsrole/textures/entity/pig_sleep_zzz.png");
+        assertTrue(Files.isRegularFile(geoPath) && Files.isRegularFile(animPath) && Files.isRegularFile(texturePath),
+                "GeckoLib ZZZ geo/animation/texture resources must exist");
+        assertTrue(Files.size(texturePath) > 0, "ZZZ texture must not be empty");
+
+        JsonObject geo = JsonParser.parseString(Files.readString(geoPath, StandardCharsets.UTF_8)).getAsJsonObject();
+        JsonObject geometry = geo.getAsJsonArray("minecraft:geometry").get(0).getAsJsonObject();
+        assertEquals("geometry.pig_sleep_zzz",
+                geometry.getAsJsonObject("description").get("identifier").getAsString());
+        var bones = geometry.getAsJsonArray("bones");
+        int zBones = 0;
+        int cubes = 0;
+        for (JsonElement el : bones) {
+            JsonObject bone = el.getAsJsonObject();
+            String name = bone.get("name").getAsString();
+            if (name.equals("z1") || name.equals("z2") || name.equals("z3")) {
+                zBones++;
+                assertEquals("zzz_root", bone.get("parent").getAsString());
+                assertTrue(bone.getAsJsonArray("cubes").size() >= 6,
+                        "Each voxel Z needs a top bar, bottom bar and diagonal steps");
+                cubes += bone.getAsJsonArray("cubes").size();
+            }
+        }
+        assertEquals(3, zBones, "ZZZ model must contain three separately animated Z bones");
+        assertTrue(cubes >= 18, "ZZZ model must be built from voxel geometry");
+
+        JsonObject anim = JsonParser.parseString(Files.readString(animPath, StandardCharsets.UTF_8)).getAsJsonObject();
+        JsonObject floating = anim.getAsJsonObject("animations").getAsJsonObject("float");
+        assertTrue(floating.get("loop").getAsBoolean(), "ZZZ float animation must loop");
+        assertEquals(2.0, floating.get("animation_length").getAsDouble());
+        for (String boneName : List.of("z1", "z2", "z3")) {
+            JsonObject boneAnim = floating.getAsJsonObject("bones").getAsJsonObject(boneName);
+            assertTrue(boneAnim.has("position") && boneAnim.has("scale") && boneAnim.has("rotation"),
+                    "ZZZ bone " + boneName + " must float, pulse and wobble");
+        }
+
+        List<String> zzz = extractConstantPoolUtf8(
+                mainRoot.resolve("org/agmas/pathsrole/client/PigSleepZzzRenderer.class"));
+        for (String symbol : List.of("GeoObjectRenderer", "RawAnimation", "entityTranslucent",
+                "cameraOrientation", "withScale", "pig_sleep_zzz", "float")) {
+            assertTrue(zzz.stream().anyMatch(value -> value.contains(symbol)),
+                    "PigSleepZzzRenderer missing " + symbol);
+        }
+        List<String> zzzAnimatable = extractConstantPoolUtf8(
+                mainRoot.resolve("org/agmas/pathsrole/client/PigSleepZzzRenderer$Zzz.class"));
+        assertTrue(zzzAnimatable.stream().anyMatch(value -> value.contains("AnimationController")),
+                "Each ZZZ needs its own GeckoLib AnimationController");
+        List<String> zzzModel = extractConstantPoolUtf8(
+                mainRoot.resolve("org/agmas/pathsrole/client/PigSleepZzzRenderer$ZzzModel.class"));
+        assertTrue(zzzModel.stream().anyMatch(value -> value.contains("GeoModel")),
+                "ZZZ model must be a GeoModel with geo/texture/animation resources");
+        String zzzSource = Files.readString(javaRoot.resolve("org/agmas/pathsrole/client/PigSleepZzzRenderer.java"));
+        assertTrue(zzzSource.contains("RawAnimation.begin().thenLoop(\"float\")"),
+                "ZZZ must play the GeckoLib float loop animation");
+        assertTrue(zzzSource.contains("renderer.render(poseStack, zzz, bufferSource, renderType, consumer, packedLight, partialTick);"),
+                "ZZZ must be drawn through GeoObjectRenderer into the entity-stage buffer");
+        assertTrue(Files.readString(resRoot.resolve("fabric.mod.json"), StandardCharsets.UTF_8)
+                .contains("\"geckolib\""), "GeckoLib dependency must stay declared");
     }
 
     @Test

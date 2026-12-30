@@ -206,6 +206,7 @@ implements RoleClientBootstrap.Initializer {
     public void register(RoleClientBootstrap.Context context) {
         onInitializeClient();
         context.registerController(PathsRoleMod.id("dango_client"), DangoClientController.INSTANCE);
+        context.registerController(PathsRoleMod.id("pig_client"), org.agmas.pathsrole.client.PigClientController.INSTANCE);
     }
 
     public void onInitializeClient() {
@@ -229,6 +230,7 @@ implements RoleClientBootstrap.Initializer {
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> {
             try {
                 hiddenPlayerUuids.clear();
+                org.agmas.pathsrole.client.PigSleepZzzRenderer.clear();
                 client.execute(() -> {
                     if (client.getConnection() != null && client.getConnection() != handler) return;
                     org.agmas.pathsrole.client.ShrineDonationBoxTextRenderer.clear();

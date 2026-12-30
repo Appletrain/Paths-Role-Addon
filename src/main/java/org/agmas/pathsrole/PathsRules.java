@@ -36,6 +36,7 @@ final class PathsRules {
     static void register() {
         ReimuInstinctVisibility.register();
         org.agmas.pathsrole.game.roles.paths.abundance.dango.DangoInstinctVisibility.register();
+        org.agmas.pathsrole.game.roles.paths.abundance.pig.PigInstinctVisibility.register();
         PlayerEliminationEvents.CAN_REVIVE_IN_ROLE.register(JosukeSkillHandler::canStillRevive);
         MechanicIds.registerRoleImmunities(ModRoles.REIMU_ID, Set.of(MechanicIds.DUEL,
                 MechanicIds.DEVOUR, MechanicIds.CUPID_LINK, MechanicIds.OOB_FORCE_KILL));

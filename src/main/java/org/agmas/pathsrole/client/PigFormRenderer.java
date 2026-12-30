@@ -5,7 +5,6 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.model.PigModel;
 import net.minecraft.client.model.PlayerModel;
 import net.minecraft.client.model.geom.ModelPart;
@@ -16,12 +15,10 @@ import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.player.PlayerRenderer;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.player.AbstractClientPlayer;
-import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import com.mojang.math.Axis;
 import org.agmas.pathsrole.cca.PathsroleComponents;
-import org.joml.Matrix4f;
 import org.agmas.pathsrole.game.roles.paths.abundance.pig.PigFormOffsets;
 import org.agmas.pathsrole.game.roles.paths.abundance.pig.PigPlayerComponent;
 
@@ -47,12 +44,9 @@ final class PigFormRenderer {
     private static final float SLEEP_HEAD_PITCH_RAD = 0.35F;
     /** 站姿 <-> 睡姿过渡时长（秒）。 */
     private static final float SLEEP_TRANSITION_SECONDS = 0.35F;
-    /** 头顶大号 ZZZ：字号倍率（相对名牌基准 0.025 缩放）、离地基准高度（格）、前移到头顶的水平距离（格）。 */
-    private static final float SLEEP_ZZZ_SCALE = 3.2F;
-    private static final float SLEEP_ZZZ_HEIGHT = 1.05F;
+    /** 头顶大号 ZZZ（GeckoLib 3D 动画）：离地基准高度（格）、前移到头顶的水平距离（格）。 */
+    private static final float SLEEP_ZZZ_HEIGHT = 1.45F;
     private static final float SLEEP_ZZZ_FORWARD = 0.35F;
-    private static final int SLEEP_ZZZ_COLOR = 0xFFE8F4FF;
-    private static final Component SLEEP_ZZZ_TEXT = Component.literal("ZZZ");
     private static final Map<UUID, SleepPoseState> SLEEP_POSE_STATES = new HashMap<>();
 
     private record SleepPoseState(float progress, long updatedAtNanos) {
@@ -146,13 +140,14 @@ final class PigFormRenderer {
             pm.head.y = origPigHeadY + SLEEP_DROP_PX * s;
         }
 
-        // 头顶大号 ZZZ：在实体原点（未叠加猪身变换）的 PoseStack 上按镜头朝向做 billboard
+        // 头顶大号 ZZZ：GeckoLib 3D 字形 + 循环飘浮动画，在实体原点按镜头朝向 billboard
         float bodyYaw = Mth.rotLerp(g, player.yBodyRotO, player.yBodyRot);
         if (pigPoseModified) {
             float yawRad = (float) Math.toRadians(bodyYaw);
             float forwardX = -Mth.sin(yawRad);
             float forwardZ = Mth.cos(yawRad);
-            renderSleepZzz(poseStack, bufferSource, packedLight, sleepProgress, ageInTicks,
+            PigSleepZzzRenderer.render(player.getUUID(), poseStack, bufferSource, packedLight, g,
+                    sleepProgress, ageInTicks, SLEEP_ZZZ_HEIGHT,
                     forwardX * SLEEP_ZZZ_FORWARD, forwardZ * SLEEP_ZZZ_FORWARD);
         }
 
@@ -292,29 +287,4 @@ final class PigFormRenderer {
         }
     }
 
-    /**
-     * 睡觉时头顶飘浮的大号「ZZZ」：始终面向镜头（billboard），随睡姿进度从小放大并轻微上下浮动/呼吸缩放。
-     * 只在睡姿过渡/趴睡期间调用；自身 pushPose/popPose 用 try/finally 保护，不污染外层渲染栈。
-     */
-    private static void renderSleepZzz(PoseStack poseStack, MultiBufferSource bufferSource, int packedLight,
-                                       float sleepProgress, float ageInTicks, float offsetX, float offsetZ) {
-        Minecraft client = Minecraft.getInstance();
-        if (client.font == null || client.getEntityRenderDispatcher() == null) return;
-        float s = Mth.clamp(sleepProgress, 0.0F, 1.0F);
-        float bob = Mth.sin(ageInTicks * 0.12F) * 0.06F;
-        float pulse = 1.0F + Mth.sin(ageInTicks * 0.18F) * 0.06F;
-        float textScale = SLEEP_ZZZ_SCALE * (0.6F + 0.4F * s) * pulse;
-        poseStack.pushPose();
-        try {
-            poseStack.translate(offsetX, SLEEP_ZZZ_HEIGHT * s + bob, offsetZ);
-            poseStack.mulPose(client.getEntityRenderDispatcher().cameraOrientation());
-            poseStack.scale(-0.025F * textScale, -0.025F * textScale, 0.025F * textScale);
-            Matrix4f matrix = poseStack.last().pose();
-            float halfWidth = client.font.width(SLEEP_ZZZ_TEXT) / 2.0F;
-            client.font.drawInBatch(SLEEP_ZZZ_TEXT, -halfWidth, 0.0F, SLEEP_ZZZ_COLOR, true, matrix,
-                    bufferSource, Font.DisplayMode.NORMAL, 0, packedLight);
-        } finally {
-            poseStack.popPose();
-        }
-    }
 }
