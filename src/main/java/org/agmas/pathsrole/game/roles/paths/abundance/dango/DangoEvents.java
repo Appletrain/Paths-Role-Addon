@@ -241,7 +241,7 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
             }
         });
 
-        // 伤害：无敌阶段免疫；普通阶段致命伤 → 碎裂状态
+        // 伤害：变硬/被拿/被抱/倒地阶段免疫；粒子态不再免伤，遭任何攻击立刻散架进碎裂；普通阶段致命伤 → 碎裂状态
         ServerLivingEntityEvents.ALLOW_DAMAGE.register(DangoEvents::allowDamage);
 
         // SRE 的死亡结算链兜底（与上游 habits 的碎裂状态同一挂点）
@@ -580,7 +580,7 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
      * 上游 PlayerEliminationEvents.BEFORE_KILL：所有处死请求（含 forceDeath 强制处死）先到这里。
      *  - 被拉下车 / 跳车出界（FELL_OUT_OF_TRAIN）：团子唯一会进入“真正死亡”判定的上游途径，
      *    无论当前什么阶段都转为 100s 碎裂状态（之后上游 IS_RESTING 接管，不会再被 forceKill 成旁观）。
-     *  - 其它处死请求：普通/READY 阶段转为 100s 碎裂状态；变硬/粒子/被拿/被抱阶段免疫直接拦下。
+     *  - 其它处死请求：普通/READY/粒子态转为 100s 碎裂状态；变硬/被拿/被抱阶段免疫直接拦下。
      */
     @Nullable
     private static PlayerEliminationEvents.Kill beforeKill(@Nullable PlayerEliminationEvents.Kill attempt) {
@@ -619,14 +619,16 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
             return null;
         }
         int phase = comp.getPhase();
-        if (phase == DangoPlayerComponent.PHASE_NORMAL || phase == DangoPlayerComponent.PHASE_READY) {
+        if (phase == DangoPlayerComponent.PHASE_NORMAL || phase == DangoPlayerComponent.PHASE_READY
+                || phase == DangoPlayerComponent.PHASE_PARTICLE) {
             // BEFORE_KILL 被本模组拦截后上游 GameMode.killPlayer 不会执行，杀手会拿不到击杀金币/角色击杀奖励/加时；
             // 统一生命周期负责幂等转移 + 按上游 killPlayer 顺序补发一次结算。
+            // 粒子态不再免疫伤害：捅刀/投掷刀/球棒等任何处死请求（含强制处决）同样直接散架进入碎裂。
             DangoLifecycle.down(sp,
                     attempt.killer() instanceof ServerPlayer killer && killer != sp ? killer : null,
                     attempt.reason());
         } else {
-            // 被拿起 / 粒子态 / 变硬 / 被抱着：角色机制免疫直接处死，但不再静默吞掉请求：
+            // 被拿起 / 变硬 / 被抱着：角色机制免疫直接处死，但不再静默吞掉请求：
             // 记录日志并按上游“未死亡”口径回报回放/击杀缓存，便于排查强制处决来源。
             PathsRoleMod.LOGGER.info("Blocked kill request on phase-{} dango {} (reason={}, killer={}, forced={})",
                     phase, sp.getUUID(), attempt.reason(), attempt.killer() != null ? attempt.killer().getUUID() : null,
@@ -655,34 +657,51 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         if (!isActiveDango(sp)) return true;
         DangoPlayerComponent comp = peek(sp);
         if (comp == null || comp.isReleased()) return true;
-        // 变硬 / 粒子 / 被拿 / 被抱 / 碎裂阶段免疫一切伤害（包含卡墙窒息与挤压）。
+        // 变硬 / 被拿 / 被抱 / 碎裂阶段免疫一切伤害（包含卡墙窒息与挤压）；粒子态不再免伤。
         // 普通/READY 阶段不再永久免疫 IN_WALL/CRAMMING，避免团子卡进方块后永远不受伤；
         // 一旦伤害足以致死会走下方致命伤分支进入碎裂并拉回安全点，不会卡死。
         if (comp.isDamageImmune()) return false;
+        ServerPlayer killer = source.getEntity() instanceof ServerPlayer k && k != sp ? k : null;
+        final ResourceLocation deathReason = DangoUpstream.deathReasonFromDamage(source);
+        // 粒子态不再免疫伤害：遭到任何攻击（玩家近战/弹射物/投掷物/爆炸等有攻击方的伤害）立刻散架进入碎裂状态，
+        // 不看伤害数值；坠落/燃烧/窒息等无攻击方的环境伤害按普通伤害结算，致命才碎裂。
+        if (comp.getPhase() == DangoPlayerComponent.PHASE_PARTICLE && isAttackDamage(source)) {
+            scheduleDelayedDown(sp, killer, deathReason);
+            return false;
+        }
         if (amount >= sp.getHealth()) {
             // 致命伤路径（hurt() 致死）不走 BEFORE_KILL / GameMode.killPlayer：这里同样要给击杀者补发击杀结算。
             // 不在伤害回调栈内直接执行完整结算（避免在事件回调里再触发击杀事件导致重入/异常打断伤害流程），
             // 统一延迟到服务端主线程下一 tick 执行，并用 try/catch 兜底。
-            ServerPlayer killer = source.getEntity() instanceof ServerPlayer k && k != sp ? k : null;
-            final ResourceLocation deathReason = DangoUpstream.deathReasonFromDamage(source);
-            var server = sp.getServer();
-            if (server == null) return false;
-            try {
-                server.execute(() -> {
-                    try {
-                        if (sp.isRemoved() || sp.level() == null || sp.isSpectator() || sp.isDeadOrDying()) return;
-                        // 统一生命周期：幂等进入碎裂状态 + 仅在真实转移时补发击杀结算（重复致命伤不会重复发奖）
-                        DangoLifecycle.down(sp, killer, deathReason);
-                    } catch (Throwable t) {
-                        PathsRoleMod.LOGGER.warn("[pathsrole] dango delayed downing task failed for {}", sp.getUUID(), t);
-                    }
-                });
-            } catch (Throwable t) {
-                PathsRoleMod.LOGGER.warn("[pathsrole] failed to schedule dango downing task for {}", sp.getUUID(), t);
-            }
+            scheduleDelayedDown(sp, killer, deathReason);
             return false;
         }
         return true;
+    }
+
+    /** 伤害是否来自攻击方（玩家/生物攻击、弹射物、投掷物、爆炸等）；坠落/燃烧/窒息等环境伤害不算。 */
+    private static boolean isAttackDamage(@Nullable DamageSource source) {
+        return source != null && (source.getEntity() != null || source.getDirectEntity() != null);
+    }
+
+    /** 把进入碎裂状态延迟到服务端主线程下一 tick 执行，避免在伤害回调栈内重入击杀事件。 */
+    private static void scheduleDelayedDown(ServerPlayer sp, @Nullable ServerPlayer killer,
+                                            @Nullable ResourceLocation deathReason) {
+        var server = sp.getServer();
+        if (server == null) return;
+        try {
+            server.execute(() -> {
+                try {
+                    if (sp.isRemoved() || sp.level() == null || sp.isSpectator() || sp.isDeadOrDying()) return;
+                    // 统一生命周期：幂等进入碎裂状态 + 仅在真实转移时补发击杀结算（重复伤害不会重复发奖）
+                    DangoLifecycle.down(sp, killer, deathReason);
+                } catch (Throwable t) {
+                    PathsRoleMod.LOGGER.warn("[pathsrole] dango delayed downing task failed for {}", sp.getUUID(), t);
+                }
+            });
+        } catch (Throwable t) {
+            PathsRoleMod.LOGGER.warn("[pathsrole] failed to schedule dango downing task for {}", sp.getUUID(), t);
+        }
     }
 
     private static boolean afterShieldAllowDeathWithKiller(Player victim, Player killer, ResourceLocation deathReason) {
@@ -704,7 +723,8 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         DangoPlayerComponent comp = peek(sp);
         if (comp == null || comp.isReleased()) return true;
         int phase = comp.getPhase();
-        if (phase == DangoPlayerComponent.PHASE_NORMAL || phase == DangoPlayerComponent.PHASE_READY) {
+        if (phase == DangoPlayerComponent.PHASE_NORMAL || phase == DangoPlayerComponent.PHASE_READY
+                || phase == DangoPlayerComponent.PHASE_PARTICLE) {
             DangoLifecycle.down(sp, killer instanceof ServerPlayer ks && ks != sp ? ks : null, deathReason);
         }
         return false;
@@ -731,7 +751,8 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
             DangoPlayerComponent comp = peek(victim);
             if (comp == null || comp.isReleased()) return Decision.PASS;
             int phase = comp.getPhase();
-            if (phase == DangoPlayerComponent.PHASE_NORMAL || phase == DangoPlayerComponent.PHASE_READY) {
+            if (phase == DangoPlayerComponent.PHASE_NORMAL || phase == DangoPlayerComponent.PHASE_READY
+                    || phase == DangoPlayerComponent.PHASE_PARTICLE) {
                 DangoLifecycle.down(victim, killer, deathReason);
             }
             return Decision.DENY;

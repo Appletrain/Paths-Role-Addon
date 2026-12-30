@@ -625,9 +625,12 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         return phase == PHASE_NORMAL && factionKind == FACTION_NONE && petterUuid == null;
     }
 
-    /** 是否免疫一切伤害（变硬 / 粒子 / 被拿着 / 被抱着 / 倒地）。 */
+    /**
+     * 是否免疫一切伤害（变硬 / 被拿着 / 被抱着 / 倒地）。
+     * 粒子态不再免伤：会正常吃伤害，且一旦遭到攻击会立刻散架进入碎裂状态。
+     */
     public boolean isDamageImmune() {
-        return phase == PHASE_HARDENED || phase == PHASE_PARTICLE
+        return phase == PHASE_HARDENED
                 || phase == PHASE_HELD || phase == PHASE_CONCUSSION
                 || phase == PHASE_CARRIED;
     }
