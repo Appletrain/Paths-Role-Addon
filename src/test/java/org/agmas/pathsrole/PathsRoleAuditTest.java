@@ -1032,6 +1032,8 @@ class PathsRoleAuditTest {
         assertTrue(en.get("message.pathsrole.dango.faction_wiped").getAsString().contains("revives after 100s"));
         assertTrue(zh.get("message.pathsrole.dango.ready.timeout").getAsString().contains("开锁器"));
         assertTrue(en.get("message.pathsrole.dango.ready.timeout").getAsString().contains("lockpick"));
+        assertTrue(zh.get("message.pathsrole.dango.detach_cooldown").getAsString().contains("30 秒"));
+        assertTrue(en.get("message.pathsrole.dango.detach_cooldown").getAsString().contains("30s"));
     }
 
     private static void verifyLocalSoundExists(Path resRoot, String soundId) {

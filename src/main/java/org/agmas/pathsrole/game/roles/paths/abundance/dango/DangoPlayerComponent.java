@@ -109,6 +109,8 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     public static final int CONCUSSION_TICKS = 100 * 20;
     /** 被玩家手持（HELD）时切换刀/盾/开锁器形态的冷却：10 秒（三个形态技能共享）。 */
     public static final int HELD_SWITCH_COOLDOWN_TICKS = 10 * 20;
+    /** 团子被丢弃 / 持有者死亡等导致从手持形态脱离回普通形态后，三个形态技能共享的冷却：30 秒。 */
+    public static final int DETACH_COOLDOWN_TICKS = 30 * 20;
 
     // ===== 抚摸（蹲下右键团子 3 秒认主） =====
     /** 抚摸必须持续 3 秒（60 tick）才完成阵营归属。 */
@@ -1357,6 +1359,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         heldSwitchCooldownTicks = 0;
         pendingHeldSwitchCooldownApply = false;
         heldVerifyCooldown = 0;
+        applyDetachFormCooldown(sp);
         sp.refreshDimensions();
         if (anchorHolder instanceof ServerPlayer hs && hs.level() == sp.level()) {
             sp.teleportTo(hs.serverLevel(), hs.getX(), hs.getY(), hs.getZ(), RelativeMovement.ROTATION,
@@ -1366,6 +1369,18 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
                     sp.getYRot(), sp.getXRot());
         }
         sync();
+    }
+
+    /** 被丢弃 / 持有者死亡脱离后：三个变形技能（刀/盾/开锁器）共享 30 秒冷却。 */
+    private static void applyDetachFormCooldown(@Nullable ServerPlayer sp) {
+        if (sp == null || sp.isRemoved() || sp.level() == null || sp.level().isClientSide()) return;
+        SREAbilityPlayerComponent ability = SREAbilityPlayerComponent.KEY.getNullable(sp);
+        if (ability != null) {
+            ability.setSkillCooldown(ModRoles.DANGO_BECOME_KNIFE_SKILL_ID, DETACH_COOLDOWN_TICKS);
+            ability.setSkillCooldown(ModRoles.DANGO_BECOME_SHIELD_SKILL_ID, DETACH_COOLDOWN_TICKS);
+            ability.setSkillCooldown(ModRoles.DANGO_BECOME_LOCKPICK_SKILL_ID, DETACH_COOLDOWN_TICKS);
+        }
+        sp.displayClientMessage(Component.translatable("message.pathsrole.dango.detach_cooldown"), true);
     }
 
     // ============================================================
