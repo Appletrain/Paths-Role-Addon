@@ -746,10 +746,12 @@ public class ModRoles {
 
     /** 手持团子时切换形态失败原因（冷却中 / 已经是该形态 / 其他）。 */
     private static void dangoHeldSwitchFailure(ServerPlayer player, DangoPlayerComponent comp, int targetForm) {
-        if (comp.getHeldSwitchCooldownTicks() > 0) {
-            dangoMessage(player, "skill.pathsrole.dango.held_switch.cooldown");
-        } else if (comp.getForm() == targetForm) {
+        if (comp.getForm() == targetForm) {
             dangoMessage(player, "skill.pathsrole.dango.held_switch.same");
+        } else if (comp.getForm() == DangoPlayerComponent.FORM_LOCKPICK && comp.isLockpickUsedOnce()) {
+            dangoMessage(player, "skill.pathsrole.dango.held_switch.lockpick_used");
+        } else if (comp.getHeldSwitchCooldownTicks() > 0) {
+            dangoMessage(player, "skill.pathsrole.dango.held_switch.cooldown");
         } else {
             dangoMessage(player, "skill.pathsrole.dango.busy");
         }

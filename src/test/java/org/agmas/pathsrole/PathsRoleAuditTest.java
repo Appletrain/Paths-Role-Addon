@@ -876,6 +876,15 @@ class PathsRoleAuditTest {
         assertTrue(lockpick.contains("GameConstants.ITEM_COOLDOWNS"));
         assertTrue(lockpick.contains("DangoPlayerComponent.FORM_LOCKPICK"));
         assertTrue(lockpick.contains("DangoItems.consumeHeldDangoForm"));
+        // 开锁器普通开门 2 次才耗尽的标记逻辑
+        assertTrue(lockpick.contains("markLockpickUsedOnce"));
+        assertTrue(lockpick.contains("isLockpickUsedOnce"));
+        assertTrue(component.contains("public boolean markLockpickUsedOnce()"));
+        assertTrue(component.contains("public boolean isLockpickUsedOnce()"));
+        // 已使用 1 次后：禁止切换形态 + 任何脱离都直接进粒子态（不走 30 秒冷却）
+        assertTrue(component.contains("if (form == FORM_LOCKPICK && lockpickUsedOnce) return false;"));
+        assertTrue(component.contains("if (form == FORM_LOCKPICK && lockpickUsedOnce) {"));
+        assertTrue(component.contains("tag.putBoolean(\"LockpickUsedOnce\", lockpickUsedOnce)"));
         assertTrue(lockpick.contains("public void inventoryTick"));
         assertTrue(lockpick.contains("DangoItems.isLiveHeldDangoItem"));
         // 普通右键开门：接管上游 DoorCustomOpenItem 判定，只有“关 -> 开”成功才消耗；已封锁/已开不算使用
@@ -1034,6 +1043,10 @@ class PathsRoleAuditTest {
         assertTrue(en.get("message.pathsrole.dango.ready.timeout").getAsString().contains("lockpick"));
         assertTrue(zh.get("message.pathsrole.dango.detach_cooldown").getAsString().contains("30 秒"));
         assertTrue(en.get("message.pathsrole.dango.detach_cooldown").getAsString().contains("30s"));
+        assertTrue(zh.get("message.pathsrole.dango.lockpick_open_once").getAsString().contains("1 次"));
+        assertTrue(en.get("message.pathsrole.dango.lockpick_open_once").getAsString().contains("once"));
+        assertTrue(zh.get("skill.pathsrole.dango.held_switch.lockpick_used").getAsString().contains("不能切换形态"));
+        assertTrue(en.get("skill.pathsrole.dango.held_switch.lockpick_used").getAsString().contains("cannot switch form"));
     }
 
     private static void verifyLocalSoundExists(Path resRoot, String soundId) {

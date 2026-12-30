@@ -112,11 +112,24 @@ public final class DangoItems {
      * 供三个形态物品在真正生效前做最终校验（复制/伪造/切换瞬间残留的旧形态物品不能生效）。
      */
     public static boolean isLiveHeldDangoForm(@Nullable ServerPlayer holder, @Nullable UUID dangoId, int form) {
-        if (!isLiveHeldDangoItem(holder, dangoId)) return false;
+        return liveHeldDangoComponent(holder, dangoId, form) != null;
+    }
+
+    /**
+     * 取当前仍在线、HELD、形态匹配且持有者一致的团子组件；任一条件不满足返回 null。
+     * 供开锁器“已使用一次”标记等需要读取/更新团子状态的形态物品使用。
+     */
+    @Nullable
+    public static DangoPlayerComponent liveHeldDangoComponent(@Nullable ServerPlayer holder, @Nullable UUID dangoId,
+                                                              int form) {
+        if (!isLiveHeldDangoItem(holder, dangoId)) return null;
         ServerPlayer dangoPlayer = holder.getServer().getPlayerList().getPlayer(dangoId);
         DangoPlayerComponent comp = dangoPlayer == null ? null : PathsroleComponents.DANGO_PLAYER_KEY.peek(dangoPlayer);
-        return comp != null && !comp.isReleased() && comp.getPhase() == DangoPlayerComponent.PHASE_HELD
-                && comp.getForm() == form && holder.getUUID().equals(comp.getHolderUuid());
+        if (comp == null || comp.isReleased() || comp.getPhase() != DangoPlayerComponent.PHASE_HELD
+                || comp.getForm() != form || !holder.getUUID().equals(comp.getHolderUuid())) {
+            return null;
+        }
+        return comp;
     }
 
     /**

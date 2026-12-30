@@ -47,11 +47,13 @@ import java.util.UUID;
  *  - 与刀/盾同款 GeckoLib GeoItem + 皮肤粒子渲染（材质来自团子玩家皮肤），可被 READY 预览与 materialize 动画驱动；
  *  - 实现上游 DoorCustomOpenItem：普通右键小门时接管上游 SmallDoorBlock.canOpenDoor 的判定顺序并实际开门，
  *    “关闭 -> 打开”成功才算使用（已开的门右键关闭、已封锁/爆炸/冷却/禁止开门都不算使用）；
+ *  - 普通右键开门可开 2 次：第 1 次成功只标记团子“开锁器已使用 1 次”并保留开锁器，第 2 次成功才耗尽进入粒子态；
+ *    已使用的开锁器禁止在手持状态切换形态，任何丢弃/丢失/持有者死亡脱离都按耗尽直接进入 200 秒粒子态；
  *  - 潜行 + 右键小门：仅当“之前未封锁 -> 本次 jam 后变为封锁”才算锁上；封锁该小门（取下半块方块实体）
- *    并波及点击位置上下左右紧邻的小门，记录回放 recordDoorSeal，播上游 ITEM_LOCKPICK_DOOR 音效；
- *  - 潜行 + 右键可锁按钮：同样仅在从未封锁变封锁时算锁上，记录回放 recordItemUse 并加物品冷却；
+ *    并波及点击位置上下左右紧邻的小门，记录回放 recordDoorSeal，播上游 ITEM_LOCKPICK_DOOR 音效；1 次即耗尽；
+ *  - 潜行 + 右键可锁按钮：同样仅在从未封锁变封锁时算锁上，记录回放 recordItemUse 并加物品冷却；1 次即耗尽；
  *  - 非潜行右键可锁按钮保持原版按压（不消耗开锁器），与上游按钮交互一致；
- *  - 真正开门或真正锁上后按刀/盾同款“一次性形态物品”收尾：清掉持有者物品并让团子进入 200 秒粒子态；
+ *  - 真正耗尽（第 2 次开门或潜行锁上成功）后按刀/盾同款“一次性形态物品”收尾：清掉持有者物品并让团子进入 200 秒粒子态；
  *  - 服务端防残留：团子脱离/碎裂/离线，或物品被复制到非持有者背包时，inventoryTick 自动清除且不掉落；
  *  - 不可放入收纳袋/容器物品（canFitInsideContainerItems=false），与上游禁止装入的绑定物品规则一致；
  *  - 潜行 + 右键空中 / 按 Q 仍走统一脱离清理（DangoEvents.onUseItem / handleDropKey）。
@@ -197,6 +199,15 @@ public class DangoLockpickItem extends Item implements GeoItem, AdventureUsable,
         InteractionResult opened = doorBlock.open(lowerState, world, entity, lowerPos);
         if (!opened.consumesAction()) return InteractionResult.FAIL;
         if (wasOpen) return InteractionResult.SUCCESS;
+        // 普通右键开门可开 2 次：第 1 次成功只标记“已使用 1 次”并保留开锁器，第 2 次成功才耗尽进入粒子态；
+        // 已使用的开锁器禁止切换形态，任何丢弃/丢失/持有者死亡脱离也按耗尽直接进粒子态（见 DangoPlayerComponent.detachToNormal）。
+        DangoPlayerComponent comp = DangoItems.liveHeldDangoComponent(holder, dangoId,
+                DangoPlayerComponent.FORM_LOCKPICK);
+        if (comp == null) return InteractionResult.FAIL;
+        if (!comp.isLockpickUsedOnce() && comp.markLockpickUsedOnce()) {
+            holder.displayClientMessage(Component.translatable("message.pathsrole.dango.lockpick_open_once"), true);
+            return InteractionResult.SUCCESS;
+        }
         return DangoItems.consumeHeldDangoForm(holder, dangoId, DangoPlayerComponent.FORM_LOCKPICK)
                 ? InteractionResult.SUCCESS : InteractionResult.FAIL;
     }

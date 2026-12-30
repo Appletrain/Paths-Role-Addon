@@ -211,6 +211,11 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
     /** 被手持时切换刀/盾形态的剩余冷却 tick（服务端内部判断，防止两个形态技能交替绕过冷却）。 */
     private int heldSwitchCooldownTicks;
     /**
+     * 开锁器已成功开过一次门但尚未耗尽：下一次成功开门才碎；期间禁止切换形态，
+     * 任何丢弃/丢失/持有者死亡等脱离都会直接进入 200 秒粒子态（防止开一次门后白嫖）。
+     */
+    private boolean lockpickUsedOnce;
+    /**
      * 切换形态发生在技能 useUnified 回调里，上游随后会 markSkillUsed 把冷却重置成技能定义的 0；
      * 这里标记“下一 tick 把 10s 冷却写回持有者的两个形态技能”。
      */
@@ -442,6 +447,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         tag.putInt("PhaseTicks", phaseTicks);
         tag.putInt("Form", form);
         tag.putBoolean("Expanded", expanded);
+        tag.putBoolean("LockpickUsedOnce", lockpickUsedOnce);
         tag.putInt("SplatSeq", splatSeq);
         tag.putInt("FactionKind", factionKind);
         tag.putString("FactionRole", factionRoleId);
@@ -470,6 +476,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         int rawForm = tag.getInt("Form");
         form = isValidForm(rawForm) ? rawForm : FORM_KNIFE;
         expanded = tag.getBoolean("Expanded");
+        lockpickUsedOnce = tag.getBoolean("LockpickUsedOnce");
         splatSeq = Math.max(0, tag.getInt("SplatSeq"));
         int rawFaction = tag.getInt("FactionKind");
         factionKind = rawFaction >= FACTION_NONE && rawFaction <= FACTION_NEUTRAL ? rawFaction : FACTION_NONE;
@@ -970,6 +977,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
             // 已在 10 秒待拿起窗口内：按 G 可以切换成另一个形态，但不重置倒计时；同形态再按视为未生效
             if (this.form == form) return false;
             this.form = form;
+            lockpickUsedOnce = false;
             sync();
             return true;
         }
@@ -981,6 +989,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         }
         phase = PHASE_READY;
         phaseTicks = READY_WINDOW_TICKS;
+        lockpickUsedOnce = false;
         sync();
         return true;
     }
@@ -1277,6 +1286,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         heldVerifyCooldown = 0;
         heldSwitchCooldownTicks = 0;
         pendingHeldSwitchCooldownApply = false;
+        lockpickUsedOnce = false;
         dangoPlayer.setInvisible(true);
         dangoPlayer.noPhysics = true;
         dangoPlayer.setDeltaMovement(Vec3.ZERO);
@@ -1317,6 +1327,8 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         if (phase != PHASE_HELD || caster == null) return false;
         if (!isValidForm(newForm)) return false;
         if (form == newForm) return false;
+        // 开锁器已经开过一次门：不得再切换成刀/盾（否则可开一次门后切形态绕过耗尽）
+        if (form == FORM_LOCKPICK && lockpickUsedOnce) return false;
         if (heldSwitchCooldownTicks > 0) return false;
         if (!(player instanceof ServerPlayer sp) || sp.level() == null || sp.level().isClientSide()) return false;
         // 施放技能的是被拿在手上的团子玩家本人（持有者没有团子技能），这里校验是团子本人
@@ -1331,6 +1343,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         this.form = newForm;
         this.heldSwitchCooldownTicks = HELD_SWITCH_COOLDOWN_TICKS;
         this.pendingHeldSwitchCooldownApply = true;
+        this.lockpickUsedOnce = false;
         hs.stopUsingItem();
         sync();
         return true;
@@ -1338,6 +1351,20 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
 
     public int getHeldSwitchCooldownTicks() {
         return heldSwitchCooldownTicks;
+    }
+
+    /** 开锁器是否已成功开过一次门（尚未耗尽）：用于禁止切换形态与脱离保护。 */
+    public boolean isLockpickUsedOnce() {
+        return lockpickUsedOnce;
+    }
+
+    /** 开锁器第一次成功开门成功后标记“已使用 1 次”（不消耗物品，第二次开门才耗尽）。 */
+    public boolean markLockpickUsedOnce() {
+        if (phase != PHASE_HELD || form != FORM_LOCKPICK || lockpickUsedOnce) return false;
+        if (player == null || player.isRemoved() || player.level() == null || player.level().isClientSide()) return false;
+        lockpickUsedOnce = true;
+        sync();
+        return true;
     }
 
     /** 持有者手持物品潜行右键“丢弃”/物品离开背包：团子脱离并清掉持有者手上的团子工具，回到普通团子形态（阵营保留）。 */
@@ -1350,6 +1377,16 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
             // 反复脱离保护：绝不能出现“团子掉下来了、主人手上还留着刀/盾物品”
             DangoEvents.stripDangoItemFromHolder(hs, sp.getUUID());
         }
+        // 已开过一次门的开锁器：任何丢弃/丢失/持有者失效等脱离都视为耗尽，直接进入 200 秒粒子态，
+        // 不走普通脱离与 30 秒变形冷却（不能让“开一次门后丢出去/让持有者死”逃避碎裂）。
+        if (form == FORM_LOCKPICK && lockpickUsedOnce) {
+            if (anchorHolder instanceof ServerPlayer hs) {
+                DangoEvents.stripDangoItemFromHolder(hs, sp.getUUID());
+            }
+            onFormUsedByHolder();
+            return;
+        }
+        lockpickUsedOnce = false;
         restorePlayerFlags(sp);
         sp.setDeltaMovement(Vec3.ZERO);
         sp.fallDistance = 0F;
@@ -1398,6 +1435,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         expanded = false;
         heldSwitchCooldownTicks = 0;
         pendingHeldSwitchCooldownApply = false;
+        lockpickUsedOnce = false;
         discardParticleEntity(sp);
         sp.setInvisible(true);
         // 粒子态有真实实体并恢复玩家正常碰撞：不再 noPhysics 穿墙
@@ -1676,6 +1714,7 @@ public class DangoPlayerComponent implements RoleComponent, ServerTickingCompone
         this.heldSwitchCooldownTicks = 0;
         this.pendingHeldSwitchCooldownApply = false;
         this.heldVerifyCooldown = 0;
+        this.lockpickUsedOnce = false;
         this.carryGraceTicks = 0;
         this.lastSwinging = false;
         this.hopsSinceSound = 0;
