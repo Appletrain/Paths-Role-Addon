@@ -743,28 +743,32 @@ class PathsRoleAuditTest {
         assertFalse(settlement.contains("boolean shouldPay = true;"),
                 "dango kill bounty must never fail open to non-killer factions");
 
-        String gunPenalty = Files.readString(root.resolve(
-                "game/roles/paths/abundance/dango/DangoGunDropPenalty.java"));
-        assertTrue(gunPenalty.contains("PICKUP_LOCK_TICKS = 20 * 40"),
-                "dango gun drop pickup lock must be 40 seconds");
-        assertTrue(gunPenalty.contains("clearMood(killer)"),
-                "dango gun drop penalty must empty the killer's sanity");
-        assertTrue(gunPenalty.contains("\"setMood\", 0.0F"));
-        assertTrue(gunPenalty.contains("public static boolean isInnocentDowningPenaltyScenario"),
-                "dango penalty scenario must be decidable independently from the actual gun drop");
-        assertFalse(gunPenalty.contains("scheduleForShot"),
-                "gun shots must not apply the penalty before the dango actually enters the shattered state");
-        assertTrue(gunPenalty.contains("suppressExternalCerebellumRecord"));
-        assertTrue(gunPenalty.contains("takeLastXiaoNaoVictim"),
-                "dango penalty must filter the western_cowboy small-brain pending victim record");
-        assertTrue(events.contains("DangoGunDropPenalty.shouldSuppressUpstreamShotDrop(gunner, dangoPlayer)"));
+        // 团子误杀惩罚已取消：只保留对无辜者的纯豁免（不掉枪、不清空理智、不触发小脑处死、不计小脑次数）
+        assertFalse(Files.exists(root.resolve(
+                        "game/roles/paths/abundance/dango/DangoGunDropPenalty.java")),
+                "dango gun drop penalty must be removed");
+        String exemption = Files.readString(root.resolve(
+                "game/roles/paths/abundance/dango/DangoInnocentExemption.java"));
+        assertTrue(exemption.contains("public static boolean isInnocentDowningScenario"),
+                "dango exemption scenario must be decidable on its own");
+        assertTrue(exemption.contains("public static boolean shouldSuppressUpstreamGunDrop"));
+        assertFalse(exemption.contains("setMood"),
+                "dango exemption must not empty the shooter's sanity");
+        assertFalse(exemption.contains("setPickUpDelay"),
+                "dango exemption must not lock the dropped gun pickup");
+        assertTrue(exemption.contains("suppressExternalCerebellumRecord"));
+        assertTrue(exemption.contains("takeLastXiaoNaoVictim"),
+                "dango exemption must filter the western_cowboy small-brain pending victim record");
+        assertTrue(events.contains("DangoInnocentExemption.shouldSuppressUpstreamGunDrop(gunner, dangoPlayer)"));
         assertFalse(events.contains("scheduleForShot"),
-                "gun shot entry may only suppress the upstream drop and defer punishment to the real downing");
-        assertTrue(settlement.contains("boolean dangoInnocentPenalty = DangoGunDropPenalty.isInnocentDowningPenaltyScenario(killer, victim);"));
-        assertTrue(settlement.contains("if (dangoInnocentPenalty) {\n            DangoGunDropPenalty.scheduleForDowning(killer, victim);"),
-                "dango gun drop penalty must trigger only in the real downing settlement");
-        assertTrue(settlement.contains("DangoGunDropPenalty.suppressExternalCerebellumRecord(killer, victim);"),
-                "dango independent penalty must not count as a small-brain punishment");
+                "gun shot entry may only suppress the upstream drop, never schedule a penalty");
+        assertFalse(settlement.contains("scheduleForDowning"),
+                "dango downing settlement must not apply any gun drop penalty");
+        assertTrue(settlement.contains("boolean dangoInnocentExemption = DangoInnocentExemption.isInnocentDowningScenario(killer, victim);"));
+        assertTrue(settlement.contains("if (!dangoInnocentExemption) {"),
+                "dango exemption must skip the teammate-killed-teammate small-brain execution");
+        assertTrue(settlement.contains("DangoInnocentExemption.suppressExternalCerebellumRecord(killer, victim);"),
+                "dango exemption must not count as a small-brain punishment");
 
         String archiveDisplay = Files.readString(root.resolve(
                 "game/roles/paths/abundance/dango/DangoArchiveDisplay.java"));
@@ -823,13 +827,13 @@ class PathsRoleAuditTest {
         assertTrue(en.contains("1% chance to drop 3 vanilla slimeballs"));
         assertTrue(zh.contains("当前跟随阵营的玩家右键拿起"));
         assertTrue(en.contains("the faction you currently follow can right-click to pick you up"));
-        assertTrue(zh.contains("清空击杀者理智"));
-        assertTrue(zh.contains("40 秒内无法被拾取"));
-        assertFalse(zh.contains("掉落的枪 20 秒内无法被拾取"));
-        assertTrue(en.contains("cannot be picked up for 40 seconds"));
-        assertTrue(zh.contains("不算小脑惩罚，不计入小脑次数"));
-        assertTrue(en.contains("not a small-brain punishment"));
-        assertTrue(en.contains("Non-lethal hits or fake guns do not trigger it"));
+        assertTrue(zh.contains("击中或击倒无阵营或跟随平民阵营的团子时不会受到任何惩罚"));
+        assertTrue(zh.contains("不掉枪、不清空理智、不计入小脑次数"));
+        assertFalse(zh.contains("清空击杀者理智"));
+        assertFalse(zh.contains("无法被拾取"));
+        assertTrue(en.contains("hits or downs a factionless or civilian-following Dango"));
+        assertTrue(en.contains("no gun drop, no sanity loss"));
+        assertFalse(en.contains("cannot be picked up for 40 seconds"));
     }
 
     @Test

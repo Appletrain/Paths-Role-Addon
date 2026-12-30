@@ -55,7 +55,6 @@ import org.agmas.pathsrole.client.BountyHunterClientHandler;
 import org.agmas.pathsrole.game.roles.paths.the_hunt.bountyhunter.BountyHunterPlayerComponent;
 import org.agmas.pathsrole.client.DonationBoxRenderer;
 import org.agmas.pathsrole.client.ReimuStabilizationHud;
-import org.agmas.pathsrole.client.ShrineDonationBoxTextRenderer;
 import org.agmas.pathsrole.client.ReimuShieldBreakNotifier;
 
 import org.agmas.pathsrole.client.renderer.FlowerDollBlockEntityRenderer;
@@ -233,7 +232,6 @@ implements RoleClientBootstrap.Initializer {
                 org.agmas.pathsrole.client.PigSleepZzzRenderer.clear();
                 client.execute(() -> {
                     if (client.getConnection() != null && client.getConnection() != handler) return;
-                    org.agmas.pathsrole.client.ShrineDonationBoxTextRenderer.clear();
                     org.agmas.pathsrole.client.renderer.SkinTextureManager.clear();
                     org.agmas.pathsrole.client.renderer.SkinCache.invalidate();
                 });
@@ -355,8 +353,6 @@ implements RoleClientBootstrap.Initializer {
 
         WorldRenderEvents.AFTER_TRANSLUCENT.register(BarrierRenderer::render);
         WorldRenderEvents.AFTER_TRANSLUCENT.register(DonationBoxRenderer::render);
-
-        WorldRenderEvents.AFTER_TRANSLUCENT.register(ShrineDonationBoxTextRenderer::render);
 
         ReimuStabilizationHud.register();
         BountyHunterClientHandler.register();

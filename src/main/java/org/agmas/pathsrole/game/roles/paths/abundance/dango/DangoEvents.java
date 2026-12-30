@@ -280,7 +280,7 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         });
 
         registerConspiratorImmunity();
-        registerInnocentGunDropPenalty();
+        registerInnocentHitExemption();
         registerDangoItemProtectionEvents();
         // 碎裂倒地状态仿上游脑震荡：禁开麦 / 禁死亡频道 / 禁听存活玩家 / 禁枪瞄准与刀击
         DangoDownedRules.register();
@@ -396,7 +396,6 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
             DangoPlayerComponent.clearHolderIndexesFor(sp.getUUID());
             DangoKeyPayload.clearPlayerRate(sp.getUUID());
             DangoDownedRules.clear(sp.getUUID());
-            DangoGunDropPenalty.clearPending(sp.getUUID());
         }
     }
 
@@ -417,19 +416,17 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     }
 
     // ============================================================
-    // 无辜者阵营枪击命中「无阵营 / 平民阵营」团子：只掉枪（20 秒不可拾取）
+    // 无辜者阵营命中「无阵营 / 平民阵营」团子：只豁免，不施加任何惩罚
     // ============================================================
 
     /**
-     * 上游 GunShootPayload 命中玩家时会调用 AllowShootRevolverDrop.EVENT。团子规则：
-     * 只有“无辜者阵营持真枪命中未碎裂、无阵营或跟随平民阵营的团子”时返回 FALSE，
-     * 抑制上游默认掉枪（上游会清空理智、10 tick 延迟并 setThrower 永久禁止投掷者拾取）；
-     * 枪击当下不执行惩罚，是否真正击杀了团子（进入碎裂状态）由 DangoLifecycle.down →
-     * DangoKillSettlement 的击倒结算统一判定并执行一次“掉枪 + 40 秒拾取锁定 + 清空理智”，
-     * 因此假枪/未致死命中不会掉枪；其余目标与情况一律 PASS，不干扰上游默认的 shouldDropRevolver 判定、
-     * 其它模组的掉枪规则与非团子角色。
+     * 上游 GunShootPayload 命中玩家时会调用 AllowShootRevolverDrop.EVENT（默认会对“命中无辜者”的
+     * 非创造持枪者掉枪 + 清空理智 + setThrower 永久禁止投掷者拾取）。团子规则：
+     * 只有“无辜者阵营持枪命中未释放的无阵营或跟随平民阵营团子”时返回 FALSE 抑制上游默认掉枪，
+     * 且不再有任何替代惩罚（不掉枪、不清空理智、不加拾取锁定）；其余目标与情况一律 PASS，
+     * 不干扰上游默认的 shouldDropRevolver 判定、其它模组的掉枪规则与非团子角色。
      */
-    private static void registerInnocentGunDropPenalty() {
+    private static void registerInnocentHitExemption() {
         AllowShootRevolverDrop.EVENT.register(DangoEvents::dangoInnocentGunDrop);
     }
 
@@ -439,11 +436,11 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
             if (!(shooter instanceof ServerPlayer gunner) || !(target instanceof ServerPlayer dangoPlayer)) {
                 return TrueFalseResult.PASS;
             }
-            if (!DangoGunDropPenalty.shouldSuppressUpstreamShotDrop(gunner, dangoPlayer)) return TrueFalseResult.PASS;
-            // 只抑制上游提前掉枪；独立惩罚由团子真正进入碎裂状态后的击倒结算统一执行
+            if (!DangoInnocentExemption.shouldSuppressUpstreamGunDrop(gunner, dangoPlayer)) return TrueFalseResult.PASS;
+            // 命中团子不施加任何惩罚：只抑制上游默认掉枪，后续也不再调度掉枪/清理智
             return TrueFalseResult.FALSE;
         } catch (Throwable t) {
-            PathsRoleMod.LOGGER.warn("[pathsrole] dango innocent gun drop check failed shooter={} target={}",
+            PathsRoleMod.LOGGER.warn("[pathsrole] dango innocent hit exemption check failed shooter={} target={}",
                     shooter.getUUID(), target.getUUID(), t);
             return TrueFalseResult.PASS;
         }
@@ -1241,6 +1238,7 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
      * 这里只在 killer 不是上游认可的存活模式时补跑同款判定：
      *  - accidentalKillPunishment 配置（反射读取 NoellesRolesConfig，默认 true）；
      *  - 双方角色均为无辜者，且不属于 canBeXiaonao/canXiaonao 豁免角色；
+     *  - 团子误杀豁免场景（团子跟随无辜者/无阵营）直接跳过，不算小脑惩罚；
      *  - 临时切回生存并交上游 GameUtils.killPlayer(killer, true, null, noellesroles:shot_innocent) 处死，
      *    创造模式测试也能看到真正的小脑惩罚（变旁观 + 死亡原因）。
      * 生存模式正常局完全交给上游 XiaoNaoHandler，不重复触发。
@@ -1256,6 +1254,9 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
         SRERole killerRole = gameWorld.getRole(holder);
         SRERole victimRole = gameWorld.getRole(target);
         if (killerRole == null || victimRole == null) return;
+        // 团子跟随无辜者（或无阵营）时属于误杀豁免：击杀者不掉枪、不清空理智、不触发小脑处死、也不计小脑次数，
+        // 即使击杀者处于创造模式也不能补跑小脑惩罚。
+        if (DangoInnocentExemption.isInnocentDowningScenario(holder, target)) return;
         if (!killerRole.isInnocent() || !victimRole.isInnocent()) return;
         if (isInnocentKillExemptRole(victimRole) || isInnocentKillExemptRole(killerRole)) return;
         if (roleXiaonaoExempt(victimRole, target, holder, deathReason, "canBeXiaonao")
@@ -1386,9 +1387,8 @@ public final class DangoEvents implements RoleCombatHooks, RoleInteractionHooks 
     }
 
     private static void resetAll(@Nullable ServerLevel level) {
-        // 新一局初始化：清空上一局残留的抱起者个人冷却与累计次数（个人冷却不跨局），以及待执行的掉枪去重记录
+        // 新一局初始化：清空上一局残留的抱起者个人冷却与累计次数（个人冷却不跨局）
         DangoCarryCooldowns.clearAll();
-        DangoGunDropPenalty.clearAll();
         if (level == null) return;
         for (ServerPlayer sp : level.players()) {
             if (sp == null) continue;

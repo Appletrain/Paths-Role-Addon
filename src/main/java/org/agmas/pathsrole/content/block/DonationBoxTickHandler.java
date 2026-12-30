@@ -177,13 +177,11 @@ public class DonationBoxTickHandler {
 
     private static void destroyBox(ServerLevel level, BlockPos pos, DonationBoxDataManager.BoxInfo info, Iterator<Map.Entry<BlockPos, DonationBoxDataManager.BoxInfo>> iter) {
         if (info.ownerUuid != null) {
-            ReimuPlayerComponent comp;
             Player owner = level.getPlayerByUUID(info.ownerUuid);
-            if (owner != null && (comp = PathsroleComponents.getReimuComponent(owner)) != null) {
-                comp.decrementDonationBoxCount();
-                if (info.lastDestroyer != null) {
-                    comp.shieldBreakerUUID = info.lastDestroyer;
-                    comp.sync();
+            if (owner != null) {
+                ReimuPlayerComponent comp = PathsroleComponents.getReimuComponent(owner);
+                if (comp != null) {
+                    comp.decrementDonationBoxCount();
                 }
             }
             level.playSound(null, pos, SoundEvents.WOOD_BREAK, SoundSource.BLOCKS, 1.0f, 1.0f);
