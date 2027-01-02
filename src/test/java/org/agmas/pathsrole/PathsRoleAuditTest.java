@@ -577,6 +577,37 @@ class PathsRoleAuditTest {
     }
 
     @Test
+    void testPigDoorKickLeavesDoorsClosable() throws Exception {
+        Path projectDir = getProjectDir();
+        Path javaRoot = projectDir.resolve("src/main/java");
+        Path mainRoot = getCompiledMainRoot();
+
+        // 丰饶猪冲撞复刻上游撞门，但撞开后只保留普通开门状态：
+        // 每次 blast() 之后必须清掉「永久撬开」标记，门仍可被正常关闭与自动关门。
+        List<String> kicker = extractConstantPoolUtf8(
+                mainRoot.resolve("org/agmas/pathsrole/game/roles/paths/abundance/pig/PigDoorKicker.class"));
+        for (String symbol : List.of("kickOpenNearbyDoors", "breakOpenSmallDoor", "blast", "setBlasted",
+                "resetForNewRound", "isBlasted", "sync", "DangoUpstream")) {
+            assertTrue(kicker.stream().anyMatch(value -> value.contains(symbol)),
+                    "PigDoorKicker missing " + symbol);
+        }
+        String kickerSource = Files.readString(
+                javaRoot.resolve("org/agmas/pathsrole/game/roles/paths/abundance/pig/PigDoorKicker.java"));
+        assertTrue(kickerSource.contains("clearPermanentBlasted(member);"),
+                "Every small door blasted open by the pig kick must lose its permanent blasted mark");
+        assertTrue(kickerSource.contains("DangoUpstream.invokeUpstream(door, \"setBlasted\", false);"),
+                "Door blasted flag must be cleared through the public upstream bridge");
+        assertTrue(kickerSource.contains("DangoUpstream.invokeUpstream(door, \"sync\");"),
+                "Cleared blasted flag must be synced to clients");
+        assertTrue(kickerSource.contains("clearPermanentBlasted(be);"),
+                "Ticket gates must also lose their blasted flag after being kicked open");
+        assertTrue(kickerSource.contains("DangoUpstream.invokeUpstream(be, \"resetForNewRound\");"),
+                "Ticket gates are reset via upstream resetForNewRound");
+        assertFalse(kickerSource.contains(".setAccessible("),
+                "Pig door kicker must stay inside the reflection gate");
+    }
+
+    @Test
     void testFlowerDollResetsAfterEasterEggAndSupportsRepeatedCycles() {
         int clicks = 0;
         for (int cycle = 0; cycle < 2; cycle++) {

@@ -31,6 +31,10 @@ import java.util.Set;
  *
  * <p>严格遵守 L4 边界与反射门禁：不访问包级私有类，不调用 {@code setAccessible}/{@code trySetAccessible}，
  * 仅通过 {@link DangoUpstream} 调用运行时公开方法并在缺失时安全降级，绝不让异常冒泡。</p>
+ *
+ * <p>上游的 {@code blast()} 会把门标记为「永久撬开」（与撬棍一致，之后无法再关闭）。
+ * 丰饶猪撞门只需要把门强行打开：这里在每次 {@code blast()} 之后立刻清掉本次写下的永久标记并同步客户端，
+ * 门保持打开状态但恢复普通交互关闭与自动关门。</p>
  */
 final class PigDoorKicker {
     private static final String UP_SMALL_DOOR_CLASS = "io.wifi.starrailexpress.content.block.UpSmallDoorBlock";
@@ -123,6 +127,8 @@ final class PigDoorKicker {
                     member.blast();
                 }
             }
+            // 撞门只保留「打开」效果：清掉 blast() 写下的永久撬开标记，门之后仍可正常关闭
+            clearPermanentBlasted(member);
         }
         if (TMMSounds.ITEM_CROWBAR_PRY != null) {
             level.playSound(null, lowerPos, TMMSounds.ITEM_CROWBAR_PRY, SoundSource.BLOCKS, 2.5f, 1f);
@@ -243,6 +249,7 @@ final class PigDoorKicker {
                 BlockEntity be = level.getBlockEntity(targetPos);
                 if (be != null) {
                     DangoUpstream.invokeUpstream(be, "blast");
+                    clearPermanentBlasted(be);
                 }
             } else {
                 targetDoor.setOpen(sp, level, targetState, targetPos, true);
@@ -264,6 +271,25 @@ final class PigDoorKicker {
         Object replay = DangoUpstream.readStaticField(UPSTREAM_SRE_CLASS, UPSTREAM_REPLAY_FIELD);
         if (replay == null) return;
         DangoUpstream.invokeUpstream(replay, "recordDoorPry", sp.getUUID(), lowerPos);
+    }
+
+    /**
+     * 清掉本次撞门 {@code blast()} 写下的「永久撬开」标记并同步客户端，只保留门已打开的状态，
+     * 使门恢复普通交互关闭与自动关门。SmallDoor 系列走 {@code setBlasted(false)}，
+     * 检票闸机（没有 setBlasted）走上游公开的 {@code resetForNewRound} 清掉 blasted/openTicks。
+     */
+    private static void clearPermanentBlasted(BlockEntity be) {
+        if (be == null) return;
+        if (be instanceof SmallDoorBlockEntity door) {
+            if (!door.isBlasted()) return;
+            DangoUpstream.invokeUpstream(door, "setBlasted", false);
+            DangoUpstream.invokeUpstream(door, "sync");
+            return;
+        }
+        Object blasted = DangoUpstream.invokeUpstream(be, "isBlasted");
+        if (!(blasted instanceof Boolean b) || !b) return;
+        DangoUpstream.invokeUpstream(be, "resetForNewRound");
+        DangoUpstream.invokeUpstream(be, "sync");
     }
 
     private static boolean isInstanceOfClass(Class<?> cls, String className) {
